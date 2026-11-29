@@ -15,6 +15,11 @@ export function combineIdenticalSaleItemsForPrint(items) {
   const order = [];
 
   for (const line of rows) {
+    if (String(line?.mixture_group_id ?? "").trim()) {
+      order.push({ key: `__mixture_${order.length}`, line, solo: true });
+      continue;
+    }
+
     const code = String(
       line?.product_code ?? line?.product?.product_code ?? "",
     ).trim();

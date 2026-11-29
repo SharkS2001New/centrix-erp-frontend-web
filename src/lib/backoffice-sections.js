@@ -3,10 +3,10 @@
 export const BACKOFFICE_SECTION_CATALOG = [
   { key: "dashboard", label: "Dashboard" },
   { key: "products", label: "Products" },
-  { key: "pos", label: "Till operations" },
+  { key: "pos", label: "Sales operations" },
   { key: "pricing_tax", label: "Pricing & tax" },
   { key: "sales_orders", label: "Sales & orders" },
-  { key: "shop_debtors", label: "Shop debtors" },
+  { key: "shop_debtors", label: "Customer balances" },
   { key: "field_sales", label: "Field sales" },
   { key: "after_sales", label: "After sales" },
   { key: "promotions", label: "Promotions & loyalty" },

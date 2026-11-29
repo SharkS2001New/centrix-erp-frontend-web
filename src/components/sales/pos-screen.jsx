@@ -871,6 +871,8 @@ function presentRestoredEditCart(restoredCart, sourceSale) {
       discount_given: Number(item.discount_given ?? 0),
       on_wholesale_retail: Number(item.on_wholesale_retail ?? 0),
       product_vat: item.product_vat != null ? Number(item.product_vat) : undefined,
+      mixture_group_id: item.mixture_group_id ?? null,
+      mixture_group_label: item.mixture_group_label ?? null,
       ...(unit || unitId != null
         ? {
             product: {

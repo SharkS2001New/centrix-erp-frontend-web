@@ -46,21 +46,34 @@ describe("formatThermalPrintUnitPrice", () => {
 });
 
 describe("buildSaleDocumentLineRows mixtures", () => {
-  it("prints the mixture name with each component line", () => {
+  it("prints a mixture as one line with its combined amount", () => {
     const rows = buildSaleDocumentLineRows([
       {
         product_code: "PERFUME-A",
         product_name: "Perfume A",
-        quantity: 1.5,
-        selling_price: 33.33,
+        quantity: 33.33,
+        selling_price: 1.5,
         amount: 50,
+        mixture_group_id: "mixture-1",
         mixture_group_label: "Mixture: Perfume A + Perfume B",
+        on_wholesale_retail: 1,
+      },
+      {
+        product_code: "PERFUME-B",
+        product_name: "Perfume B",
+        quantity: 0.33,
+        selling_price: 150,
+        amount: 50,
+        mixture_group_id: "mixture-1",
+        mixture_group_label: "Mixture: Perfume A + Perfume B",
+        on_wholesale_retail: 1,
       },
     ]);
 
+    expect(rows.match(/<tr>/g)).toHaveLength(1);
     expect(rows).toContain("Mixture: Perfume A + Perfume B");
-    expect(rows).toContain("Perfume A");
-    expect(rows).toContain("50");
+    expect(rows).toContain("1 mixture");
+    expect(rows).toContain("100");
   });
 });
 

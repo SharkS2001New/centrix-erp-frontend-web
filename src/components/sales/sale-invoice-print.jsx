@@ -16,6 +16,7 @@ import {
   shouldShowPrintDiscountColumn,
 } from "@/lib/sale-document-print-shared";
 import {
+  groupMixtureSaleLinesForDisplay,
   resolveSaleLinePrintColumns,
   saleLinePrintQtyPackage,
   saleLineProductLabel,
@@ -115,6 +116,8 @@ function metaRow(label, value, { emphasize = false } = {}) {
 }
 
 function lineSpecification(line, uomById, legacyPrint, showFullPackageUomOnDocuments) {
+  if (line?._mixture_summary) return "mixture";
+
   const { package: packageLabel } = saleLinePrintQtyPackage(line, uomById, {
     legacyPrint,
     showFullPackageUomOnDocuments,
@@ -133,7 +136,7 @@ function buildProfessionalSaleRows(
     showFullPackageUomOnDocuments = false,
   } = {},
 ) {
-  return (items ?? []).map((line, index) => {
+  return groupMixtureSaleLinesForDisplay(items).map((line, index) => {
     const uom = legacyPrint ? null : saleLineUom(line, uomById);
     const cols = resolveSaleLinePrintColumns(line, { uom, legacyPrint });
     const { quantity } = saleLinePrintQtyPackage(line, uomById, {

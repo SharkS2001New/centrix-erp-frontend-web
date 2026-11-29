@@ -73,6 +73,42 @@ describe("cacheServerSaleForOfflineEdit", () => {
     expect(loaded?.items[0]?.amount).toBe(305);
   });
 
+  it("preserves mixture grouping in offline sale mirrors", async () => {
+    const sale = {
+      id: 43,
+      order_num: 9002,
+      items: [
+        {
+          product_code: "PERFUME-A",
+          product_name: "Perfume A",
+          quantity: 3,
+          amount: 50,
+          mixture_group_id: "mixture-1",
+          mixture_group_label: "Mixture: Perfume A + Perfume B",
+        },
+        {
+          product_code: "PERFUME-B",
+          product_name: "Perfume B",
+          quantity: 0.3,
+          amount: 50,
+          mixture_group_id: "mixture-1",
+          mixture_group_label: "Mixture: Perfume A + Perfume B",
+        },
+      ],
+    };
+
+    await expect(cacheServerSaleForOfflineEdit(sale)).resolves.toBe(true);
+
+    const loaded = await findLocalSyncedSaleForOfflineEdit({ saleId: 43 });
+    expect(loaded?.items.map((line) => line.mixture_group_id)).toEqual([
+      "mixture-1",
+      "mixture-1",
+    ]);
+    expect(loaded?.items[0]?.mixture_group_label).toBe(
+      "Mixture: Perfume A + Perfume B",
+    );
+  });
+
   it("skips sales without line items", async () => {
     await expect(
       cacheServerSaleForOfflineEdit({ id: 7, order_num: 1, items: [] }),

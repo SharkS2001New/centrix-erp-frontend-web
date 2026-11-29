@@ -312,6 +312,18 @@ export function OrganizationTenantProfile({
             </p>
           </OrgRegisterField>
         ) : null}
+        <OrgRegisterField label="Business type *" className="sm:col-span-2 sm:max-w-md">
+          <SearchableSelect
+            className={inputClass}
+            value={values.business_category ?? "other"}
+            nativeEvent
+            onChange={(e) => onChange("business_category", e.target.value)}
+            options={[
+              { value: "other", label: "Other business type (not shop)" },
+              { value: "shop", label: "Shop" },
+            ]}
+          />
+        </OrgRegisterField>
         {setupProfiles.length > 0 ? (
           <OrgRegisterField label="Setup type *" className="sm:col-span-2 sm:max-w-md">
             <SearchableSelect

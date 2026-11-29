@@ -53,6 +53,7 @@ import {
 import { customerPhoneFromRecord } from "@/lib/customer-phone";
 import { isExternalPosEnabled } from "@/lib/nav-feature-gates";
 import {
+  groupMixtureSaleLinesForDisplay,
   isLegacySale,
   saleLineSoldUnitPrice,
   saleLineDisplayDiscountPerUnit,
@@ -270,7 +271,8 @@ function OrderSummaryItemsTable({
   onViewAll,
   showDiscountColumn = false,
 }) {
-  const rows = limit ? (items ?? []).slice(0, limit) : (items ?? []);
+  const displayItems = groupMixtureSaleLinesForDisplay(items);
+  const rows = limit ? displayItems.slice(0, limit) : displayItems;
 
   return (
     <div className="theme-panel overflow-hidden rounded-xl border shadow-sm">
@@ -335,7 +337,7 @@ function OrderSummaryItemsTable({
           </table>
         </div>
       )}
-      {limit && (items?.length ?? 0) > limit ? (
+      {limit && displayItems.length > limit ? (
         <div className="border-t border-slate-100 px-5 py-3">
           <button
             type="button"

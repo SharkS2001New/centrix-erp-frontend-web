@@ -1188,6 +1188,8 @@ export async function savePreviousOrderEditDraft(cart) {
         on_wholesale_retail: Boolean(Number(line.on_wholesale_retail ?? 0)),
         discount_given: Number(line.discount_given ?? 0),
         product_vat: line.product_vat != null ? Number(line.product_vat) : undefined,
+        mixture_group_id: line.mixture_group_id ?? null,
+        mixture_group_label: line.mixture_group_label ?? null,
         vat_rate: Number(line.vat_rate ?? line.tax_rate ?? 0),
         _draftEdit: true,
       };
@@ -3236,6 +3238,8 @@ export async function completeOfflineCashSale({
       display_unit_price: item.display_unit_price,
       product_vat: item.product_vat,
       amount: item.amount,
+      mixture_group_id: item.mixture_group_id,
+      mixture_group_label: item.mixture_group_label,
     })),
   };
 
@@ -3365,6 +3369,8 @@ export function buildPreviousOrderEditPrintSale(
         on_wholesale_retail: isRetail,
         discount_given: Number(line.discount_given ?? 0),
         product_vat: line.product_vat != null ? Number(line.product_vat) : undefined,
+        mixture_group_id: line.mixture_group_id ?? null,
+        mixture_group_label: line.mixture_group_label ?? null,
         product: {
           product_code: line.product_code,
           product_name:
@@ -3682,6 +3688,8 @@ function buildOutboxLineBody(line) {
     // Frozen offline total — server must not reprice / recreate from catalogue.
     amount: line.amount != null ? Number(line.amount) : undefined,
     product_name: line.product_name ?? undefined,
+    mixture_group_id: line.mixture_group_id ?? undefined,
+    mixture_group_label: line.mixture_group_label ?? undefined,
   };
 }
 
@@ -4461,6 +4469,8 @@ async function checkoutOutboxRow(row, orderNum, extras = {}) {
         product_name: line.product_name,
         product_vat: line.product_vat,
         amount: line.amount,
+        mixture_group_id: line.mixture_group_id ?? null,
+        mixture_group_label: line.mixture_group_label ?? null,
       })),
       sale_payload: {
         ...(row.sale_payload && typeof row.sale_payload === "object" ? row.sale_payload : {}),
@@ -4860,6 +4870,8 @@ export async function cacheServerSaleForOfflineEdit(sale) {
       on_wholesale_retail: Number(item.on_wholesale_retail ?? 0) === 1 ? 1 : 0,
       discount_given: Number(item.discount_given ?? 0),
       product_vat: item.product_vat != null ? Number(item.product_vat) : undefined,
+      mixture_group_id: item.mixture_group_id ?? null,
+      mixture_group_label: item.mixture_group_label ?? null,
     }));
 
     const deviceStamp =
@@ -4993,6 +5005,8 @@ export async function syncOutboxSaleFromLocalEditCart(cart) {
         display_unit_price:
           line.display_unit_price != null ? Number(line.display_unit_price) : undefined,
         product_vat: line.product_vat != null ? Number(line.product_vat) : undefined,
+        mixture_group_id: line.mixture_group_id ?? null,
+        mixture_group_label: line.mixture_group_label ?? null,
         client_line_id: String(
           line.client_line_id ?? line.update_code ?? line.id ?? newClientSaleUuid(),
         ),
@@ -5018,6 +5032,8 @@ export async function syncOutboxSaleFromLocalEditCart(cart) {
     discount_given: line.discount_given,
     display_unit_price: line.display_unit_price,
     product_vat: line.product_vat,
+    mixture_group_id: line.mixture_group_id ?? null,
+    mixture_group_label: line.mixture_group_label ?? null,
     client_line_id: line.client_line_id,
   }));
 
@@ -5227,6 +5243,8 @@ export async function beginOfflineSaleEdit(saleId, { seed = {} } = {}) {
               display_unit_price:
                 line.display_unit_price != null ? Number(line.display_unit_price) : undefined,
               product_vat: line.product_vat != null ? Number(line.product_vat) : undefined,
+              mixture_group_id: line.mixture_group_id ?? null,
+              mixture_group_label: line.mixture_group_label ?? null,
             })),
           },
           lines: lines.map((line) => ({
@@ -5243,6 +5261,8 @@ export async function beginOfflineSaleEdit(saleId, { seed = {} } = {}) {
             display_unit_price:
               line.display_unit_price != null ? Number(line.display_unit_price) : undefined,
             product_vat: line.product_vat != null ? Number(line.product_vat) : undefined,
+            mixture_group_id: line.mixture_group_id ?? null,
+            mixture_group_label: line.mixture_group_label ?? null,
             client_line_id: line.client_line_id,
           })),
           sync_status: "editing",
@@ -5348,6 +5368,8 @@ export async function abandonOfflineSaleEdit(cart) {
           product_name: line.product_name,
           product_vat: line.product_vat,
           amount: line.amount,
+          mixture_group_id: line.mixture_group_id ?? null,
+          mixture_group_label: line.mixture_group_label ?? null,
         }));
       }
       if (

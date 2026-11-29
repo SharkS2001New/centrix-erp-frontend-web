@@ -1,4 +1,5 @@
 import {
+  groupMixtureSaleLinesForDisplay,
   resolveSaleLinePrintColumns,
   saleLinePrintQtyPackage,
   saleLineProductLabel,
@@ -308,7 +309,7 @@ export function buildSaleDocumentLineRows(
     cashRound = false,
   } = {},
 ) {
-  const rows = items ?? [];
+  const rows = groupMixtureSaleLinesForDisplay(items);
   const colspan =
     layout === "thermal" ? (showDiscountColumn ? 5 : 4) : showDiscountColumn ? 5 : 4;
 
@@ -342,9 +343,11 @@ export function buildSaleDocumentLineRows(
           uomById,
           linePrintOptions,
         );
-        const qtyCell = packageLabel
-          ? `${escapeHtml(quantity)} ${escapeHtml(packageLabel)}`
-          : escapeHtml(quantity);
+        const qtyCell = line?._mixture_summary
+          ? "1 mixture"
+          : packageLabel
+            ? `${escapeHtml(quantity)} ${escapeHtml(packageLabel)}`
+            : escapeHtml(quantity);
 
         if (showDiscountColumn) {
           return `<tr>

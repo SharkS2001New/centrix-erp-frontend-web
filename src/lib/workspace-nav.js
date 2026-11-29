@@ -9,7 +9,11 @@ import {
   isTillFloatWorkflowEnabled,
   loadingListNavHref,
 } from "@/lib/sales-settings";
-import { isNavItemVisible, isNavSectionVisible, navSections } from "@/lib/nav-config";
+import {
+  isNavItemVisible,
+  isNavSectionVisible,
+  navSectionsForCapabilities,
+} from "@/lib/nav-config";
 import { withNavItemIcon } from "@/lib/nav-item-icons";
 import { formatNavLabel } from "@/lib/nav-label-format";
 import {
@@ -78,7 +82,7 @@ export function buildWorkspaceNavSections({
     : [];
   const resolvedWorkspaceId = workspaceId ?? defaultWorkspaceId(capabilities, navContext);
 
-  const withOrders = navSections
+  const withOrders = navSectionsForCapabilities(capabilities)
     .filter((section) => !section.superAdminOnly || (typeof isSuperAdmin === "function" && isSuperAdmin()))
     .map((section) => ({
       ...section,

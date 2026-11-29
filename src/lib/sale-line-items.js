@@ -180,6 +180,77 @@ export function saleLineProductLabel(line, productByCode) {
   return saleLineProductName(line, productByCode) || line?.product_code || "—";
 }
 
+export function groupMixtureSaleLinesForDisplay(items) {
+  const entries = [];
+  const groupIndexes = new Map();
+
+  for (const line of Array.isArray(items) ? items : []) {
+    const groupId = String(line?.mixture_group_id ?? "").trim();
+    if (!groupId) {
+      entries.push(line);
+      continue;
+    }
+
+    let index = groupIndexes.get(groupId);
+    if (index == null) {
+      index = entries.length;
+      groupIndexes.set(groupId, index);
+      entries.push({ mixtureGroupId: groupId, lines: [] });
+    }
+    entries[index].lines.push(line);
+  }
+
+  return entries.map((entry) => {
+    if (!Array.isArray(entry?.lines)) return entry;
+
+    const first = entry.lines[0];
+    const label =
+      String(first?.mixture_group_label ?? "").trim() ||
+      `Mixture: ${entry.lines.map(saleLineProductLabel).join(" + ")}`;
+    const amount = entry.lines.reduce(
+      (sum, line) => sum + Number(line?.amount ?? line?.line_amount ?? 0),
+      0,
+    );
+    const displayAmount = entry.lines.reduce(
+      (sum, line) =>
+        sum +
+        Number(line?.display_amount ?? line?.amount ?? line?.line_amount ?? 0),
+      0,
+    );
+    const discount = entry.lines.reduce(
+      (sum, line) => sum + Number(line?.discount_given ?? 0),
+      0,
+    );
+    const vat = entry.lines.reduce(
+      (sum, line) => sum + Number(line?.product_vat ?? 0),
+      0,
+    );
+
+    return {
+      ...first,
+      id: `mixture-${entry.mixtureGroupId}`,
+      product: { product_name: label },
+      product_name: label,
+      product_code: null,
+      quantity: 1,
+      uom: "mixture",
+      on_wholesale_retail: 0,
+      sell_by_amount: false,
+      amount: Math.round(amount * 100) / 100,
+      display_amount: Math.round(displayAmount * 100) / 100,
+      discount_given: Math.round(discount * 100) / 100,
+      display_discount_per_unit: Math.round(discount * 100) / 100,
+      product_vat: Math.round(vat * 100) / 100,
+      selling_price: null,
+      unit_price: null,
+      display_unit_price: null,
+      mixture_group_id: null,
+      mixture_group_label: null,
+      _mixture_summary: true,
+    };
+  });
+}
+
 export function isLegacySale(sale) {
   return Boolean(sale?.fulfillment_meta?.legacy_import);
 }

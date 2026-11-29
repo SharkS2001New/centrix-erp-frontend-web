@@ -26,6 +26,7 @@ import {
   isCentrixPaymentsEnabled,
 } from "@/lib/platform-org-features";
 import { withNavItemIcons } from "@/lib/nav-item-icons";
+import { formatNavLabel } from "@/lib/nav-label-format";
 import { hasPlatformAreaPermission, platformNavItems } from "@/lib/platform-nav";
 import { isHospitalityServiceEnabled } from "@/lib/hospitality-services";
 import { isDrivingFeatureEnabled, isDrivingIndustry, isHospitalityIndustry, isSpaFeatureEnabled, isSpaIndustry } from "@/lib/org-settings-tabs";
@@ -151,7 +152,7 @@ const NAV_SECTION_DEFINITIONS = [
   },
   {
     id: "pos",
-    label: "Till operations",
+    label: "Sales operations",
     icon: "💳",
     collapsible: true,
     items: [
@@ -168,7 +169,7 @@ const NAV_SECTION_DEFINITIONS = [
       },
       {
         href: "/sales/till-management",
-        label: "Till management",
+        label: "Sales session management",
         moduleAny: [
           "sales.pos",
           "sales.backend",
@@ -251,7 +252,7 @@ const NAV_SECTION_DEFINITIONS = [
   },
   {
     id: "shop_debtors",
-    label: "Shop Debtors",
+    label: "Customer balances",
     icon: "💳",
     collapsible: true,
     items: [
@@ -1625,6 +1626,28 @@ const NAV_SECTION_DEFINITIONS = [
 ];
 
 export const navSections = withNavItemIcons(NAV_SECTION_DEFINITIONS);
+
+export function navSectionsForCapabilities(capabilities) {
+  if (capabilities?.business_category !== "shop") return navSections;
+
+  return navSections.map((section) => {
+    if (section.id === "pos") {
+      return {
+        ...section,
+        label: formatNavLabel("Till operations"),
+        items: section.items.map((item) =>
+          item.href === "/sales/till-management"
+            ? { ...item, label: formatNavLabel("Till management") }
+            : item,
+        ),
+      };
+    }
+    if (section.id === "shop_debtors") {
+      return { ...section, label: formatNavLabel("Shop Debtors") };
+    }
+    return section;
+  });
+}
 
 export function isNavItemActive(item, pathname) {
   if (item.excludePaths?.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {

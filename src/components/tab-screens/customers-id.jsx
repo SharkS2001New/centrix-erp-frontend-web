@@ -18,6 +18,7 @@ import { CustomerShopImageDisplay } from "@/components/customers/customer-shop-i
 import { CollectCustomerPaymentModal } from "@/components/customers/collect-customer-payment-modal";
 import { hasValidCustomerLocation } from "@/lib/customer-location";
 import {
+  groupMixtureSaleLinesForDisplay,
   indexProductsByCode,
   saleLineProductLabel,
   saleLineSoldUnitPrice,
@@ -267,8 +268,9 @@ export function CustomersIdScreen() {
                 {orders.map((order) => {
                   const orderId = order.id;
                   const isExpanded = expandedOrderId === orderId;
-                  const itemCount = order.items?.length ?? orderItemsById[orderId]?.length ?? 0;
                   const items = order.items ?? orderItemsById[orderId] ?? [];
+                  const displayItems = groupMixtureSaleLinesForDisplay(items);
+                  const itemCount = displayItems.length;
                   const itemsLoading = itemsLoadingId === orderId;
 
                   return (
@@ -320,11 +322,11 @@ export function CustomersIdScreen() {
                         <div className="border-t border-slate-100 bg-slate-50/80 px-5 py-3">
                           {itemsLoading ? (
                             <p className="py-2 text-xs text-slate-500">Loading items…</p>
-                          ) : items.length === 0 ? (
+                          ) : displayItems.length === 0 ? (
                             <p className="py-2 text-xs text-slate-500">No line items.</p>
                           ) : (
                             <ul className="space-y-2">
-                              {items.map((line) => {
+                              {displayItems.map((line) => {
                                 const label = saleLineProductLabel(line, productByCode);
                                 const showCode =
                                   line.product_code && label !== line.product_code;

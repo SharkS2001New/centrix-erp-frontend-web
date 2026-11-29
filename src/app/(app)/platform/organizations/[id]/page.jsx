@@ -44,6 +44,7 @@ export default function ManageOrganizationPage() {
   const [profilePresets, setProfilePresets] = useState([]);
   const [industries, setIndustries] = useState([]);
   const [industry, setIndustry] = useState(DEFAULT_INDUSTRY);
+  const [businessCategory, setBusinessCategory] = useState("other");
   const [deploymentProfile, setDeploymentProfile] = useState("wholesale_retail");
   const [enabledModules, setEnabledModules] = useState({});
   const [salesPlatform, setSalesPlatform] = useState(null);
@@ -75,6 +76,7 @@ export default function ManageOrganizationPage() {
     org_address: orgAddress,
     org_pin: orgPin,
     vat_regno: vatRegno,
+    business_category: businessCategory,
   };
 
   const load = useCallback(async () => {
@@ -99,6 +101,7 @@ export default function ManageOrganizationPage() {
           orgRes.capabilities?.industry ??
           industryForProfile(nextProfile, industryList, optionsRes.profiles ?? []),
       );
+      setBusinessCategory(org.business_category === "shop" ? "shop" : "other");
       setEnabledModules(normalizeDomainModules(orgRes.effective_modules ?? {}, childrenMap));
       setAdministrationEnabled(Boolean(orgRes.effective_modules?.admin));
       setEnableTabWorkspace(orgRes.capabilities?.platform_tab_workspace_enabled !== false);
@@ -137,6 +140,7 @@ export default function ManageOrganizationPage() {
       org_address: setOrgAddress,
       org_pin: setOrgPin,
       vat_regno: setVatRegno,
+      business_category: setBusinessCategory,
     };
     map[field]?.(value);
   }
@@ -205,6 +209,7 @@ export default function ManageOrganizationPage() {
           org_address: orgAddress,
           org_pin: orgPin || null,
           vat_regno: vatRegno || null,
+          business_category: businessCategory,
           deployment_profile: deploymentProfile,
           applications: applicationsFromEnabledModules(enabledModules),
           sales_platform: salesPlatform,
@@ -232,6 +237,7 @@ export default function ManageOrganizationPage() {
       setOrgAddress(org?.org_address ?? orgAddress);
       setOrgPin(org?.org_pin ?? "");
       setVatRegno(org?.vat_regno ?? "");
+      setBusinessCategory(org?.business_category === "shop" ? "shop" : "other");
 
       try {
         await apiRequest(`/admin/organizations/${orgId}/settings/general`, {

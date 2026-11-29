@@ -63,6 +63,7 @@ export default function RegisterOrganizationPage() {
   const [orgPin, setOrgPin] = useState("");
   const [vatRegno, setVatRegno] = useState("");
   const [industry, setIndustry] = useState(DEFAULT_INDUSTRY);
+  const [businessCategory, setBusinessCategory] = useState("other");
   const [industries, setIndustries] = useState([]);
   const [deploymentProfile, setDeploymentProfile] = useState("wholesale_retail");
   const [moduleOptions, setModuleOptions] = useState([]);
@@ -100,6 +101,7 @@ export default function RegisterOrganizationPage() {
     org_address: orgAddress,
     org_pin: orgPin,
     vat_regno: vatRegno,
+    business_category: businessCategory,
   };
 
   const refreshPreview = useCallback(async () => {
@@ -181,6 +183,7 @@ export default function RegisterOrganizationPage() {
       org_address: setOrgAddress,
       org_pin: setOrgPin,
       vat_regno: setVatRegno,
+      business_category: setBusinessCategory,
     };
     map[field]?.(value);
   }
@@ -372,6 +375,7 @@ export default function RegisterOrganizationPage() {
           org_address: orgAddress,
           org_pin: orgPin || null,
           vat_regno: vatRegno || null,
+          business_category: businessCategory,
           deployment_profile: deploymentProfile,
           applications: applicationsFromEnabledModules(enabledModules),
           sales_platform: salesPlatform,

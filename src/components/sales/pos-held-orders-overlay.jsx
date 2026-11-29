@@ -5,6 +5,7 @@ import { posModalOverlayClass, posModalPanelClass, renderPosModalPortal } from "
 import { apiRequest } from "@/lib/api";
 import { formatShortDate, INPUT_CLASS, TABLE_HEAD_ROW_CLASS } from "@/components/catalog/catalog-shared";
 import {
+  groupMixtureSaleLinesForDisplay,
   saleLineSoldUnitPrice,
   saleLineListRowAmount,
   saleLineProductLabel,
@@ -694,6 +695,7 @@ export function PosHeldOrdersOverlay({
                 const key = orderKey(order);
                 const detail = detailsById[key] ?? order;
                 const items = detail?.items ?? detail?.lines ?? [];
+                const displayItems = groupMixtureSaleLinesForDisplay(items);
                 const isSelected = String(selectedOrderId) === key;
                 const isChecked = checkedIds.has(key);
                 const isExpanded = expandedIds.has(key);
@@ -783,7 +785,7 @@ export function PosHeldOrdersOverlay({
                       <div className="w-full border-t border-[var(--theme-border)] bg-[var(--theme-surface-muted)]">
                         {isLoadingItems ? (
                           <p className="theme-text-muted px-4 py-3 text-xs">Loading items…</p>
-                        ) : items.length === 0 ? (
+                        ) : displayItems.length === 0 ? (
                           <p className="theme-text-muted px-4 py-3 text-xs">No line items on this order.</p>
                         ) : (
                           <table className="w-full border-collapse text-sm">
@@ -796,7 +798,7 @@ export function PosHeldOrdersOverlay({
                               </tr>
                             </thead>
                             <tbody>
-                              {items.map((line) => (
+                              {displayItems.map((line) => (
                                 <tr
                                   key={line.id ?? line.client_line_id ?? `${line.product_code}-${line.line_no}`}
                                   className="border-b border-[var(--theme-border)] last:border-b-0"

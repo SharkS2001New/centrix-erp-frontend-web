@@ -17,6 +17,7 @@ import {
 } from "@/components/catalog/table-row-selection";
 import { formatCustomerKes } from "@/components/customers/customer-form";
 import {
+  groupMixtureSaleLinesForDisplay,
   isLegacySale,
   saleLineSoldUnitPrice,
   saleLineDisplayDiscountPerUnit,
@@ -380,7 +381,8 @@ export function OrderInlineItems({ items, loading, uomById, legacyPrint = false,
   if (loading) {
     return <p className="px-4 py-3 text-xs text-slate-500">Loading items…</p>;
   }
-  if (!items?.length) {
+  const displayItems = groupMixtureSaleLinesForDisplay(items);
+  if (!displayItems.length) {
     return <p className="px-4 py-3 text-xs text-slate-500">No line items on this order.</p>;
   }
 
@@ -396,7 +398,7 @@ export function OrderInlineItems({ items, loading, uomById, legacyPrint = false,
         </tr>
       </thead>
       <tbody>
-        {items.map((line) => (
+        {displayItems.map((line) => (
           <tr
             key={line.id ?? `${line.product_code}-${line.line_no}`}
             className="border-b border-slate-100 last:border-b-0"
@@ -1666,7 +1668,7 @@ export function OrderFinancialSummary({ sale, payments, totalPaid, balanceDue, s
 }
 
 export function OrderLineItemsTable({ items, uomById, legacyPrint = false, showDiscountColumn = false }) {
-  const rows = items ?? [];
+  const rows = groupMixtureSaleLinesForDisplay(items);
 
   return (
     <div className="theme-panel theme-table-shell overflow-hidden rounded-xl shadow-sm">

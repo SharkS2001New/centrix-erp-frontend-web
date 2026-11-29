@@ -121,4 +121,29 @@ describe("combineIdenticalSaleItemsForPrint", () => {
     ]);
     expect(combined).toHaveLength(2);
   });
+
+  it("keeps mixture components separate until their group is rendered", () => {
+    const combined = combineIdenticalSaleItemsForPrint([
+      {
+        product_code: "PERFUME-A",
+        mixture_group_id: "mixture-1",
+        on_wholesale_retail: 1,
+        quantity: 1,
+        amount: 50,
+      },
+      {
+        product_code: "PERFUME-A",
+        mixture_group_id: "mixture-2",
+        on_wholesale_retail: 1,
+        quantity: 1,
+        amount: 75,
+      },
+    ]);
+
+    expect(combined).toHaveLength(2);
+    expect(combined.map((line) => line.mixture_group_id)).toEqual([
+      "mixture-1",
+      "mixture-2",
+    ]);
+  });
 });

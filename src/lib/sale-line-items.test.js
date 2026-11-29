@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { setActiveGeneralSettings } from "@/lib/general-settings";
 import {
   enrichSaleLinesForQtyPrint,
+  groupMixtureSaleLinesForDisplay,
   resolveSaleLinePrintColumns,
   saleLinePrintQtyPackage,
   saleLineQtyLabel,
@@ -13,6 +14,45 @@ import {
   saleLinePackQtyForDiscount,
   saleLineUom,
 } from "@/lib/sale-line-items";
+
+describe("groupMixtureSaleLinesForDisplay", () => {
+  it("shows grouped components as one priced mixture without changing component data", () => {
+    const components = [
+      {
+        id: 11,
+        product_code: "PERFUME-A",
+        product_name: "Perfume A",
+        quantity: 33.33,
+        amount: 50,
+        mixture_group_id: "mixture-1",
+        mixture_group_label: "Mixture: Perfume A + Perfume B",
+      },
+      {
+        id: 12,
+        product_code: "PERFUME-B",
+        product_name: "Perfume B",
+        quantity: 0.33,
+        amount: 50,
+        mixture_group_id: "mixture-1",
+        mixture_group_label: "Mixture: Perfume A + Perfume B",
+      },
+    ];
+
+    const displayLines = groupMixtureSaleLinesForDisplay(components);
+
+    expect(displayLines).toHaveLength(1);
+    expect(displayLines[0]).toMatchObject({
+      product_name: "Mixture: Perfume A + Perfume B",
+      quantity: 1,
+      amount: 100,
+      display_amount: 100,
+      uom: "mixture",
+      product_code: null,
+    });
+    expect(components).toHaveLength(2);
+    expect(components.map((line) => line.quantity)).toEqual([33.33, 0.33]);
+  });
+});
 
 describe("sale line discount display qty", () => {
   const uomById = new Map([

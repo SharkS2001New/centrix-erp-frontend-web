@@ -4,11 +4,46 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   OrganizationModuleToggles,
   OrganizationPlatformSalesSettings,
+  OrganizationTenantProfile,
   defaultSalesPlatformState,
   payrollPlatformFromApi,
   payrollPlatformToApi,
   salesPlatformFromApi,
 } from "@/components/admin/organization-platform-config";
+import { navSectionsForCapabilities } from "@/lib/nav-config";
+
+describe("business category navigation labels", () => {
+  it("uses general labels by default and shop labels for shop organizations", () => {
+    const other = navSectionsForCapabilities({ business_category: "other" });
+    const shop = navSectionsForCapabilities({ business_category: "shop" });
+
+    expect(other.find((section) => section.id === "pos").label).toBe("Sales Operations");
+    expect(other.find((section) => section.id === "pos").items.find(
+      (item) => item.href === "/sales/till-management",
+    ).label).toBe("Sales Session Management");
+    expect(other.find((section) => section.id === "shop_debtors").label).toBe("Customer Balances");
+    expect(shop.find((section) => section.id === "pos").label).toBe("Till Operations");
+    expect(shop.find((section) => section.id === "shop_debtors").label).toBe("Shop Debtors");
+  });
+
+  it("offers Other business type by default and Shop as a separate choice", () => {
+    const markup = renderToStaticMarkup(
+      createElement(OrganizationTenantProfile, {
+        mode: "register",
+        values: { business_category: "other" },
+        onChange: () => {},
+        industries: [{ id: "commerce", label: "Retail & Distribution" }],
+        industry: "commerce",
+        profilePresets: [],
+      }),
+    );
+
+    expect(markup).toContain("Business type *");
+    expect(markup).toContain("Other business type (not shop)");
+    expect(markup).toContain('aria-label="Other business type (not shop)"');
+    expect(markup).toContain('value="Other business type (not shop)"');
+  });
+});
 
 describe("OrganizationModuleToggles", () => {
   it("renders organization sidebar feature overrides when enabled", () => {

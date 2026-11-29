@@ -33,8 +33,8 @@ const MODULE_TIPS = [
     target: "products",
   },
   {
-    title: "Till operations",
-    description: "Open a till session, record in-person sales, and balance cash at the end of the day.",
+    title: "Sales operations",
+    description: "Review sales activity, manage sales sessions, and balance payments at the end of the day.",
     target: "pos",
   },
   {
@@ -48,7 +48,7 @@ const MODULE_TIPS = [
     target: "sales_orders",
   },
   {
-    title: "Shop debtors",
+    title: "Customer balances",
     description: "Review customer credit balances, follow up outstanding amounts, and record repayments.",
     target: "shop_debtors",
   },

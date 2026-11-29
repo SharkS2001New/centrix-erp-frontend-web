@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { posModalOverlayClass, posModalPanelClass, renderPosModalPortal } from "@/lib/pos-modal-shell";
 import { formatShortDate, INPUT_CLASS, TABLE_HEAD_ROW_CLASS } from "@/components/catalog/catalog-shared";
 import {
+  groupMixtureSaleLinesForDisplay,
   saleLineSoldUnitPrice,
   saleLineListRowAmount,
   saleLineProductLabel,
@@ -531,6 +532,7 @@ export function PosPendingSyncOverlay({
               {filtered.map((order) => {
                 const key = orderKey(order);
                 const items = order.items ?? [];
+                const displayItems = groupMixtureSaleLinesForDisplay(items);
                 const isBusy = busyKey === key;
                 const isPrinting = printingKey === key;
                 const failed = order.sync_status === "error";
@@ -607,7 +609,7 @@ export function PosPendingSyncOverlay({
                               </tr>
                             </thead>
                             <tbody>
-                              {items.map((line, index) => (
+                              {displayItems.map((line, index) => (
                                 <tr
                                   key={line.id ?? `${line.product_code}-${index}`}
                                   className="border-b border-slate-100 last:border-b-0"
