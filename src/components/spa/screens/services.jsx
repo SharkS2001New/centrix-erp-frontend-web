@@ -116,15 +116,15 @@ export function ServiceFormScreen({ id }) {
       toast.error(err instanceof Error ? err.message : "Could not use that photo.");
     }
   }
-  function persist(next) {
-    const error = spa.saveService(next);
+  async function persist(next) {
+    const error = await spa.saveService(next);
     if (error) toast.error(error);
     else {
       toast.success("Service saved.");
       exitTo("/spa/services");
     }
   }
-  function save(event) {
+  async function save(event) {
     event.preventDefault();
     if (id && !existing) return;
     if (source === "url") {
@@ -132,10 +132,10 @@ export function ServiceFormScreen({ id }) {
         toast.error("Enter a public http or https image URL.");
         return;
       }
-      persist({ ...form, imageUrl: String(form.imageUrl).trim(), image: "" });
+      await persist({ ...form, imageUrl: String(form.imageUrl).trim(), image: "" });
       return;
     }
-    persist({ ...form, imageUrl: "" });
+    await persist({ ...form, imageUrl: "" });
   }
   const preview = source === "url" ? serviceImageSrc({ imageUrl: form.imageUrl }) : serviceImageSrc(form);
   if (id && !existing) return <Empty title="Service not found" detail="It may have been removed from this browser's sample data." />;

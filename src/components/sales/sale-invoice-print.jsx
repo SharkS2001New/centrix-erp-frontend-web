@@ -19,6 +19,7 @@ import {
   groupMixtureSaleLinesForDisplay,
   resolveSaleLinePrintColumns,
   saleLinePrintQtyPackage,
+  saleLineMixtureBadgeHtml,
   saleLineProductLabel,
   saleLineUom,
 } from "@/lib/sale-line-items";
@@ -143,9 +144,13 @@ function buildProfessionalSaleRows(
       legacyPrint,
       showFullPackageUomOnDocuments,
     });
+    const isMixture = Boolean(line?._mixture_summary);
     const row = {
       no: String(index + 1),
-      description: saleLineProductLabel(line),
+      description: isMixture
+        ? `${saleLineMixtureBadgeHtml()}${escapeHtml(saleLineProductLabel(line))}`
+        : saleLineProductLabel(line),
+      ...(isMixture ? { __html_description: true } : {}),
       specification: lineSpecification(line, uomById, legacyPrint, showFullPackageUomOnDocuments),
       qty: quantity,
       unit_price: formatPrintAmount(cols.unitPrice),

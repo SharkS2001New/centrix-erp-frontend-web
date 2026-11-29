@@ -11,6 +11,7 @@ import { fetchBranchesCached, fetchSalesCapableUsersCached } from "@/lib/referen
 import { isTillFloatWorkflowEnabled, areSalesDiscountsEnabled } from "@/lib/sales-settings";
 import { printHtmlDocument } from "@/lib/print-dispatch";
 import { formatTillKes, formatTillKesExact, formatTillKesSigned, resolveExpectedNetSales, resolveSessionVariance, sessionHasClosedCashMaths, varianceAmountTone, TILL_REPORT_PAYMENT_LINES } from "@/lib/pos-till";
+import { businessTerminology } from "@/lib/business-terminology";
 import { buildExpensesHref, expenseSummaryRowLabel } from "@/lib/expenses-link";
 import {
   FilterSelect,
@@ -286,6 +287,11 @@ function printKpiCard(label, value, hint) {
  * Print / PDF layout that mirrors the on-screen End of Day report, sized for A4.
  */
 async function printEodReport(report, meta) {
+  const salesPersonLabel = meta.salesPersonLabel ?? "Cashier";
+  const allSalesPeopleLabel = meta.allSalesPeopleLabel ?? "All cashiers";
+  const salesByPeopleLabel = meta.salesByPeopleLabel ?? "Cashier sales";
+  const noSalesByPersonLabel =
+    meta.noSalesByPersonLabel ?? "No cashier sales for this date.";
   const s = report?.summary ?? {};
   const payments = report?.payments ?? {};
   const showFloat = Boolean(meta.showFloat);
@@ -318,7 +324,7 @@ async function printEodReport(report, meta) {
     [
       meta.branchName ?? "All branches",
       meta.periodLabel,
-      meta.cashierName ?? "All cashiers",
+      meta.cashierName ?? allSalesPeopleLabel,
       meta.sessionLabel,
     ]
       .filter(Boolean)
@@ -424,7 +430,7 @@ async function printEodReport(report, meta) {
   const cashierRows = meta.cashierSalesRows ?? [];
   const cashierHtml =
     cashierRows.length === 0
-      ? `<p class="muted">No cashier sales for this date.</p>`
+      ? `<p class="muted">${escapeHtml(noSalesByPersonLabel)}</p>`
       : cashierRows
           .map((row) => {
             let block = `<div class="cashier-block"><p class="cashier-name">${escapeHtml(row.cashier ?? "—")}</p>
@@ -486,7 +492,7 @@ async function printEodReport(report, meta) {
         <h2>Till sessions</h2>
         <table class="data">
           <thead><tr>
-            <th>Session</th><th>Till</th><th>Cashier</th>
+            <th>Session</th><th>Till</th><th>${escapeHtml(salesPersonLabel)}</th>
             <th class="num">Float</th><th class="num">Sales</th><th class="num">Expenses</th><th class="num">Expected</th>
             ${showCashVariance ? `<th class="num">Actual</th><th class="num">Variance</th>` : ""}
           </tr></thead>
@@ -742,7 +748,7 @@ ${orgLine}
   <section class="panel"><h2>Key metrics</h2>${metricsRows}</section>
 </div>
 <div class="cols-3">
-  <section class="panel${showFloat ? "" : " panel-span-2"}"><h2>Cashier sales</h2>${cashierHtml}</section>
+  <section class="panel${showFloat ? "" : " panel-span-2"}"><h2>${escapeHtml(salesByPeopleLabel)}</h2>${cashierHtml}</section>
   ${sessionsHtml}
 </div>
 <div class="cols-bottom">
@@ -776,6 +782,7 @@ export function EndOfDayReportScreen({
   showHospitalityMetrics = false,
 }) {
   const { user, capabilities, organization } = useAuth();
+  const terminology = businessTerminology(capabilities);
   const { showBranchFilter, isOrgWide, globalBranchId } = useBranchScope();
   const { isActive } = useTabPaneActive();
   const organizationId = user?.organization_id ?? capabilities?.organization_id;
@@ -1122,7 +1129,11 @@ export function EndOfDayReportScreen({
     void printEodReport(report, {
       organizationName: organization?.org_name ?? organization?.name ?? "",
       branchName,
-      cashierName: cashierName ?? "All cashiers",
+      cashierName: cashierName ?? terminology.allSalesPeople,
+      salesPersonLabel: terminology.salesPerson,
+      allSalesPeopleLabel: terminology.allSalesPeople,
+      salesByPeopleLabel: terminology.salesByPeople,
+      noSalesByPersonLabel: terminology.noSalesByPerson,
       sessionLabel: selectedSessionLabel,
       periodLabel,
       isMonthly,
@@ -1145,6 +1156,10 @@ export function EndOfDayReportScreen({
     cashReconciliation,
     cashierName,
     cashierSalesRows,
+    terminology.allSalesPeople,
+    terminology.noSalesByPerson,
+    terminology.salesByPeople,
+    terminology.salesPerson,
     discountsEnabled,
     expectedNetSales,
     grossSalesExVat,
@@ -1181,7 +1196,7 @@ export function EndOfDayReportScreen({
             {isMonthly
               ? `${formatReportDate(periodStart)} – ${formatReportDate(periodEnd)}`
               : formatReportDate(appliedSaleDate)}
-            {cashierName ? ` · ${cashierName}` : " · All cashiers"}
+            {cashierName ? ` · ${cashierName}` : ` · ${terminology.allSalesPeople}`}
             {selectedSessionLabel ? ` · ${selectedSessionLabel}` : ""}
           </p>
         </div>
@@ -1252,14 +1267,19 @@ export function EndOfDayReportScreen({
           </div>
           ) : null}
           <div>
-          <label className="theme-subtext mb-1 block text-xs font-medium">Cashier / user</label>
+          <label className="theme-subtext mb-1 block text-xs font-medium">
+            {terminology.salesPersonFilter}
+          </label>
             <FilterSelect
               value={cashierId}
               onChange={(e) => {
                 setCashierId(e.target.value);
                 setFloatSessionId("");
               }}
-              options={[{ value: "", label: "All cashiers" }, ...cashierOptions]}
+              options={[
+                { value: "", label: terminology.allSalesPeople },
+                ...cashierOptions,
+              ]}
             />
           </div>
         {showTillPanels ? (
@@ -1412,9 +1432,9 @@ export function EndOfDayReportScreen({
               <SummaryRow label="Session duration" value={formatDuration(summary.start_time, summary.end_time)} />
             </Panel>
 
-            <Panel title="Cashier sales">
+            <Panel title={terminology.salesByPeople}>
               {cashierSalesRows.length === 0 ? (
-                <p className="theme-subtext text-sm">No cashier sales for this date.</p>
+                <p className="theme-subtext text-sm">{terminology.noSalesByPerson}</p>
               ) : (
                 <div className="space-y-4">
                   {cashierSalesRows.map((row) => {
@@ -1467,7 +1487,7 @@ export function EndOfDayReportScreen({
                   onClick={() => setCashierId("")}
                   className="theme-link mt-3 text-xs font-medium hover:underline"
                 >
-                  Clear cashier filter — show all cashiers
+                  {terminology.clearSalesPersonFilter} — show all {terminology.salesPersonLower}s
                 </button>
               ) : null}
             </Panel>
@@ -1486,7 +1506,7 @@ export function EndOfDayReportScreen({
                     <tr className="theme-subtext border-b border-[var(--theme-border)] text-left text-xs font-medium">
                         <th className="pb-2 pr-3">Session</th>
                       <th className="pb-2 pr-3">Till</th>
-                      <th className="pb-2 pr-3">Cashier</th>
+                      <th className="pb-2 pr-3">{terminology.salesPerson}</th>
                         <th className="pb-2 pr-3 text-right">Float</th>
                         <th className="pb-2 pr-3 text-right">Sales</th>
                         <th className="pb-2 pr-3 text-right">Expenses</th>

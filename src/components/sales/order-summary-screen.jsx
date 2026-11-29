@@ -58,9 +58,9 @@ import {
   saleLineSoldUnitPrice,
   saleLineDisplayDiscountPerUnit,
   saleLineListRowAmount,
-  saleLineProductLabel,
   saleLineQtyLabel,
 } from "@/lib/sale-line-items";
+import { SaleLineProductName } from "@/components/sales/sale-line-product-name";
 import { SalePosPaymentPanel } from "@/components/sales/sale-pos-payment-panel";
 import { printSaleOrder } from "@/components/sales/sale-order-print";
 import { DiscountApprovalReasonDialog } from "@/components/sales/discount-approval-reason-dialog";
@@ -306,7 +306,9 @@ function OrderSummaryItemsTable({
                           {(line.product?.product_name ?? line.product_code ?? "?").slice(0, 2).toUpperCase()}
                         </div>
                         <div>
-                          <p className="font-medium text-slate-900">{saleLineProductLabel(line)}</p>
+                          <p className="font-medium text-slate-900">
+                            <SaleLineProductName line={line} />
+                          </p>
                           {category ? (
                             <p className="mt-0.5 text-xs text-slate-500">{category}</p>
                           ) : null}

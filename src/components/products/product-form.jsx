@@ -26,6 +26,7 @@ import {
   stockHierarchyToForm,
 } from "@/components/products/product-inventory-fields";
 import { ProductImageField } from "@/components/products/product-image-field";
+import { readSerializedImeiExcelFile } from "@/lib/serialized-imei-import";
 import {
   CustomerFormCard,
   CustomerFormPageShell,
@@ -76,6 +77,9 @@ export const EMPTY_PRODUCT_FORM = {
   sell_by_amount_quantity: "",
   sell_by_amount_price: "",
   manage_stock: false,
+  track_imei: false,
+  opening_shop_imeis: "",
+  opening_store_imeis: "",
   sell_on_bar: true,
   sell_on_hotel: true,
   retail_package_id: "",
@@ -180,6 +184,7 @@ export function productToForm(product, retailPackage = null, uom = null) {
       product.sell_by_amount_quantity != null ? String(product.sell_by_amount_quantity) : "",
     sell_by_amount_price:
       product.sell_by_amount_price != null ? String(product.sell_by_amount_price) : "",
+    track_imei: product.track_imei === true || product.track_imei === 1,
     manage_stock:
       product.manage_stock == null
         ? !sellByAmount
@@ -192,6 +197,52 @@ export function productToForm(product, retailPackage = null, uom = null) {
     is_active: product.is_active !== false && !product.deleted_at,
     ...retailPackageToFormFields(retailPackage),
   };
+}
+
+export function parseImeiRows(value) {
+  const rows = String(value ?? "")
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line, index) => {
+      const fields = line.split(",").map((field) => field.trim());
+      if (index === 0 && fields[0]?.toLowerCase() === "imei") return null;
+      if (fields.length > 2 || !fields[0]) {
+        throw new Error(`IMEI line ${index + 1} must be IMEI[,IMEI2].`);
+      }
+      return { imei: fields[0], ...(fields[1] ? { imei_2: fields[1] } : {}) };
+    })
+    .filter(Boolean);
+
+  return rows;
+}
+
+export function parseReconciliationImeiRows(value) {
+  return String(value ?? "")
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line, index) => {
+      const fields = line.split(",").map((field) => field.trim());
+      if (index === 0 && fields[0]?.toLowerCase() === "branch_id") return null;
+      if (fields.length < 3 || fields.length > 4) {
+        throw new Error(`Line ${index + 1} must be branch_id,location,IMEI[,IMEI2].`);
+      }
+      const branchId = Number(fields[0]);
+      const location = fields[1].toLowerCase();
+      if (!Number.isInteger(branchId) || branchId < 1 || !["shop", "store"].includes(location)) {
+        throw new Error(`Line ${index + 1} needs a valid branch ID and shop/store location.`);
+      }
+      return {
+        branch_id: branchId,
+        stock_location: location,
+        imei: fields[2],
+        ...(fields[3] ? { imei_2: fields[3] } : {}),
+      };
+    })
+    .filter(Boolean);
 }
 
 export function buildProductBody(form, uom = null, { allowDiscounts = true, openingStockBranchId = null, includeShelfLocation = false, hotelCatalogue = false } = {}) {
@@ -220,6 +271,7 @@ export function buildProductBody(form, uom = null, { allowDiscounts = true, open
       ? parseDecimalInput(form.sell_by_amount_price)
       : null,
     manage_stock: manageStock,
+    track_imei: !hotelCatalogue && !amountMode && Boolean(form.track_imei),
     sell_on_bar: Boolean(form.sell_on_bar),
     sell_on_hotel: Boolean(form.sell_on_hotel),
     vat_id: Number(form.vat_id),
@@ -267,12 +319,25 @@ export function buildProductBody(form, uom = null, { allowDiscounts = true, open
   if (manageStock && openingStockBranchId != null) {
     const shopQty = stockBaseFromForm(form, "shop", uom);
     const storeQty = stockBaseFromForm(form, "store", uom);
+    const openingStock = {
+      branch_id: openingStockBranchId,
+      shop_quantity: shopQty,
+      store_quantity: storeQty,
+    };
+    if (form.track_imei) {
+      openingStock.shop_units = parseImeiRows(form.opening_shop_imeis);
+      openingStock.store_units = parseImeiRows(form.opening_store_imeis);
+      for (const [location, quantity, units] of [
+        ["shop", shopQty, openingStock.shop_units],
+        ["store", storeQty, openingStock.store_units],
+      ]) {
+        if (Math.abs(quantity - Math.round(quantity)) > 0.0001 || units.length !== Math.round(quantity)) {
+          throw new Error(`Enter one IMEI record for each whole ${location} opening-stock unit.`);
+        }
+      }
+    }
     if (shopQty > 0 || storeQty > 0) {
-      body.opening_stock = {
-        branch_id: openingStockBranchId,
-        shop_quantity: shopQty,
-        store_quantity: storeQty,
-      };
+      body.opening_stock = openingStock;
     }
   }
 
@@ -546,6 +611,10 @@ export const ProductFormFields = memo(function ProductFormFields({
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
+  const serializedInventoryEnabled = Boolean(
+    capabilities?.module_settings?.sales?.serialized_inventory_enabled,
+  );
+  const [imeiImportError, setImeiImportError] = useState("");
   const multiBranch = isMultiBranchCatalog(capabilities);
   // Branch-limited users never choose scope; their products belong to their branch.
   const showCatalogScope = multiBranch && isOrgWide() && branches.length > 1;
@@ -560,6 +629,22 @@ export const ProductFormFields = memo(function ProductFormFields({
     () => uoms.filter((u) => u.is_active !== false && u.is_active !== 0),
     [uoms],
   );
+
+  async function importOpeningImeiFile(event, field) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const isExcel = file.name.toLowerCase().endsWith(".xlsx");
+      onChange(field, isExcel
+        ? await readSerializedImeiExcelFile(file)
+        : await file.text());
+      setImeiImportError("");
+    } catch (error) {
+      setImeiImportError(error instanceof Error ? error.message : "Could not read the IMEI file.");
+    } finally {
+      event.target.value = "";
+    }
+  }
 
   const selectedUom = useMemo(
     () => activeUoms.find((u) => String(u.id) === String(form.unit_id)) ?? null,
@@ -825,7 +910,11 @@ export const ProductFormFields = memo(function ProductFormFields({
               <input
                 type="checkbox"
                 checked={Boolean(form.sell_by_amount)}
-                onChange={(e) => onChange("sell_by_amount", e.target.checked)}
+                disabled={Boolean(form.track_imei)}
+                onChange={(e) => {
+                  onChange("sell_by_amount", e.target.checked);
+                  if (e.target.checked) onChange("track_imei", false);
+                }}
                 className="mt-0.5 rounded border-slate-300"
               />
               <span>
@@ -833,6 +922,27 @@ export const ProductFormFields = memo(function ProductFormFields({
                 <span className="mt-0.5 block text-xs text-slate-500">Replace wholesale/retail unit pricing with the minimum amount and quantity pair.</span>
               </span>
             </label>
+          ) : null}
+          {!hotelCatalogue && serializedInventoryEnabled && mode === "create" && !form.sell_by_amount ? (
+            <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={Boolean(form.track_imei)}
+                onChange={(e) => onChange("track_imei", e.target.checked)}
+                className="mt-0.5 rounded border-slate-300"
+              />
+              <span>
+                <span className="block font-medium">Track each device by IMEI</span>
+                <span className="mt-0.5 block text-xs text-slate-500">
+                  Each phone is one stock unit with a unique primary IMEI and optional second IMEI.
+                </span>
+              </span>
+            </label>
+          ) : null}
+          {!hotelCatalogue && mode === "edit" && form.track_imei ? (
+            <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+              IMEI tracking is enabled. Device tracking cannot be disabled or changed to amount-based sales.
+            </p>
           ) : null}
           {form.sell_by_amount ? (
             <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
@@ -1115,6 +1225,48 @@ export const ProductFormFields = memo(function ProductFormFields({
             hotelCatalogue={hotelCatalogue}
             availableLocations={availableStockLocations(capabilities)}
           />
+          {mode === "create" && form.track_imei ? (
+            <div className="md:col-span-2 xl:col-span-3 grid gap-3 rounded-lg border border-blue-200 bg-blue-50/50 p-4">
+              <p className="text-sm font-medium text-slate-800">Opening device IMEIs</p>
+              <p className="text-xs text-slate-600">
+                Paste one device per line as <code>IMEI,IMEI2</code> or import CSV / Excel (.xlsx).
+                The count must match the opening stock quantity at the selected branch.
+              </p>
+              <div className="grid gap-3 md:grid-cols-2">
+                <Field label="Shop IMEIs">
+                  <textarea
+                    rows={5}
+                    className={inputClassName()}
+                    value={form.opening_shop_imeis}
+                    onChange={(event) => onChange("opening_shop_imeis", event.target.value)}
+                    placeholder={"356789012345678\n356789012345679,867530900000001"}
+                  />
+                  <input
+                    type="file"
+                    accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    className="mt-2 block w-full text-xs"
+                    onChange={(event) => void importOpeningImeiFile(event, "opening_shop_imeis")}
+                  />
+                </Field>
+                <Field label="Store / warehouse IMEIs">
+                  <textarea
+                    rows={5}
+                    className={inputClassName()}
+                    value={form.opening_store_imeis}
+                    onChange={(event) => onChange("opening_store_imeis", event.target.value)}
+                    placeholder="One device per line"
+                  />
+                  <input
+                    type="file"
+                    accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    className="mt-2 block w-full text-xs"
+                    onChange={(event) => void importOpeningImeiFile(event, "opening_store_imeis")}
+                  />
+                </Field>
+              </div>
+              {imeiImportError ? <p role="alert" className="text-sm text-red-700">{imeiImportError}</p> : null}
+            </div>
+          ) : null}
         </>
       ) : null}
 

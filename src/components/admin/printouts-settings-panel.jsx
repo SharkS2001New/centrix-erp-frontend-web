@@ -259,7 +259,7 @@ function GeneralPrintoutsTab({ form, setForm, hasSales, sections, organization =
             <OrderPrintFormatField form={form} setForm={setForm} />
             <Toggle
               label="Show Invoice Receipt title"
-              description="When enabled, receipts and A4 sales invoices show the Invoice Receipt or Unpaid Invoice Receipt heading. Hidden by default."
+              description="When enabled, receipts and A4 sales invoices show the Invoice Receipt or Unpaid Invoice Receipt heading. On thermal receipts it appears in a bordered heading above the company header."
               checked={Boolean(form.show_invoice_receipt_title)}
               onChange={(v) => setForm((f) => ({ ...f, show_invoice_receipt_title: v }))}
             />
@@ -421,7 +421,7 @@ function ThermalReceiptsTab({ form, setForm, hasMobileSales, organization = null
         form={form}
         setForm={setForm}
         variantKey="receipt"
-        description="Optional on narrow thermal printers. Off by default — turn on only if you want the company logo on receipts."
+        description="Optional on narrow thermal printers; off by default. For a letterhead-style header, choose Left or Right and set General → Report and document header to Logo and company name. Top, Center, and Bottom stack the logo with the company details."
       />
       <Toggle
         label="Show payment instructions on thermal receipts"

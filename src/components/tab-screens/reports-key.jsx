@@ -20,6 +20,8 @@ import { GenericReportScreen } from "@/components/reports/generic-report-screen"
 import { apiRequest } from "@/lib/api";
 import { AppRouteLoading } from "@/components/shared/app-route-loading";
 import { useTabTitle } from "@/contexts/tab-workspace-context";
+import { useAuth } from "@/contexts/auth-context";
+import { businessTerminology } from "@/lib/business-terminology";
 
 /** Known generic reports that must not depend on GET /reports (reports.view-only catalog). */
 const KNOWN_GENERIC_REPORT_META = Object.fromEntries(
@@ -48,6 +50,9 @@ export function ReportsKeyScreen() {
 }
 
 function ReportViewerPageContent() {
+  const { capabilities } = useAuth();
+  const terminology = businessTerminology(capabilities);
+  const isShopBusiness = capabilities?.business_category === "shop";
   const params = useParams();
   const router = useRouter();
   const reportKeyRaw = params?.key;
@@ -80,8 +85,23 @@ function ReportViewerPageContent() {
   const structuredBase = reportKey ? REPORT_DEFINITIONS[reportKey] : null;
   // Keep a stable definition identity so keep-alive report tabs do not refetch on every parent render.
   const structuredDefinition = useMemo(
-    () => (structuredBase && reportKey ? { ...structuredBase, key: reportKey } : null),
-    [structuredBase, reportKey],
+    () => {
+      if (!structuredBase || !reportKey) return null;
+      const definition = { ...structuredBase, key: reportKey };
+      if (reportKey !== "sales-by-user" || isShopBusiness) {
+        return definition;
+      }
+
+      return {
+        ...definition,
+        subtitle: definition.subtitle?.replace(/cashier/gi, terminology.salesPersonLower),
+        charts: definition.charts?.map((chart) => ({
+          ...chart,
+          title: chart.title?.replace(/cashier/gi, terminology.salesPersonLower),
+        })),
+      };
+    },
+    [structuredBase, reportKey, isShopBusiness, terminology.salesPersonLower],
   );
 
   useEffect(() => {

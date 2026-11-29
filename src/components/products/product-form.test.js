@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_PRODUCT_FORM,
   buildProductBody,
+  parseImeiRows,
   productToForm,
   validateRetailPackage,
 } from "@/components/products/product-form";
@@ -16,6 +17,43 @@ const liquidUom = {
 };
 
 describe("product sell-by-amount configuration", () => {
+  it("builds opening stock device rows without changing ordinary product bodies", () => {
+    const form = {
+      ...EMPTY_PRODUCT_FORM,
+      product_code: "PHONE-1",
+      product_name: "Phone",
+      subcategory_id: "1",
+      unit_id: "1",
+      unit_price: "500",
+      vat_id: "1",
+      track_imei: true,
+      shop_stock_small: "2",
+      opening_shop_imeis: "356789012345678\n356789012345679,867530900000001",
+    };
+    const body = buildProductBody(
+      form,
+      { id: 1, conversion_factor: 1 },
+      { openingStockBranchId: 3 },
+    );
+
+    expect(body.track_imei).toBe(true);
+    expect(body.opening_stock.shop_units).toEqual([
+      { imei: "356789012345678" },
+      { imei: "356789012345679", imei_2: "867530900000001" },
+    ]);
+    expect(parseImeiRows("")).toEqual([]);
+    expect(parseImeiRows("\uFEFFimei,imei_2\n356789012345678")).toEqual([
+      { imei: "356789012345678" },
+    ]);
+    expect(() =>
+      buildProductBody(
+        { ...form, opening_shop_imeis: "356789012345678" },
+        { id: 1, conversion_factor: 1 },
+        { openingStockBranchId: 3 },
+      ),
+    ).toThrow(/one IMEI record/i);
+  });
+
   it("defaults stock management off for amount products", () => {
     const form = {
       ...EMPTY_PRODUCT_FORM,

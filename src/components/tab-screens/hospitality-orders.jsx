@@ -454,7 +454,7 @@ export function HospitalityOrdersScreen({ channel = "all" } = {}) {
               value={salesUserId}
               onChange={(e) => setSalesUserId(e.target.value)}
               options={[
-                { value: "", label: "All sales users" },
+                { value: "", label: "All Sales Users" },
                 ...salesUsers.map((salesUser) => ({
                   value: String(salesUser.id),
                   label: salesUser.full_name?.trim() || salesUser.username || `User #${salesUser.id}`,

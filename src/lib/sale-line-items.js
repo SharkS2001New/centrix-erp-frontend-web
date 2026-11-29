@@ -204,9 +204,10 @@ export function groupMixtureSaleLinesForDisplay(items) {
     if (!Array.isArray(entry?.lines)) return entry;
 
     const first = entry.lines[0];
-    const label =
+    const mixtureLabel =
       String(first?.mixture_group_label ?? "").trim() ||
       `Mixture: ${entry.lines.map(saleLineProductLabel).join(" + ")}`;
+    const label = mixtureLabel.replace(/^Mixture:\s*/i, "");
     const amount = entry.lines.reduce(
       (sum, line) => sum + Number(line?.amount ?? line?.line_amount ?? 0),
       0,
@@ -225,6 +226,7 @@ export function groupMixtureSaleLinesForDisplay(items) {
       (sum, line) => sum + Number(line?.product_vat ?? 0),
       0,
     );
+    const mixtureAmountSale = entry.lines.every(isAmountSaleLine);
 
     return {
       ...first,
@@ -247,8 +249,13 @@ export function groupMixtureSaleLinesForDisplay(items) {
       mixture_group_id: null,
       mixture_group_label: null,
       _mixture_summary: true,
+      _mixture_amount_sale: mixtureAmountSale,
     };
   });
+}
+
+export function saleLineMixtureBadgeHtml() {
+  return '<span style="display:inline-block;background:#dc2626;color:#fff;padding:1px 5px;border-radius:4px;font-size:8px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;vertical-align:middle;margin-right:4px;">Mixture</span>';
 }
 
 export function isLegacySale(sale) {
@@ -498,6 +505,9 @@ export function saleLineQtyLabel(
   if (isLegacySaleLine(line, { legacyPrint, sale })) {
     return legacySaleLineQtyLabel(line);
   }
+  if (line?._mixture_summary) {
+    return line._mixture_amount_sale ? "Amount" : "1 mixture";
+  }
 
   const uom = saleLineUom(line, uomById);
   const isRetailLine = Number(line?.on_wholesale_retail) === 1;
@@ -528,6 +538,11 @@ export function saleLinePrintQtyPackage(
 ) {
   if (isLegacySaleLine(line, { legacyPrint, sale })) {
     return legacySaleLinePrintQtyPackage(line);
+  }
+  if (line?._mixture_summary) {
+    return line._mixture_amount_sale
+      ? { quantity: "Amount", package: "" }
+      : { quantity: "1", package: "mixture" };
   }
 
   const uom = saleLineUom(line, uomById);
@@ -562,8 +577,12 @@ export function saleLinePrintQtyPackage(
 }
 
 function isAmountSaleLine(line) {
-  const raw = line?.product?.sell_by_amount ?? line?.sell_by_amount;
-  return raw === true || raw === 1 || raw === "1" || raw === "true";
+  return [
+    line?.product?.sell_by_amount,
+    line?.sell_by_amount,
+    line?.is_amount_sale,
+    line?.isAmountSale,
+  ].some((value) => value === true || value === 1 || value === "1" || value === "true");
 }
 
 function amountSaleQtyParts(line, uom) {

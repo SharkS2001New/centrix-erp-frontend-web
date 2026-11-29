@@ -23,6 +23,7 @@ import {
   saleLineProductLabel,
   saleLineSoldUnitPrice,
 } from "@/lib/sale-line-items";
+import { SaleLineProductName } from "@/components/sales/sale-line-product-name";
 import { formatOrderNumber, orderSourceLabel } from "@/lib/sales";
 import { AppBreadcrumb } from "@/components/layout/app-breadcrumb";
 import { canManagePayments } from "@/lib/access-control";
@@ -337,7 +338,10 @@ export function CustomersIdScreen() {
                                   >
                                     <div className="min-w-0">
                                       <p className="truncate font-medium text-slate-900">
-                                        {label}
+                                        <SaleLineProductName
+                                          line={line}
+                                          productByCode={productByCode}
+                                        />
                                       </p>
                                       {showCode ? (
                                         <p className="font-mono text-xs text-slate-500">

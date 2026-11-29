@@ -17,10 +17,12 @@ import {
   ORDERS_LIST_SORT_OPTIONS,
   resolveEnablePosCashRounding,
 } from "@/lib/sales-settings";
+import { businessTerminology } from "@/lib/business-terminology";
 
 export function PlatformConfiguredSalesSummary({ capabilities: capabilitiesProp }) {
   const { capabilities: authCapabilities } = useAuth();
   const capabilities = capabilitiesProp ?? authCapabilities;
+  const terminology = businessTerminology(capabilities);
   const sales = capabilities?.module_settings?.sales ?? {};
   const workflow = sales.order_workflow;
   const ordersListDays = normalizeOrdersListDefaultDays(sales.orders_list_default_days);
@@ -92,7 +94,7 @@ export function PlatformConfiguredSalesSummary({ capabilities: capabilitiesProp 
           search within date filters · {ordersListSortLabel}
         </li>
         <li>
-          <span className="font-medium">Shop Debtors:</span> Default date filter last{" "}
+          <span className="font-medium">{terminology.customerBalances}:</span> Default date filter last{" "}
           {shopDebtorsDays} days (Unpaid / Partial / Paid)
         </li>
         <li>

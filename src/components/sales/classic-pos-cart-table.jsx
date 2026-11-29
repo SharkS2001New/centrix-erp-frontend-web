@@ -621,7 +621,21 @@ export function ClassicPosCartTable({
                   )}
                 </td>
                 <td className="classic-pos-col-desc">
-                  {swapPreviewActive ? swapLinePreview.productName : line.product_name}
+                  {swapPreviewActive ? (
+                    swapLinePreview.productName
+                  ) : (
+                    <>
+                      <div>{line.product_name}</div>
+                      {line.serial_unit?.imei ? (
+                        <small className="text-slate-500">
+                          IMEI: {line.serial_unit.imei}
+                          {line.serial_unit.imei_2
+                            ? ` · IMEI 2: ${line.serial_unit.imei_2}`
+                            : ""}
+                        </small>
+                      ) : null}
+                    </>
+                  )}
                 </td>
                 <td className="classic-pos-col-pkg">
                   {swapPreviewActive

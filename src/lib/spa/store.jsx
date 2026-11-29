@@ -2,9 +2,22 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getStoredOrganization } from "@/lib/auth-storage";
+import { useAuth } from "@/contexts/auth-context";
 import { datePart, resolveSpaFeatures, stockStatus, todayISO, uid } from "@/lib/spa/format";
-import { importRemoteServicePhoto, isPublicImageUrl, servicePhoto } from "@/lib/spa/image";
+import { importRemoteServicePhoto, isPublicImageUrl } from "@/lib/spa/image";
 import { SPA_STORAGE_KEY, createSeed, spaStorageKeyForOrg } from "@/lib/spa/seed";
+import {
+  createSpaWalkIn,
+  deactivateSpaResource,
+  fetchSpaWorkspace,
+  mapSpaAppointment,
+  mapSpaQueueEntry,
+  saveSpaAppointment,
+  saveSpaResource,
+  saveSpaService,
+  updateSpaAppointmentStatus,
+  updateSpaQueueEntry,
+} from "@/lib/spa/api";
 
 const SpaContext = createContext(null);
 const PERSIST_DEBOUNCE_MS = 280;
@@ -47,16 +60,63 @@ function loadState() {
   }
 }
 
+function emptySpaOperations(state) {
+  return {
+    ...state,
+    businessType: "combined",
+    services: [],
+    resources: [],
+    staff: [],
+    rooms: [],
+    chairs: [],
+    appointments: [],
+    walkIns: [],
+  };
+}
+
+function withSpaResource(state, resource) {
+  const resources = state.resources.some((item) => item.id === resource.id)
+    ? state.resources.map((item) => (item.id === resource.id ? resource : item))
+    : [...state.resources, resource];
+  const active = resources.filter((item) => item.status === "active");
+  return {
+    ...state,
+    resources,
+    rooms: active.filter((item) => item.type === "room"),
+    chairs: active.filter((item) => item.type === "chair" || item.type === "station"),
+  };
+}
+
 export function SpaProvider({ children }) {
-  const [state, setState] = useState(createSeed);
+  const { hasPermission } = useAuth();
+  const [state, setState] = useState(() => emptySpaOperations(createSeed()));
   const [ready, setReady] = useState(false);
+  const [apiError, setApiError] = useState("");
   const photoAttempts = useRef(new Set());
   const persistTimer = useRef(null);
 
   useEffect(() => {
-    setState(loadState());
-    setReady(true);
-  }, []);
+    let active = true;
+    const stored = loadState();
+    setState(emptySpaOperations(stored));
+    fetchSpaWorkspace(hasPermission)
+      .then((workspace) => {
+        if (!active) return;
+        setState((current) => ({ ...current, ...workspace }));
+        setApiError("");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setState((current) => emptySpaOperations(current));
+        setApiError(error instanceof Error ? error.message : "Unable to load Spa operations.");
+      })
+      .finally(() => {
+        if (active) setReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [hasPermission]);
 
   useEffect(() => {
     if (!ready) return undefined;
@@ -112,14 +172,12 @@ export function SpaProvider({ children }) {
     return {
       ...state,
       ready,
+      apiError,
       features: resolveSpaFeatures(state.businessType, state.featureOverrides),
       resetDemo() {
         const next = createSeed();
-        next.businessType = state.businessType || "combined";
+        next.businessType = "combined";
         setState(next);
-      },
-      setBusinessType(businessType) {
-        patch({ businessType, featureOverrides: {} });
       },
       saveFeatures(featureOverrides) {
         patch({ featureOverrides });
@@ -176,12 +234,10 @@ export function SpaProvider({ children }) {
         patch({ clientNotes: [{ id: uid("n"), clientId, text: text.trim(), at: new Date().toISOString() }, ...state.clientNotes] });
         return null;
       },
-      saveService(service) {
+      async saveService(service) {
         if (!service.name?.trim()) return "Enter a service name.";
         if (Number(service.price) < 0 || Number(service.duration) <= 0) return "Price and duration need valid numbers.";
         const imageUrl = isPublicImageUrl(service.imageUrl) ? String(service.imageUrl).trim() : "";
-        const previous = service.id ? state.services.find((item) => item.id === service.id) : null;
-        const keptDownload = imageUrl && previous?.imageFromUrl === imageUrl ? servicePhoto(previous.image) : "";
         const row = {
           ...service,
           price: Number(service.price) || 0,
@@ -191,15 +247,19 @@ export function SpaProvider({ children }) {
           active: service.active !== false,
           combo: Boolean(service.combo),
           imageUrl,
-          imageFromUrl: keptDownload ? imageUrl : "",
-          image: imageUrl ? keptDownload : servicePhoto(service.image),
         };
-        patch({
-          services: service.id
-            ? state.services.map((item) => (item.id === service.id ? { ...item, ...row } : item))
-            : [...state.services, { ...row, id: uid("sv") }],
-        });
-        return null;
+        try {
+          const saved = await saveSpaService(row);
+          setState((current) => ({
+            ...current,
+            services: service.id
+              ? current.services.map((item) => (item.id === saved.id ? { ...item, ...saved } : item))
+              : [...current.services, saved],
+          }));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to save the service.";
+        }
       },
       saveStaff(person) {
         if (!person.name?.trim()) return "Enter the staff name.";
@@ -211,51 +271,57 @@ export function SpaProvider({ children }) {
         });
         return null;
       },
-      saveRoom(room) {
+      async saveRoom(room) {
         const name = String(room.name || "").trim();
         if (!name) return "Enter the room name.";
-        if (state.rooms.some((item) => item.id !== room.id && item.name.toLowerCase() === name.toLowerCase())) {
-          return "A room with that name already exists.";
+        try {
+          const saved = await saveSpaResource({
+            id: room.id,
+            name,
+            type: "room",
+            description: String(room.kind || "").trim(),
+            status: "active",
+          });
+          setState((current) => withSpaResource(current, saved));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to save the room.";
         }
-        const row = { ...room, name, kind: String(room.kind || "").trim() };
-        patch({
-          rooms: room.id
-            ? state.rooms.map((item) => (item.id === room.id ? { ...item, ...row } : item))
-            : [...state.rooms, { ...row, id: uid("r") }],
-        });
-        return null;
       },
-      removeRoom(id) {
-        setState((current) => ({
-          ...current,
-          rooms: current.rooms.filter((item) => item.id !== id),
-          appointments: current.appointments.map((item) =>
-            item.roomId === id ? { ...item, roomId: "" } : item,
-          ),
-        }));
+      async removeRoom(id) {
+        try {
+          const saved = await deactivateSpaResource(id);
+          setState((current) => withSpaResource(current, saved));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to deactivate the room.";
+        }
       },
-      saveChair(chair) {
+      async saveChair(chair) {
         const name = String(chair.name || "").trim();
         if (!name) return "Enter the chair name.";
-        if (state.chairs.some((item) => item.id !== chair.id && item.name.toLowerCase() === name.toLowerCase())) {
-          return "A chair with that name already exists.";
+        try {
+          const saved = await saveSpaResource({
+            id: chair.id,
+            name,
+            type: "chair",
+            description: "",
+            status: "active",
+          });
+          setState((current) => withSpaResource(current, saved));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to save the chair.";
         }
-        const row = { ...chair, name };
-        patch({
-          chairs: chair.id
-            ? state.chairs.map((item) => (item.id === chair.id ? { ...item, ...row } : item))
-            : [...state.chairs, { ...row, id: uid("ch") }],
-        });
-        return null;
       },
-      removeChair(id) {
-        setState((current) => ({
-          ...current,
-          chairs: current.chairs.filter((item) => item.id !== id),
-          appointments: current.appointments.map((item) =>
-            item.chairId === id ? { ...item, chairId: "" } : item,
-          ),
-        }));
+      async removeChair(id) {
+        try {
+          const saved = await deactivateSpaResource(id);
+          setState((current) => withSpaResource(current, saved));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to deactivate the chair.";
+        }
       },
       saveMembership(membership) {
         if (!membership.clientId) return "Choose a client.";
@@ -304,83 +370,72 @@ export function SpaProvider({ children }) {
             : [...state.attendance, { id: uid("att"), staffId, date, status }],
         });
       },
-      saveAppointment(draft) {
-        if (!draft.clientId) return "Choose a client.";
-        if (!draft.staffId) return "Assign a staff member.";
+      async saveAppointment(draft) {
+        if (!draft.customerName?.trim()) return "Enter the client name.";
         if (!draft.serviceId) return "Choose a service.";
         if (!draft.start) return "Choose a date and time.";
-        const service = state.services.find((item) => item.id === draft.serviceId);
-        const row = {
-          id: draft.id || uid("a"),
-          clientId: draft.clientId,
-          staffId: draft.staffId,
-          serviceId: draft.serviceId,
-          roomId: draft.roomId || "",
-          chairId: draft.chairId || "",
-          start: draft.start,
-          duration: Number(draft.duration) || service?.duration || 30,
-          status: draft.status || "booked",
-          notes: draft.notes || "",
-        };
-        patch({
-          appointments: draft.id
-            ? state.appointments.map((item) => (item.id === draft.id ? row : item))
-            : [...state.appointments, row],
-        });
-        return null;
+        try {
+          const saved = await saveSpaAppointment(draft);
+          const resourceTypes = Object.fromEntries(
+            state.resources.map((resource) => [resource.id, resource.type]),
+          );
+          const row = mapSpaAppointment(saved, resourceTypes);
+          setState((current) => ({
+            ...current,
+            appointments: draft.id
+              ? current.appointments.map((item) => (item.id === row.id ? row : item))
+              : [...current.appointments, row],
+          }));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to save the appointment.";
+        }
       },
-      setAppointmentStatus(id, status) {
-        patch({ appointments: state.appointments.map((item) => (item.id === id ? { ...item, status } : item)) });
+      async setAppointmentStatus(id, status) {
+        try {
+          const saved = await updateSpaAppointmentStatus(id, status);
+          const resourceTypes = Object.fromEntries(
+            state.resources.map((resource) => [resource.id, resource.type]),
+          );
+          const row = mapSpaAppointment(saved, resourceTypes);
+          setState((current) => ({
+            ...current,
+            appointments: current.appointments.map((item) => (item.id === row.id ? row : item)),
+          }));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to update the appointment.";
+        }
       },
-      addWalkIn(draft) {
+      async addWalkIn(draft) {
         if (!draft.name?.trim()) return "Enter the guest name.";
-        patch({
-          walkIns: [...state.walkIns, { id: uid("w"), name: draft.name.trim(), phone: draft.phone || "", serviceId: draft.serviceId || "", at: new Date().toISOString(), status: "waiting" }],
-        });
-        return null;
+        try {
+          const saved = await createSpaWalkIn(draft);
+          setState((current) => ({
+            ...current,
+            walkIns: [...current.walkIns, mapSpaQueueEntry(saved)],
+          }));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to add the walk-in.";
+        }
       },
-      seatWalkIn(id, staffId, chairId) {
+      async seatWalkIn(id, staffId, chairId) {
         const guest = state.walkIns.find((item) => item.id === id);
         if (!guest) return "That walk-in is no longer in the queue.";
         if (!staffId) return "Assign a barber or therapist.";
-        const service = state.services.find((item) => item.id === guest.serviceId) || state.services[0];
-        const start = new Date();
-        const stamp = `${todayISO(start)}T${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}:00`;
-        setState((current) => {
-          const matched = current.clients.find((item) => guest.phone && item.phone === guest.phone);
-          const client = matched || {
-            id: uid("c"),
-            name: guest.name,
-            phone: guest.phone,
-            email: "",
-            status: "New",
-            loyalty: 0,
-            notes: "",
-            visits: 0,
-            spent: 0,
-          };
-          return {
+        try {
+          await updateSpaQueueEntry(id, { staffId, resourceId: chairId || null });
+          const saved = await updateSpaQueueEntry(id, { status: "serving" });
+          const row = mapSpaQueueEntry(saved);
+          setState((current) => ({
             ...current,
-            clients: matched ? current.clients : [...current.clients, client],
-            walkIns: current.walkIns.map((item) => (item.id === id ? { ...item, status: "seated" } : item)),
-            appointments: [
-              ...current.appointments,
-              {
-                id: uid("a"),
-                clientId: client.id,
-                staffId,
-                serviceId: service?.id || "",
-                roomId: "",
-                chairId: chairId || "",
-                start: stamp,
-                duration: service?.duration || 30,
-                status: "in_progress",
-                notes: "Seated from the walk-in queue",
-              },
-            ],
-          };
-        });
-        return null;
+            walkIns: current.walkIns.map((item) => (item.id === row.id ? row : item)),
+          }));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to seat the walk-in.";
+        }
       },
       saveProduct(product) {
         if (!product.name?.trim() || !product.sku?.trim()) return "SKU and product name are required.";
@@ -514,7 +569,7 @@ export function SpaProvider({ children }) {
         return state.sales.filter((sale) => sale.status === "completed" && datePart(sale.at) === iso);
       },
     };
-  }, [ready, state]);
+  }, [apiError, ready, state]);
 
   return <SpaContext.Provider value={api}>{children}</SpaContext.Provider>;
 }

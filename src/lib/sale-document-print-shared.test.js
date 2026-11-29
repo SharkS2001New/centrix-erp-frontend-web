@@ -57,6 +57,7 @@ describe("buildSaleDocumentLineRows mixtures", () => {
         mixture_group_id: "mixture-1",
         mixture_group_label: "Mixture: Perfume A + Perfume B",
         on_wholesale_retail: 1,
+        sell_by_amount: true,
       },
       {
         product_code: "PERFUME-B",
@@ -67,13 +68,60 @@ describe("buildSaleDocumentLineRows mixtures", () => {
         mixture_group_id: "mixture-1",
         mixture_group_label: "Mixture: Perfume A + Perfume B",
         on_wholesale_retail: 1,
+        sell_by_amount: true,
       },
     ]);
 
     expect(rows.match(/<tr>/g)).toHaveLength(1);
-    expect(rows).toContain("Mixture: Perfume A + Perfume B");
-    expect(rows).toContain("1 mixture");
+    expect(rows).toContain("background:#dc2626");
+    expect(rows).toContain(">Mixture</span>Perfume A + Perfume B");
+    expect(rows).not.toContain("Mixture: Perfume A + Perfume B");
+    expect(rows).toContain("Amount");
     expect(rows).toContain("100");
+
+    const a4Rows = buildSaleDocumentLineRows(
+      [
+        {
+          product_code: "PERFUME-A",
+          product_name: "Perfume A",
+          quantity: 33.33,
+          amount: 50,
+          mixture_group_id: "mixture-1",
+          mixture_group_label: "Mixture: Perfume A + Perfume B",
+          sell_by_amount: true,
+        },
+        {
+          product_code: "PERFUME-B",
+          product_name: "Perfume B",
+          quantity: 0.33,
+          amount: 50,
+          mixture_group_id: "mixture-1",
+          mixture_group_label: "Mixture: Perfume A + Perfume B",
+          sell_by_amount: true,
+        },
+      ],
+      { layout: "a4" },
+    );
+    expect(a4Rows).toContain('<td class="num">Amount</td>');
+  });
+
+  it("prints both device IMEIs on the sale line", () => {
+    const rows = buildSaleDocumentLineRows([
+      {
+        product_code: "PHONE-1",
+        product_name: "Phone",
+        quantity: 1,
+        selling_price: 120,
+        amount: 120,
+        serial_unit: {
+          imei: "123456789012345",
+          imei_2: "987654321098765",
+        },
+      },
+    ]);
+
+    expect(rows).toContain("IMEI: 123456789012345");
+    expect(rows).toContain("IMEI 2: 987654321098765");
   });
 });
 

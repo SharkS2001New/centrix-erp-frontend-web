@@ -26,6 +26,7 @@ describe("groupMixtureSaleLinesForDisplay", () => {
         amount: 50,
         mixture_group_id: "mixture-1",
         mixture_group_label: "Mixture: Perfume A + Perfume B",
+        sell_by_amount: true,
       },
       {
         id: 12,
@@ -35,6 +36,7 @@ describe("groupMixtureSaleLinesForDisplay", () => {
         amount: 50,
         mixture_group_id: "mixture-1",
         mixture_group_label: "Mixture: Perfume A + Perfume B",
+        sell_by_amount: true,
       },
     ];
 
@@ -42,12 +44,18 @@ describe("groupMixtureSaleLinesForDisplay", () => {
 
     expect(displayLines).toHaveLength(1);
     expect(displayLines[0]).toMatchObject({
-      product_name: "Mixture: Perfume A + Perfume B",
+      product_name: "Perfume A + Perfume B",
       quantity: 1,
       amount: 100,
       display_amount: 100,
       uom: "mixture",
       product_code: null,
+      _mixture_amount_sale: true,
+    });
+    expect(saleLineQtyLabel(displayLines[0], null)).toBe("Amount");
+    expect(saleLinePrintQtyPackage(displayLines[0], null)).toEqual({
+      quantity: "Amount",
+      package: "",
     });
     expect(components).toHaveLength(2);
     expect(components.map((line) => line.quantity)).toEqual([33.33, 0.33]);

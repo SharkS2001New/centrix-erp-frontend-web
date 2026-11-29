@@ -2,6 +2,7 @@ import { escapeHtml } from "@/lib/sale-document-print-shared";
 import {
   buildStyledFooterLinesHtml,
   escapeFooterLineHtml,
+  isExplicitlyEmptyFooterLines,
   normalizeFooterLine,
   parseFooterLines,
   serializeFooterLines,
@@ -117,15 +118,16 @@ export function resolveSalesDocumentBodyFooterLines(
 ) {
   const key = documentType === "invoice" ? "print_footer_a4_invoice" : "print_footer_receipt";
   const raw = footerSettings?.[key];
+  const explicitlyEmpty = isExplicitlyEmptyFooterLines(raw);
   let parsed = parseFooterLines(raw);
   const defaults =
     documentType === "invoice"
       ? defaultInvoiceFooterLinesForEditor()
       : defaultReceiptFooterLinesForEditor();
 
-  if (documentType === "receipt" && isLegacyUnconfiguredReceiptFooter(parsed)) {
+  if (!explicitlyEmpty && documentType === "receipt" && isLegacyUnconfiguredReceiptFooter(parsed)) {
     parsed = defaultReceiptFooterLinesForEditor();
-  } else if (!parsed.length) {
+  } else if (!explicitlyEmpty && !parsed.length) {
     parsed = defaults;
   }
   if (documentType === "receipt") {

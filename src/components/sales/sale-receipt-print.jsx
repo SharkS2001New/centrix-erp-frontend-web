@@ -436,9 +436,38 @@ export function buildSaleReceiptHtml(
     generalSettings ?? salesSettings,
     "receipt",
   );
+  const logoPosition = receiptBranding?.logoLayout?.position;
+  const hasHorizontalLogo =
+    (logoPosition === "left" || logoPosition === "right") &&
+    receiptBranding?.logoLayout?.show !== false &&
+    Boolean(receiptBranding?.logoUrl) &&
+    (receiptBranding?.display === "logo" || receiptBranding?.display === "logo_and_name");
+  const companyDetailsHtml = [
+    seller?.additional_info
+      ? `<div class="company-meta receipt-company-detail">${escapeHtml(seller.additional_info)}</div>`
+      : "",
+    branchName
+      ? `<div class="company-meta receipt-company-detail">${escapeHtml(branchName)}</div>`
+      : "",
+    storeAddress
+      ? `<div class="company-meta receipt-company-detail">Address: ${escapeHtml(storeAddress)}</div>`
+      : "",
+    seller?.email
+      ? `<div class="company-meta receipt-company-detail">Email: ${escapeHtml(seller.email)}</div>`
+      : "",
+    storePhones
+      ? `<div class="company-meta receipt-company-detail">TEL: ${escapeHtml(storePhones)}</div>`
+      : "",
+    seller?.tax_pin
+      ? `<div class="company-meta receipt-company-detail">PIN: ${escapeHtml(seller.tax_pin)}</div>`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("");
   const orgHeader = buildSaleDocumentOrgHeaderHtml(receiptBranding, {
     layout: "thermal",
     fallbackName: orgName,
+    detailsHtml: hasHorizontalLogo ? companyDetailsHtml : "",
   });
 
   const thermalLogoDims =
@@ -507,7 +536,7 @@ export function buildSaleReceiptHtml(
       thermalLogoDims,
       templateCss: orgDocumentTemplateCss(salesSettings?.receipt_document_template, { layout: "thermal" }),
     })}
-    .receipt-document-title { text-align: center; font-size: ${printPx.header(14)}; font-weight: var(--print-w-header, 700); margin: 0 0 6px; }
+    .receipt-document-title { width: fit-content; max-width: 100%; text-align: center; font-size: ${printPx.header(14)}; font-weight: var(--print-w-header, 700); letter-spacing: .04em; border: 1px solid #000; padding: 1px 6px; margin: 0 auto 6px; }
     .table .product-code { display: block; font-size: 0.9em; line-height: 1.15; font-weight: 400; word-break: break-all; overflow-wrap: anywhere; }
   </style>
 </head>
@@ -515,12 +544,13 @@ export function buildSaleReceiptHtml(
   <div class="receipt">
     ${showInvoiceReceiptTitle ? `<div class="receipt-document-title">${escapeHtml(documentTitle)}</div>` : ""}
     ${orgHeader}
-    ${seller?.additional_info ? `<div class="company-meta">${escapeHtml(seller.additional_info)}</div>` : ""}
-    ${branchName ? `<div class="company-meta">${escapeHtml(branchName)}</div>` : ""}
-    ${storeAddress ? `<div class="company-meta">Address: ${escapeHtml(storeAddress)}</div>` : ""}
-    ${seller?.email ? `<div class="company-meta">Email: ${escapeHtml(seller.email)}</div>` : ""}
-    ${storePhones ? `<div class="company-meta">TEL: ${escapeHtml(storePhones)}</div>` : ""}
-    ${seller?.tax_pin ? `<div class="company-meta">PIN: ${escapeHtml(seller.tax_pin)}</div>` : ""}
+    ${hasHorizontalLogo ? companyDetailsHtml : ""}
+    ${!hasHorizontalLogo && seller?.additional_info ? `<div class="company-meta">${escapeHtml(seller.additional_info)}</div>` : ""}
+    ${!hasHorizontalLogo && branchName ? `<div class="company-meta">${escapeHtml(branchName)}</div>` : ""}
+    ${!hasHorizontalLogo && storeAddress ? `<div class="company-meta">Address: ${escapeHtml(storeAddress)}</div>` : ""}
+    ${!hasHorizontalLogo && seller?.email ? `<div class="company-meta">Email: ${escapeHtml(seller.email)}</div>` : ""}
+    ${!hasHorizontalLogo && storePhones ? `<div class="company-meta">TEL: ${escapeHtml(storePhones)}</div>` : ""}
+    ${!hasHorizontalLogo && seller?.tax_pin ? `<div class="company-meta">PIN: ${escapeHtml(seller.tax_pin)}</div>` : ""}
     <div class="meta-grid">
       <div class="meta-full"><span class="meta-label">Till No:</span> ${escapeHtml(String(tillNo))}</div>
       ${saleNumberMeta}

@@ -33,7 +33,20 @@ export function buildThermalReceiptCss({
     .receipt { width: ${THERMAL_CONTENT_WIDTH_MM}mm; max-width: ${THERMAL_CONTENT_WIDTH_MM}mm; margin: 0 auto; padding: 0; box-sizing: border-box; page-break-inside: avoid; break-inside: avoid; }
     .org-brand,
     .org-header { margin: 0; padding: 0; max-width: 100%; }
+    .org-header--row { display: flex; align-items: center; gap: 4px; text-align: left; width: 100%; }
+    .org-header--logo-left { justify-content: flex-start; }
+    .org-header--logo-right { justify-content: space-between; }
+    .org-header--row .org-logo { margin: 0; }
+    .org-header--logo-right .org-logo { margin-left: auto; }
+    .org-header--row .org-header-text { flex: 1 1 auto; min-width: 0; }
+    .org-header--logo-left .org-header-text { text-align: right; }
+    .org-header--logo-right .org-header-text { text-align: left; }
+    .org-header--row .org-name { text-align: inherit; margin-bottom: 2px; }
+    .org-header--row .company-meta { text-align: inherit; line-height: 1.15; }
     .org-logo { display: block; margin: 0 auto 2px; max-height: ${thermalLogoDims.maxHeight}px; max-width: ${thermalLogoDims.maxWidth}px; object-fit: contain; }
+    .org-header--row .org-logo { max-width: 32% !important; max-height: 60px !important; flex: 0 0 auto; }
+    .org-header--logo-top .org-logo { margin-bottom: 0; }
+    .org-header--logo-bottom .org-logo { margin: 2px auto 0; }
     .company-name,
     .org-name { text-align: center; font-size: ${hpx(13)}; font-weight: var(--print-w-header, 700); letter-spacing: .02em; line-height: 1.12; margin: 0 0 2px; word-break: break-word; overflow-wrap: anywhere; }
     .company-meta { text-align: center; font-size: ${hpx(9)}; color: #000; line-height: 1.15; margin: 0; font-weight: var(--print-w-header, 600); word-break: break-word; overflow-wrap: anywhere; }
@@ -110,7 +123,17 @@ export function buildThermalReceiptCss({
       .receipt { width: ${THERMAL_CONTENT_WIDTH_MM}mm !important; max-width: ${THERMAL_CONTENT_WIDTH_MM}mm !important; margin: 0 auto !important; padding: 0 !important; overflow: visible !important; }
       .org-brand,
       .org-header { margin: 0 !important; padding: 0 !important; max-width: 100% !important; }
+      .org-header--row { display: flex !important; align-items: center !important; width: 100% !important; }
+      .org-header--logo-left { justify-content: flex-start !important; }
+      .org-header--logo-right { justify-content: space-between !important; }
+      .org-header--row .org-logo { margin: 0 !important; }
+      .org-header--logo-right .org-logo { margin-left: auto !important; }
       .org-logo { margin: 0 auto 2px !important; max-height: ${thermalLogoDims.maxHeight}px !important; max-width: ${thermalLogoDims.maxWidth}px !important; }
+      .org-header--row .org-logo { max-width: 32% !important; max-height: 60px !important; }
+      .org-header--logo-left .org-header-text { text-align: right !important; }
+      .org-header--logo-right .org-header-text { text-align: left !important; }
+      .org-header--logo-top .org-logo { margin-bottom: 0 !important; }
+      .org-header--logo-bottom .org-logo { margin: 2px auto 0 !important; }
       .company-name,
       .org-name { font-size: ${hpx(13, true)}; }
       .company-meta { font-size: ${hpx(9, true)}; }

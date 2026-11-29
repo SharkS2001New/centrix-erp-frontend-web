@@ -13,9 +13,9 @@ export function RoomsScreen() {
   const [editingRoom, setEditingRoom] = useState(null);
   const [editingChair, setEditingChair] = useState(null);
 
-  function saveRoom(event) {
+  async function saveRoom(event) {
     event.preventDefault();
-    const error = spa.saveRoom(editingRoom ? { ...room, id: editingRoom } : room);
+    const error = await spa.saveRoom(editingRoom ? { ...room, id: editingRoom } : room);
     if (error) {
       toast.error(error);
       return;
@@ -25,9 +25,9 @@ export function RoomsScreen() {
     setEditingRoom(null);
   }
 
-  function saveChair(event) {
+  async function saveChair(event) {
     event.preventDefault();
-    const error = spa.saveChair(editingChair ? { ...chair, id: editingChair } : chair);
+    const error = await spa.saveChair(editingChair ? { ...chair, id: editingChair } : chair);
     if (error) {
       toast.error(error);
       return;
@@ -62,7 +62,11 @@ export function RoomsScreen() {
                   <div><p className="theme-heading text-sm font-medium">{item.name}</p><p className="theme-subtext text-xs">{item.kind || "General"}</p></div>
                   <div className="flex gap-2">
                     <Button type="button" variant="ghost" onClick={() => { setEditingRoom(item.id); setRoom({ name: item.name, kind: item.kind || "" }); }}>Edit</Button>
-                    <Button type="button" variant="danger" onClick={() => { spa.removeRoom(item.id); toast.success("Room removed; linked appointments were unassigned."); }}>Remove</Button>
+                    <Button type="button" variant="danger" onClick={async () => {
+                      const error = await spa.removeRoom(item.id);
+                      if (error) toast.error(error);
+                      else toast.success("Room deactivated; linked appointments were kept.");
+                    }}>Deactivate</Button>
                   </div>
                 </li>
               ))}
@@ -90,7 +94,11 @@ export function RoomsScreen() {
                   <p className="theme-heading text-sm font-medium">{item.name}</p>
                   <div className="flex gap-2">
                     <Button type="button" variant="ghost" onClick={() => { setEditingChair(item.id); setChair({ name: item.name }); }}>Edit</Button>
-                    <Button type="button" variant="danger" onClick={() => { spa.removeChair(item.id); toast.success("Chair removed; linked appointments were unassigned."); }}>Remove</Button>
+                    <Button type="button" variant="danger" onClick={async () => {
+                      const error = await spa.removeChair(item.id);
+                      if (error) toast.error(error);
+                      else toast.success("Chair deactivated; linked appointments were kept.");
+                    }}>Deactivate</Button>
                   </div>
                 </li>
               ))}

@@ -1,5 +1,11 @@
 import { PRINT_POWERED_BY } from "@/lib/branding";
-import { parseFooterLines, serializeFooterLines } from "@/lib/footer-line-format";
+import {
+  EMPTY_FOOTER_LINES_VALUE,
+  isExplicitlyEmptyFooterLines,
+  normalizeFooterLines,
+  parseFooterLines,
+  serializeFooterLines,
+} from "@/lib/footer-line-format";
 import {
   DEFAULT_RECEIPT_BODY_FOOTER_LINES,
   defaultInvoiceBodyFooterForAdmin,
@@ -70,6 +76,7 @@ export function stripPoweredByFooterLines(lines) {
 export function coerceFooterField(value) {
   if (value == null) return "";
   if (Array.isArray(value)) {
+    if (isExplicitlyEmptyFooterLines(value)) return EMPTY_FOOTER_LINES_VALUE;
     return serializeFooterLines(value, { forEditor: true });
   }
   if (typeof value === "object") return "";
@@ -95,7 +102,10 @@ export function footerEditorValueFromApi(value, { fallback = "" } = {}) {
 
 /** Compact footer value for API storage (drops empty rows). */
 export function footerStorageValueFromForm(text) {
-  return serializeFooterLines(parseFooterLines(text, { includeEmpty: true }), { forEditor: false });
+  return serializeFooterLines(
+    normalizeFooterLines(parseFooterLines(text, { includeEmpty: true })),
+    { forEditor: false },
+  );
 }
 
 /** Preserve styled footer JSON and empty editor rows while editing. */
@@ -109,6 +119,7 @@ export function footerContentForAdmin(text) {
 export function receiptFooterEditorValueFromApi(value) {
   const raw = coerceFooterField(value);
   if (!raw.trim()) return defaultReceiptBodyFooterForAdmin();
+  if (isExplicitlyEmptyFooterLines(raw)) return "";
 
   const lines = parseFooterLines(raw, { includeEmpty: true }).filter(
     (line) => !isPoweredByFooterLine(line.text),
@@ -124,6 +135,7 @@ export function receiptFooterEditorValueFromApi(value) {
 export function receiptFooterForAdmin(text) {
   const raw = coerceFooterField(text);
   if (!raw.trim()) return defaultReceiptBodyFooterForAdmin();
+  if (isExplicitlyEmptyFooterLines(raw)) return EMPTY_FOOTER_LINES_VALUE;
 
   const lines = parseFooterLines(raw, { includeEmpty: true }).filter(
     (line) => !isPoweredByFooterLine(line.text),
@@ -137,10 +149,12 @@ export function receiptFooterForAdmin(text) {
 }
 
 export function resolveReceiptFooterLines(settings = {}, organizationName = "") {
-  const configured = parseFooterLines(
-    settings?.print_footer_receipt ?? settings?.document_footer_text ?? "",
-  );
+  const rawFooter =
+    settings?.print_footer_receipt ?? settings?.document_footer_text ?? "";
+  const configured = parseFooterLines(rawFooter);
+  const explicitlyEmpty = isExplicitlyEmptyFooterLines(rawFooter);
   const editable = (() => {
+    if (explicitlyEmpty) return [];
     const withoutPoweredBy = configured.filter((line) => !isPoweredByFooterLine(line.text));
     if (isLegacyUnconfiguredReceiptFooter(withoutPoweredBy)) {
       return defaultReceiptFooterLinesForEditor();
@@ -211,14 +225,16 @@ export function printFooterPayloadFromForm(form = {}) {
     (line) => !isPoweredByFooterLine(line.text),
   );
   const receiptStored = footerStorageValueFromForm(receiptLines);
+  const storedOrEmpty = (value) =>
+    footerStorageValueFromForm(value) || EMPTY_FOOTER_LINES_VALUE;
 
   return {
-    print_footer_receipt: receiptStored || defaultReceiptBodyFooterForAdmin(),
-    print_footer_a4_invoice: footerStorageValueFromForm(form?.print_footer_a4_invoice ?? ""),
-    print_footer_lpo: footerStorageValueFromForm(form?.print_footer_lpo ?? ""),
-    print_footer_loading_sheet: footerStorageValueFromForm(form?.print_footer_loading_sheet ?? ""),
-    print_footer_picking_list: footerStorageValueFromForm(form?.print_footer_picking_list ?? ""),
-    print_footer_trip_chart: footerStorageValueFromForm(form?.print_footer_trip_chart ?? ""),
-    print_footer_payroll_receipt: footerStorageValueFromForm(form?.print_footer_payroll_receipt ?? ""),
+    print_footer_receipt: receiptStored || EMPTY_FOOTER_LINES_VALUE,
+    print_footer_a4_invoice: storedOrEmpty(form?.print_footer_a4_invoice ?? ""),
+    print_footer_lpo: storedOrEmpty(form?.print_footer_lpo ?? ""),
+    print_footer_loading_sheet: storedOrEmpty(form?.print_footer_loading_sheet ?? ""),
+    print_footer_picking_list: storedOrEmpty(form?.print_footer_picking_list ?? ""),
+    print_footer_trip_chart: storedOrEmpty(form?.print_footer_trip_chart ?? ""),
+    print_footer_payroll_receipt: storedOrEmpty(form?.print_footer_payroll_receipt ?? ""),
   };
 }

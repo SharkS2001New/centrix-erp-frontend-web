@@ -7,9 +7,9 @@ import {
   groupMixtureSaleLinesForDisplay,
   saleLineSoldUnitPrice,
   saleLineListRowAmount,
-  saleLineProductLabel,
   saleLineQtyLabel,
 } from "@/lib/sale-line-items";
+import { SaleLineProductName } from "@/components/sales/sale-line-product-name";
 import { formatSaleKes } from "@/components/sales/sales-shared";
 import { formatPosBrowseLabel } from "@/lib/sales";
 import { OrderExpandIcon } from "@/components/sales/sales-orders-shared";
@@ -615,7 +615,7 @@ export function PosPendingSyncOverlay({
                                   className="border-b border-slate-100 last:border-b-0"
                                 >
                                   <td className="px-4 py-2.5 text-slate-800">
-                                    {saleLineProductLabel(line)}
+                                    <SaleLineProductName line={line} />
                                   </td>
                                   <td className="px-4 py-2.5 text-center text-slate-700">
                                     {saleLineQtyLabel(line, uomById)}

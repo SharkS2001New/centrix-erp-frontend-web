@@ -105,6 +105,26 @@ export function professionalA4Styles(
   }
   .top-bar--logo-center {
     display: block;
+    text-align: center;
+  }
+  .top-bar--logo-top,
+  .top-bar--logo-bottom {
+    display: block;
+    text-align: center;
+  }
+  .top-bar--logo-top .logo-wrap,
+  .top-bar--logo-bottom .logo-wrap {
+    text-align: center;
+  }
+  .top-bar--logo-top .logo-wrap {
+    margin-bottom: 4px;
+  }
+  .top-bar--logo-bottom .logo-wrap {
+    margin-top: 4px;
+  }
+  .top-bar--logo-top .logo-wrap img,
+  .top-bar--logo-bottom .logo-wrap img {
+    margin: 0 auto;
   }
   .logo-wrap--center {
     text-align: center;
@@ -370,7 +390,7 @@ export function professionalA4Styles(
 
 /**
  * Header: company + PIN with configurable logo position/size.
- * @param {'left'|'right'|'center'} [logoPosition]
+ * @param {'left'|'right'|'top'|'bottom'|'center'} [logoPosition]
  * @param {'small'|'medium'|'large'|'extra_large'} [logoSize]
  */
 export function buildProfessionalHeaderHtml({
@@ -400,24 +420,42 @@ export function buildProfessionalHeaderHtml({
     .filter(Boolean)
     .join("");
 
+  const companyTop = `${pinHtml}${nameHtml}`;
+  const companyLines = `<div class="company-lines">${lines}</div>`;
   const companyBlock = `<div class="company-block">
-      ${pinHtml}
-      ${nameHtml}
-      ${lines}
+      ${companyTop}
+      ${companyLines}
     </div>`;
 
   const sizeClass = `logo-size-${logoSize || "large"}`;
   const logoHtml =
     showLogo && logoUrl
       ? `<div class="logo-wrap ${sizeClass}${logoPosition === "center" ? " logo-wrap--center" : ""}"><img src="${escapeProfessionalHtml(logoUrl)}" alt="${escapeProfessionalHtml(companyName || "Logo")}" /></div>`
-      : logoPosition === "center"
+      : logoPosition === "center" || logoPosition === "top" || logoPosition === "bottom"
         ? ""
         : `<div class="logo-wrap"></div>`;
 
-  if (logoPosition === "center") {
-    return `<div class="top-bar top-bar--logo-center">
+  if (logoPosition === "top") {
+    return `<div class="top-bar top-bar--logo-top">
     ${logoHtml}
     ${companyBlock}
+  </div>`;
+  }
+
+  if (logoPosition === "bottom") {
+    return `<div class="top-bar top-bar--logo-bottom">
+    ${companyBlock}
+    ${logoHtml}
+  </div>`;
+  }
+
+  if (logoPosition === "center") {
+    return `<div class="top-bar top-bar--logo-center">
+    <div class="company-block">
+      ${companyTop}
+      ${logoHtml}
+      ${companyLines}
+    </div>
   </div>`;
   }
 

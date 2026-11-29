@@ -7,7 +7,7 @@ import { businessLabel, featuresFor } from "@/lib/spa/format";
 import { useSpa } from "@/lib/spa/store";
 import { Button, Card, Field, PageHeader, inputClass, pillClass, textAreaClass } from "@/components/spa/ui";
 
-const TABS = ["Profile", "Branches", "Business type", "Features", "Hours", "Receipt", "Tax", "Payments", "Administration"];
+const TABS = ["Profile", "Branches", "Features", "Hours", "Receipt", "Tax", "Payments", "Administration"];
 const FEATURES = [
   ["rooms", "Treatment rooms", "Room assignment on appointments."],
   ["packages", "Packages", "Multi-session packages."],
@@ -33,7 +33,7 @@ export function SettingsScreen({ embedded = false }) {
 
   return (
     <div>
-      {embedded ? null : <PageHeader title="SPA & Kinyozi" detail={`${businessLabel(spa.businessType)} · ${spa.branch}`} />}
+      {embedded ? null : <PageHeader title="SPA, Salon & Kinyozi" detail={`${businessLabel()} · ${spa.branch}`} />}
       <div className="mb-4 flex flex-wrap gap-2">
         {TABS.map((item) => (
           <button key={item} type="button" className={pillClass(tab === item)} onClick={() => setTab(item)}>{item}</button>
@@ -59,21 +59,6 @@ export function SettingsScreen({ embedded = false }) {
           </form>
         </Card>
       ) : null}
-      {tab === "Business type" ? (
-        <div className="grid gap-3 md:grid-cols-3">
-          {[
-            ["spa", "Centrix SPA", "Rooms, packages and therapist sessions."],
-            ["kinyozi", "Centrix Kinyozi", "Chairs, walk-ins and service combos."],
-            ["combined", "SPA & Kinyozi", "Both sets of tools in one shop."],
-          ].map(([id, title, detail]) => (
-            <Card key={id}>
-              <h2 className="font-semibold">{title}</h2>
-              <p className="mt-2 text-sm text-slate-500">{detail}</p>
-              <Button className="mt-4" variant={spa.businessType === id ? "navy" : "ghost"} onClick={() => { spa.setBusinessType(id); toast.success(`${title} is now the shop type.`); }}>{spa.businessType === id ? "Selected" : "Select"}</Button>
-            </Card>
-          ))}
-        </div>
-      ) : null}
       {tab === "Features" ? (
         <Card className="max-w-xl space-y-3">
           <p className="theme-subtext text-sm">The business type sets the starting tools. Turn individual tools on or off for this shop.</p>
@@ -87,7 +72,7 @@ export function SettingsScreen({ embedded = false }) {
               />
               <span>
                 <span className="theme-heading font-medium">{label}</span>
-                <span className="theme-subtext mt-0.5 block text-xs">{detail}{featuresFor(spa.businessType)[key] ? "" : " Off for this business type until you enable it."}</span>
+                <span className="theme-subtext mt-0.5 block text-xs">{detail}{featuresFor(spa.businessType)[key] ? "" : " Off until enabled in Features."}</span>
               </span>
             </label>
           ))}

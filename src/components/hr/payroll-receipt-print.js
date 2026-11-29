@@ -17,6 +17,7 @@ import {
   orgPrintPx,
 } from "@/lib/print-typography";
 import { orgDocumentTemplateCss } from "@/lib/document-print-templates";
+import { parseFooterLines } from "@/lib/footer-line-format";
 
 const PAYROLL_PRINT_VARIANT = "payroll_receipt";
 const PAYROLL_DOCUMENT_TITLE = "Salary Payment Receipt";
@@ -37,10 +38,7 @@ function formatAmount(value, generalSettings) {
 }
 
 function footerHtml(documentFooterText) {
-  const lines = String(documentFooterText ?? "")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
+  const lines = parseFooterLines(documentFooterText).map((line) => line.text);
   if (!lines.length) return "";
   return `<footer class="doc-footer">${lines
     .map((line) => `<p>${escapeHtml(line)}</p>`)

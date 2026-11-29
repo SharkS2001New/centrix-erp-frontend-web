@@ -24,6 +24,7 @@ import { getSalesOrderQueueWorkflow } from "@/lib/order-workflow";
 import { useSettingsApi, useSettingsAfterSave } from "@/contexts/settings-api-context";
 import { Field, PrimaryButton, inputClassName } from "@/components/catalog/catalog-shared";
 import { MarkupPricingFormulasPanel } from "@/components/admin/markup-pricing-formulas-panel";
+import { businessTerminology } from "@/lib/business-terminology";
 
 const SALES_SETTINGS_TABS = [
   { id: "checkout", label: "Prices & discounts" },
@@ -360,6 +361,7 @@ function CheckoutPricingTab({
 function PaymentFieldsTab({
   salesForm,
   setSalesForm,
+  terminology,
   hasPosSales,
   hasCustomers,
   mpesaPlatformEnabled,
@@ -369,8 +371,8 @@ function PaymentFieldsTab({
   return (
     <div className="space-y-3">
       <Toggle
-        label="Shop debtors and credit reports"
-        description="Show Shop Debtors, unpaid/partially paid order queues, and debtor/receivables reports. Turning this off also disables new credit sales at checkout; existing orders remain available in All Orders."
+        label={`${terminology.customerBalances} and credit reports`}
+        description={`Show ${terminology.customerBalances}, unpaid/partially paid order queues, and debtor/receivables reports. Turning this off also disables new credit sales at checkout; existing orders remain available in All Orders.`}
         checked={salesForm.enable_shop_debtors}
         onChange={(v) =>
           setSalesForm((f) => ({
@@ -393,7 +395,7 @@ function PaymentFieldsTab({
         ) : (
           <Toggle
             label="Credit customer field at direct checkout"
-            description="External POS and Create order: the only credit path is this credit customer field (I). Selecting a customer always saves a fully unpaid credit sale — cash and other tenders are ignored. This is disabled when Shop debtors and credit reports is off."
+            description={`External POS and Create order: the only credit path is this credit customer field (I). Selecting a customer always saves a fully unpaid credit sale — cash and other tenders are ignored. This is disabled when ${terminology.customerBalancesSentence} and credit reports is off.`}
             checked={salesForm.enable_shop_debtors && salesForm.enable_credit_payment}
             disabled={!salesForm.enable_shop_debtors}
             onChange={(v) =>
@@ -413,7 +415,7 @@ function PaymentFieldsTab({
       />
       <Toggle
         label="Payment date field"
-        description="Backoffice only (Sales → Orders → Collect payment / Make payment, and shop debtors). Staff can set the payment date when recording against an unpaid balance. Direct checkout (External POS and Create order) always uses today's date."
+        description={`Backoffice only (Sales → Orders → Collect payment / Make payment, and ${terminology.customerBalancesSentence}). Staff can set the payment date when recording against an unpaid balance. Direct checkout (External POS and Create order) always uses today's date.`}
         checked={salesForm.enable_payment_date}
         onChange={(v) => setSalesForm((f) => ({ ...f, enable_payment_date: v }))}
       />
@@ -597,6 +599,7 @@ export function SalesSettingsPanel({
   onAfterSave,
   platformManaged = false,
 }) {
+  const terminology = businessTerminology(capabilities);
   const { settingsPath } = useSettingsApi();
   const afterSave = useSettingsAfterSave(onAfterSave);
   const [salesForm, setSalesForm] = useState(EMPTY_SALES_ORGANIZATION_FORM);
@@ -674,7 +677,7 @@ export function SalesSettingsPanel({
                 <h3 className="text-sm font-semibold text-slate-900">Orders list defaults</h3>
                 <p className="mt-1 text-xs text-slate-500">
                   Platform-only: initial date range and sort when staff open Sales → Orders and workflow
-                  queues, plus the separate default window for Shop Debtors (Unpaid / Partial / Paid).
+                  queues, plus the separate default window for {terminology.customerBalances} (Unpaid / Partial / Paid).
                 </p>
                 <div className="mt-4">
                   <OrdersListDefaultsFields
@@ -684,6 +687,7 @@ export function SalesSettingsPanel({
                     workflow={getSalesOrderQueueWorkflow(capabilities, "backend")}
                     includeMobile={isOrgMobileSalesEnabled(capabilities)}
                     includeWhatsapp={isPlatformWhatsappEnabled(capabilities)}
+                    businessCategory={capabilities?.business_category}
                   />
                 </div>
               </section>
@@ -707,6 +711,7 @@ export function SalesSettingsPanel({
               <PaymentFieldsTab
                 salesForm={salesForm}
                 setSalesForm={setSalesForm}
+                terminology={terminology}
                 hasPosSales={hasPosSales}
                 hasCustomers={hasCustomers}
                 mpesaPlatformEnabled={mpesaPlatformEnabled}

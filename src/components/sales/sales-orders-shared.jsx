@@ -22,9 +22,9 @@ import {
   saleLineSoldUnitPrice,
   saleLineDisplayDiscountPerUnit,
   saleLineListRowAmount,
-  saleLineProductLabel,
   saleLineQtyLabel,
 } from "@/lib/sale-line-items";
+import { SaleLineProductName } from "@/components/sales/sale-line-product-name";
 import {
   discountRevisionConfirmationMessage,
   isDiscountRevisionSubmitted,
@@ -404,7 +404,7 @@ export function OrderInlineItems({ items, loading, uomById, legacyPrint = false,
             className="border-b border-slate-100 last:border-b-0"
           >
             <td className="px-4 py-2.5 text-slate-800">
-              {saleLineProductLabel(line)}
+              <SaleLineProductName line={line} />
               {line.on_wholesale_retail ? (
                 <span className="ml-1.5 rounded bg-violet-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-violet-800">
                   Retail
@@ -1694,7 +1694,9 @@ export function OrderLineItemsTable({ items, uomById, legacyPrint = false, showD
               {rows.map((line) => (
                 <tr key={line.id ?? `${line.line_no}-${line.product_code}`} className="border-b border-slate-100">
                   <td className="px-4 py-3">
-                    <p className="font-medium text-slate-900">{saleLineProductLabel(line)}</p>
+                    <p className="font-medium text-slate-900">
+                      <SaleLineProductName line={line} />
+                    </p>
                     {line.product_code ? (
                       <p className="mt-0.5 text-xs text-slate-500">{line.product_code}</p>
                     ) : null}

@@ -5,6 +5,15 @@ import { apiRequest } from "@/lib/api";
 import { fetchUsersCached } from "@/lib/reference-data-cache";
 import { notifyError, notifySuccess } from "@/lib/notify";
 
+function filterUnitsByImei(units, value) {
+  const search = String(value ?? "").replace(/\D/g, "");
+  if (!String(value ?? "").trim()) return units;
+  if (!search) return [];
+  return units.filter((unit) =>
+    `${unit.imei ?? ""} ${unit.imei_2 ?? ""}`.replace(/\D/g, "").includes(search),
+  );
+}
+
 export function SalesRepStockAllocationDialog({
   branchId,
   organizationId,
@@ -18,6 +27,12 @@ export function SalesRepStockAllocationDialog({
   const [userId, setUserId] = useState("");
   const [location, setLocation] = useState(locations[0] ?? "shop");
   const [quantity, setQuantity] = useState("");
+  const [availableUnits, setAvailableUnits] = useState([]);
+  const [allocatedUnits, setAllocatedUnits] = useState([]);
+  const [selectedUnitIds, setSelectedUnitIds] = useState([]);
+  const [selectedReleaseUnitIds, setSelectedReleaseUnitIds] = useState([]);
+  const [unitSearch, setUnitSearch] = useState("");
+  const [loadingUnits, setLoadingUnits] = useState(false);
   const [activeTab, setActiveTab] = useState("transfers");
   const [movements, setMovements] = useState([]);
   const [movementPage, setMovementPage] = useState(1);
@@ -38,6 +53,14 @@ export function SalesRepStockAllocationDialog({
           (user.branch_id == null || String(user.branch_id) === String(branchId)),
       ),
     [branchId, users],
+  );
+  const visibleAvailableUnits = useMemo(
+    () => filterUnitsByImei(availableUnits, unitSearch),
+    [availableUnits, unitSearch],
+  );
+  const visibleAllocatedUnits = useMemo(
+    () => filterUnitsByImei(allocatedUnits, unitSearch),
+    [allocatedUnits, unitSearch],
   );
 
   const load = useCallback(async () => {
@@ -74,6 +97,52 @@ export function SalesRepStockAllocationDialog({
     void load();
   }, [load]);
 
+  const loadSerializedUnits = useCallback(async () => {
+    if (!product.track_imei) return;
+    setLoadingUnits(true);
+    try {
+      async function loadStatus(status) {
+        const rows = [];
+        let page = 1;
+        let lastPage = 1;
+        do {
+          const response = await apiRequest("/inventory/serialized-units", {
+            searchParams: {
+              branch_id: branchId,
+              product_code: product.product_code,
+              stock_location: location,
+              status,
+              page,
+              per_page: 200,
+            },
+            loading: false,
+          });
+          rows.push(...(response?.data ?? []));
+          lastPage = Number(response?.last_page ?? 1);
+          page += 1;
+        } while (page <= lastPage);
+        return rows;
+      }
+
+      const [available, allocated] = await Promise.all([
+        loadStatus("available"),
+        loadStatus("allocated"),
+      ]);
+      setAvailableUnits(available);
+      setAllocatedUnits(allocated);
+      setSelectedUnitIds([]);
+      setSelectedReleaseUnitIds([]);
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : "Could not load serialized devices");
+    } finally {
+      setLoadingUnits(false);
+    }
+  }, [branchId, location, product.product_code, product.track_imei]);
+
+  useEffect(() => {
+    void loadSerializedUnits();
+  }, [loadSerializedUnits]);
+
   const loadMovements = useCallback(async (page = 1) => {
     setLoadingMovements(true);
     try {
@@ -107,6 +176,37 @@ export function SalesRepStockAllocationDialog({
 
   async function allocate(event) {
     event.preventDefault();
+    if (product.track_imei) {
+      if (!userId || selectedUnitIds.length === 0) {
+        notifyError("Choose a sales rep and select at least one device.");
+        return;
+      }
+      setSaving(true);
+      try {
+        await apiRequest("/sales/rep-stock-allocations/serialized", {
+          method: "POST",
+          body: {
+            branch_id: Number(branchId),
+            user_id: Number(userId),
+            product_code: product.product_code,
+            stock_location: location,
+            unit_ids: selectedUnitIds,
+          },
+          loading: false,
+        });
+        setSelectedUnitIds([]);
+        notifySuccess("Devices transferred to sales rep.");
+        await load();
+        await loadSerializedUnits();
+        onChanged?.();
+      } catch (error) {
+        notifyError(error instanceof Error ? error.message : "Could not transfer devices");
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     const amount = Number(quantity);
     if (!userId || !Number.isFinite(amount) || amount <= 0) {
       notifyError("Choose a sales rep and enter a quantity greater than zero.");
@@ -139,6 +239,7 @@ export function SalesRepStockAllocationDialog({
   }
 
   async function release(allocation) {
+    if (product.track_imei) return;
     setSaving(true);
     try {
       await apiRequest(
@@ -155,6 +256,30 @@ export function SalesRepStockAllocationDialog({
       onChanged?.();
     } catch (error) {
       notifyError(error instanceof Error ? error.message : "Could not release allocation");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function releaseSelectedUnits() {
+    if (!selectedReleaseUnitIds.length) {
+      notifyError("Select one or more allocated devices to release.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await apiRequest("/sales/rep-stock-allocations/serialized-release", {
+        method: "POST",
+        body: { unit_ids: selectedReleaseUnitIds },
+        loading: false,
+      });
+      setSelectedReleaseUnitIds([]);
+      notifySuccess("Selected devices returned to branch stock.");
+      await load();
+      await loadSerializedUnits();
+      onChanged?.();
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : "Could not release devices");
     } finally {
       setSaving(false);
     }
@@ -239,27 +364,112 @@ export function SalesRepStockAllocationDialog({
               ))}
             </select>
           </label>
-          <label className="text-xs font-medium text-slate-600">
-            Quantity
-            <input
-              type="number"
-              min="0.001"
-              step="0.001"
-              value={quantity}
-              onChange={(event) => setQuantity(event.target.value)}
-              className="mt-1 w-full rounded-lg border bg-white px-2.5 py-2 text-sm"
-              disabled={saving}
-              required
-            />
-          </label>
+          {!product.track_imei ? (
+            <label className="text-xs font-medium text-slate-600">
+              Quantity
+              <input
+                type="number"
+                min="0.001"
+                step="0.001"
+                value={quantity}
+                onChange={(event) => setQuantity(event.target.value)}
+                className="mt-1 w-full rounded-lg border bg-white px-2.5 py-2 text-sm"
+                disabled={saving}
+                required
+              />
+            </label>
+          ) : null}
+          {product.track_imei ? (
+            <div className="sm:col-span-4 rounded-lg border bg-white p-3">
+              <label className="mb-3 block text-xs font-medium text-slate-600">
+                Search IMEI for this product and branch
+                <input
+                  type="search"
+                  value={unitSearch}
+                  onChange={(event) => setUnitSearch(event.target.value)}
+                  placeholder="Enter any IMEI digits, including the last four"
+                  className="mt-1 w-full rounded-lg border bg-white px-2.5 py-2 text-sm"
+                  disabled={saving}
+                />
+              </label>
+              <p className="mb-2 text-xs font-medium text-slate-700">
+                Available devices ({visibleAvailableUnits.length})
+              </p>
+              {loadingUnits ? (
+                <p className="text-xs text-slate-500">Loading devices…</p>
+              ) : visibleAvailableUnits.length === 0 ? (
+                <p className="text-xs text-slate-500">No unassigned devices at this location.</p>
+              ) : (
+                <div className="grid max-h-48 gap-1 overflow-y-auto sm:grid-cols-2">
+                  {visibleAvailableUnits.map((unit) => (
+                    <label key={unit.id} className="flex items-center gap-2 rounded px-2 py-1 text-xs hover:bg-slate-50">
+                      <input
+                        type="checkbox"
+                        checked={selectedUnitIds.includes(Number(unit.id))}
+                        onChange={(event) => setSelectedUnitIds((current) =>
+                          event.target.checked
+                            ? [...current, Number(unit.id)]
+                            : current.filter((id) => id !== Number(unit.id)),
+                        )}
+                        disabled={saving}
+                      />
+                      <span className="font-mono">{unit.imei}{unit.imei_2 ? ` / ${unit.imei_2}` : ""}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
           <button
             type="submit"
-            disabled={loading || saving || availableUsers.length === 0 || !locations.length}
+            disabled={loading || saving || availableUsers.length === 0 || !locations.length
+              || (product.track_imei && (!selectedUnitIds.length || loadingUnits))}
             className="self-end rounded-lg bg-[#185FA5] px-3 py-2 text-sm font-medium text-white hover:bg-[#0C447C] disabled:opacity-50"
           >
             {saving ? "Saving…" : "Transfer to rep"}
           </button>
         </form>
+
+        {product.track_imei ? (
+          <section className="my-4 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-800">Devices currently with reps</h3>
+                <p className="text-xs text-slate-500">Select returned units before releasing them back to branch stock.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void releaseSelectedUnits()}
+                disabled={saving || !selectedReleaseUnitIds.length}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium disabled:opacity-50"
+              >
+                {saving ? "Saving…" : "Release selected"}
+              </button>
+            </div>
+            {visibleAllocatedUnits.length === 0 ? (
+              <p className="text-xs text-slate-500">No devices are currently allocated at this location.</p>
+            ) : (
+              <div className="grid max-h-48 gap-1 overflow-y-auto sm:grid-cols-2">
+                {visibleAllocatedUnits.map((unit) => (
+                  <label key={unit.id} className="flex items-center gap-2 rounded px-2 py-1 text-xs hover:bg-white">
+                    <input
+                      type="checkbox"
+                      checked={selectedReleaseUnitIds.includes(Number(unit.id))}
+                      onChange={(event) => setSelectedReleaseUnitIds((current) =>
+                        event.target.checked
+                          ? [...current, Number(unit.id)]
+                          : current.filter((id) => id !== Number(unit.id)),
+                      )}
+                      disabled={saving}
+                    />
+                    <span className="font-mono">{unit.imei}{unit.imei_2 ? ` / ${unit.imei_2}` : ""}</span>
+                    <span className="text-slate-500">· {unit.assigned_user?.name ?? unit.assigned_user?.username ?? "Rep"}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : null}
 
         <div className="overflow-x-auto rounded-xl border">
           <table className="w-full min-w-[520px] text-sm">
@@ -285,14 +495,14 @@ export function SalesRepStockAllocationDialog({
                     <td className="px-3 py-2 capitalize">{allocation.stock_location}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{allocation.remaining_quantity}</td>
                     <td className="px-3 py-2 text-right">
-                      <button
+                      {!product.track_imei ? <button
                         type="button"
                         onClick={() => void release(allocation)}
                         disabled={saving || Number(allocation.remaining_quantity) <= 0}
                         className="rounded-md border px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                       >
                         Return remainder
-                      </button>
+                      </button> : <span className="text-xs text-slate-500">Release devices above</span>}
                     </td>
                   </tr>
                 ))

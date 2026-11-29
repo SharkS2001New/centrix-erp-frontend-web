@@ -1,9 +1,11 @@
 /** Per-document logo show / position / size for printouts. */
 
 export const DOCUMENT_LOGO_POSITIONS = [
+  { id: "top", label: "Top" },
+  { id: "bottom", label: "Bottom" },
+  { id: "center", label: "Center" },
   { id: "left", label: "Left" },
   { id: "right", label: "Right" },
-  { id: "center", label: "Center (above company)" },
 ];
 
 export const DOCUMENT_LOGO_SIZES = [
@@ -40,14 +42,12 @@ export const DOCUMENT_LOGO_VARIANTS = {
     defaultShow: false,
     defaultPosition: "center",
     defaultSize: "small",
-    positions: ["center", "left", "right"],
   },
   hospitality_check: {
     label: "Hotel check receipt",
     defaultShow: false,
     defaultPosition: "center",
     defaultSize: "small",
-    positions: ["center", "left", "right"],
   },
   invoice: {
     label: "A4 invoice",

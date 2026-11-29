@@ -54,10 +54,8 @@ export function uid(prefix) {
   return `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function businessLabel(type) {
-  if (type === "spa") return "Centrix SPA";
-  if (type === "kinyozi") return "Centrix Kinyozi";
-  return "Centrix SPA & Kinyozi";
+export function businessLabel() {
+  return "Centrix SPA, Salon & Kinyozi";
 }
 
 export function featuresFor(type) {

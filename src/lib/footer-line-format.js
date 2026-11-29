@@ -15,6 +15,7 @@ import { escapeHtml } from "@/lib/sale-document-print-shared";
 
 const ALIGNMENTS = new Set(["left", "center", "right"]);
 const SIZES = new Set(["sm", "md", "lg"]);
+export const EMPTY_FOOTER_LINES_VALUE = "[]";
 
 export function linesFromMultilineText(text) {
   return String(text ?? "")
@@ -82,6 +83,22 @@ export function normalizeFooterLines(lines) {
 /** All lines including empty placeholders — used by the admin editor. */
 export function normalizeFooterLinesForEditor(lines) {
   return (Array.isArray(lines) ? lines : []).map(normalizeFooterLine);
+}
+
+export function isExplicitlyEmptyFooterLines(value) {
+  if (Array.isArray(value)) {
+    return value.every((line) => !normalizeFooterLine(line).text.trim());
+  }
+  if (typeof value !== "string" || !value.trim().startsWith("[")) return false;
+  try {
+    const parsed = JSON.parse(value);
+    return (
+      Array.isArray(parsed) &&
+      parsed.every((line) => !normalizeFooterLine(line).text.trim())
+    );
+  } catch {
+    return false;
+  }
 }
 
 function lineIsPlain(line) {

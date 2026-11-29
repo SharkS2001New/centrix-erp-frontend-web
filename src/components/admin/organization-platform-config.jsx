@@ -98,6 +98,7 @@ import {
   defaultLoginChannelsForCapabilities,
   formatLoginChannels,
 } from "@/lib/login-channels";
+import { businessTerminology } from "@/lib/business-terminology";
 import { platformCapabilitiesFromOrgConfig } from "@/lib/sales-channels";
 import { OrganizationBillingPanel } from "@/components/platform/organization-billing-panel";
 import { notifyError, notifySuccess } from "@/lib/notify";
@@ -453,6 +454,7 @@ export function defaultSalesPlatformState(deploymentProfile = "wholesale_retail"
     enable_mobile_orders_payments_card: false,
     enable_mobile_orders_expenses_card: false,
     sales_rep_stock_enabled: false,
+    serialized_inventory_enabled: false,
     show_product_code_on_receipt: false,
     enable_centrix_as_mobile: true,
     as_mobile_allow_org_switch: false,
@@ -562,6 +564,7 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
     enable_mobile_orders_payments_card: Boolean(apiPayload.enable_mobile_orders_payments_card),
     enable_mobile_orders_expenses_card: Boolean(apiPayload.enable_mobile_orders_expenses_card),
     sales_rep_stock_enabled: Boolean(apiPayload.sales_rep_stock_enabled),
+    serialized_inventory_enabled: Boolean(apiPayload.serialized_inventory_enabled),
     show_product_code_on_receipt: Boolean(apiPayload.show_product_code_on_receipt),
     enable_product_mixtures: Boolean(apiPayload.enable_product_mixtures),
     enable_centrix_as_mobile: apiPayload.enable_centrix_as_mobile !== false,
@@ -921,6 +924,12 @@ export function OrganizationPlatformSalesSettings({
             onChange={(v) => patch({ sales_rep_stock_enabled: v })}
           />
           <Toggle
+            label="Enable IMEI-tracked inventory"
+            description="Allows this organization to register and sell individual devices by IMEI. Independent of sales-rep stock distribution; ordinary products remain quantity-based. This cannot be turned off while any product is IMEI-tracked."
+            checked={Boolean(salesPlatform?.serialized_inventory_enabled)}
+            onChange={(v) => patch({ serialized_inventory_enabled: v })}
+          />
+          <Toggle
             label="Print product codes on receipts"
             description="When enabled, print each product code below its name on thermal receipts for this organization. Off by default."
             checked={Boolean(salesPlatform?.show_product_code_on_receipt)}
@@ -1190,9 +1199,13 @@ export function OrganizationOrdersListSettings({
   onChange,
   enabledModules = {},
   industry = "commerce",
+  businessCategory = "other",
   allowInactiveApplications = false,
 }) {
   const isHospitality = industry === "hospitality";
+  const terminology = businessTerminology({
+    business_category: businessCategory,
+  });
   const salesEnabled = allowInactiveApplications || Boolean(enabledModules.sales);
   const hospitalityEnabled = allowInactiveApplications || Boolean(
     enabledModules.hospitality ||
@@ -1207,7 +1220,7 @@ export function OrganizationOrdersListSettings({
       description={
         isHospitality
           ? "Platform defaults for Hotel Backoffice → Sales & orders date filter and the default From/To window for all reports."
-          : "Platform defaults for Sales → Orders date filter, Shop Debtors date filter, search scope, visible columns, and the default From/To window for all reports."
+          : `Platform defaults for Sales → Orders date filter, ${terminology.customerBalances} date filter, search scope, visible columns, and the default From/To window for all reports.`
       }
     >
       {!sectionEnabled ? (
@@ -1230,6 +1243,7 @@ export function OrganizationOrdersListSettings({
           onChange={onChange}
           idPrefix="platform-orders-list"
           industry={isHospitality ? "hospitality" : "commerce"}
+          businessCategory={businessCategory}
         />
       )}
       </PlatformFormSection>
@@ -2157,6 +2171,7 @@ export function OrganizationConfigTabs({
           onChange={onSalesChange}
           enabledModules={enabledModules}
           industry={isHospitality ? "hospitality" : industry}
+          businessCategory={tenantValues.business_category}
         />
       ) : null}
 
@@ -2187,6 +2202,7 @@ export function OrganizationConfigTabs({
           profilePresets={profilePresets}
           salesPlatform={salesPlatform}
           onSalesChange={onSalesChange}
+          businessCategory={tenantValues.business_category}
         />
       ) : null}
 
@@ -2306,8 +2322,12 @@ export function OrganizationModuleToggles({
   profilePresets = [],
   salesPlatform = null,
   onSalesChange = null,
+  businessCategory = "other",
   allowInactiveApplications = false,
 }) {
+  const terminology = businessTerminology({
+    business_category: businessCategory,
+  });
   const domainChildrenMap = useMemo(() => buildDomainChildrenMap(moduleOptions), [moduleOptions]);
   const workspaces = useMemo(
     () => provisionableWorkspacesForProfile(deploymentProfile, profilePresets),
@@ -2456,8 +2476,8 @@ export function OrganizationModuleToggles({
                     </div>
                   ) : null}
                   <Toggle
-                    label="Shop debtors and credit reports"
-                    description="When off, hides Shop Debtors, unpaid/partially paid order queues, and debtor/receivables reports, and disables new checkout credit sales. Existing orders remain available in All Orders."
+                    label={`${terminology.customerBalances} and credit reports`}
+                    description={`When off, hides ${terminology.customerBalances}, unpaid/partially paid order queues, and debtor/receivables reports, and disables new checkout credit sales. Existing orders remain available in All Orders.`}
                     checked={salesPlatform?.enable_shop_debtors !== false}
                     onChange={(v) =>
                       onSalesChange({

@@ -36,6 +36,19 @@ export function AppointmentsScreen() {
   const laneRef = useRef(null);
   const dayClick = useRef(null);
   const visible = spa.appointments.filter((item) => item.status !== "cancelled");
+  const staffColumns = spa.staff.length
+    ? spa.staff
+    : [...new Map(
+        spa.appointments
+          .filter((item) => item.staffId)
+          .map((item) => [item.staffId, { id: item.staffId, name: item.staffName || "Staff member" }]),
+      ).values()];
+  if (
+    spa.appointments.some((item) => !item.staffId) ||
+    (staffColumns.length === 0 && view !== "week")
+  ) {
+    staffColumns.push({ id: "", name: "Unassigned" });
+  }
 
   useEffect(() => {
     if (params.get("new") === "1") router.replace("/spa/appointments/new");
@@ -74,7 +87,7 @@ export function AppointmentsScreen() {
     completed: periodItems.filter((item) => item.status === "completed").length,
   };
   const nowTop = nowOffset(view === "month" ? "" : view === "week" ? (days.includes(todayISO()) ? todayISO() : "") : date, hourPx);
-  const columns = view === "week" ? days : spa.staff;
+  const columns = view === "week" ? days : staffColumns;
   const columnCount = Math.max(columns.length, 1);
 
   useLayoutEffect(() => {
@@ -104,6 +117,13 @@ export function AppointmentsScreen() {
     observer.observe(node);
     return () => observer.disconnect();
   }, [view, date, columnCount]);
+
+  if (!spa.ready) {
+    return <Empty title="Loading appointments" detail="Connecting to the Spa operations service…" />;
+  }
+  if (spa.apiError) {
+    return <Empty title="Appointments unavailable" detail={spa.apiError} />;
+  }
 
   return (
     <div ref={frameRef} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -192,12 +212,17 @@ export function AppointmentsScreen() {
                   staff={spa.staff}
                   onBook={(draft) => router.push(bookingHref(draft))}
                   onEdit={(item) => router.push(bookingHref(item))}
-                  onStart={(item) => {
-                    spa.setAppointmentStatus(item.id, "in_progress");
-                    toast.success("Service started.");
+                  onStart={async (item) => {
+                    const error = await spa.setAppointmentStatus(item.id, "in_progress");
+                    if (error) toast.error(error);
+                    else toast.success("Service started.");
                   }}
                   onCheckout={(item) => router.push(`/spa/pos?appointment=${encodeURIComponent(item.id)}`)}
-                  onCancel={(item) => { spa.setAppointmentStatus(item.id, "cancelled"); toast.success("Appointment cancelled."); }}
+                  onCancel={async (item) => {
+                    const error = await spa.setAppointmentStatus(item.id, "cancelled");
+                    if (error) toast.error(error);
+                    else toast.success("Appointment cancelled.");
+                  }}
                   onMenu={(event, items) => setMenu({ x: event.clientX, y: event.clientY, items })}
                 />
               ))}
@@ -251,7 +276,7 @@ function ScheduleColumn({ column, view, date, hour, items, nowTop, clients, serv
           key={item.id}
           item={item}
           hour={hour}
-          client={clients.find((row) => row.id === item.clientId)}
+          client={clients.find((row) => row.id === item.clientId) || { name: item.customerName }}
           service={services.find((row) => row.id === item.serviceId)}
           color={staff.find((row) => row.id === item.staffId)?.color || "#DBEAFE"}
           onOpen={() => onEdit(item)}
@@ -314,7 +339,7 @@ function AppointmentCard({ item, client, service, color, hour, onOpen }) {
       <p className="truncate text-xs font-semibold leading-4">{client?.name || "Client"}</p>
       {height >= 40 ? (
         <p className="truncate text-[11px] leading-4 text-slate-700">
-          {service?.name || "Service"}{height < 62 ? ` · ${formatTime(item.start)}` : ""}
+          {service?.name || item.serviceName || "Service"}{height < 62 ? ` · ${formatTime(item.start)}` : ""}
         </p>
       ) : null}
       {height >= 62 ? <p className="truncate text-[10px] leading-4 text-slate-600">{formatTime(item.start)} · {statusLabel(item.status)}</p> : null}
@@ -347,7 +372,7 @@ function MonthBoard({ days, month, selected, appointments, staff, clients, onOpe
               <span className="mt-1 hidden space-y-1 sm:block">
                 {items.slice(0, 3).map((item) => {
                   const color = staff.find((row) => row.id === item.staffId)?.color || "#DBEAFE";
-                  const name = clients.find((row) => row.id === item.clientId)?.name || "Client";
+                  const name = clients.find((row) => row.id === item.clientId)?.name || item.customerName || "Client";
                   return (
                     <span key={item.id} className="block truncate rounded px-1 py-0.5 text-[10px] text-slate-900" style={{ background: color }}>
                       {String(item.start).slice(11, 16)} {name.split(" ")[0]}
@@ -429,7 +454,7 @@ function statusLabel(value) {
 }
 
 function blank(date) {
-  return { clientId: "", staffId: "", serviceId: "", roomId: "", chairId: "", start: `${date}T09:00`, duration: 30, status: "booked", notes: "" };
+  return { customerName: "", customerPhone: "", staffId: "", serviceId: "", resourceId: "", roomId: "", chairId: "", start: `${date}T09:00`, duration: 30, status: "booked", notes: "" };
 }
 
 function slotFromClick(event, column, view, date, hour) {
@@ -472,10 +497,12 @@ export function AppointmentFormScreen({ id }) {
     });
   }, [existing, id, params]);
   const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
-  if (id && !existing) return <Empty title="Appointment not found" detail="It may have been cancelled or removed from this browser's sample data." />;
-  function save(event) {
+  if (!spa.ready) return <Empty title="Loading appointment" detail="Connecting to the Spa operations service…" />;
+  if (spa.apiError) return <Empty title="Appointment unavailable" detail={spa.apiError} />;
+  if (id && !existing) return <Empty title="Appointment not found" detail="It may have been removed or is unavailable to your account." />;
+  async function save(event) {
     event.preventDefault();
-    const error = spa.saveAppointment(form);
+    const error = await spa.saveAppointment(form);
     if (error) toast.error(error);
     else {
       toast.success(form.id ? "Appointment updated." : "Appointment booked.");
@@ -488,22 +515,29 @@ export function AppointmentFormScreen({ id }) {
     <RecordFormDialog title={title} backHref="/spa/appointments">
       <form onSubmit={save}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Client"><SpaSelect value={form.clientId} onChange={set("clientId")} placeholder="Select" options={[{ value: "", label: "Select" }, ...spa.clients.map((item) => ({ value: item.id, label: item.name }))]} /></Field>
+        <Field label="Client name"><input className={inputClass} required value={form.customerName || ""} onChange={set("customerName")} /></Field>
+        <Field label="Client phone"><input className={inputClass} value={form.customerPhone || ""} onChange={set("customerPhone")} /></Field>
         <Field label="Service"><SpaSelect value={form.serviceId} placeholder="Select" onChange={(event) => {
           const service = spa.services.find((item) => item.id === event.target.value);
           setForm((current) => ({ ...current, serviceId: event.target.value, duration: service?.duration || current.duration }));
         }} options={[{ value: "", label: "Select" }, ...spa.services.filter((item) => item.active).map((item) => ({ value: item.id, label: item.name }))]} /></Field>
-        <Field label="Staff"><SpaSelect value={form.staffId} onChange={set("staffId")} placeholder="Select" options={[{ value: "", label: "Select" }, ...spa.staff.map((item) => ({ value: item.id, label: item.name }))]} /></Field>
+        <Field label="Staff (optional)"><SpaSelect value={form.staffId || ""} onChange={set("staffId")} options={[{ value: "", label: "Unassigned" }, ...spa.staff.map((item) => ({ value: item.id, label: item.name }))]} /></Field>
         <Field label="Starts"><input className={inputClass} type="datetime-local" value={String(form.start).slice(0, 16)} onChange={(event) => setForm((current) => ({ ...current, start: event.target.value }))} /></Field>
-        <Field label="Duration (minutes)"><input className={inputClass} type="number" min="10" value={form.duration} onChange={set("duration")} /></Field>
+        <Field label="Service duration (minutes)"><input className={inputClass} type="number" value={form.duration} readOnly /></Field>
         <Field label="Status"><SpaSelect value={form.status} onChange={set("status")} options={[{ value: "booked", label: "Booked" }, { value: "in_progress", label: "In progress" }, { value: "completed", label: "Completed" }, { value: "no_show", label: "No show" }]} /></Field>
-        {spa.features.rooms ? <Field label="Treatment room"><SpaSelect value={form.roomId} onChange={set("roomId")} placeholder="None" options={[{ value: "", label: "None" }, ...spa.rooms.map((room) => ({ value: room.id, label: room.name }))]} /></Field> : null}
-        {spa.features.chairs ? <Field label="Chair"><SpaSelect value={form.chairId} onChange={set("chairId")} placeholder="None" options={[{ value: "", label: "None" }, ...spa.chairs.map((chair) => ({ value: chair.id, label: chair.name }))]} /></Field> : null}
+        <Field label="Station / room"><SpaSelect value={form.resourceId || form.roomId || form.chairId || ""} onChange={(event) => setForm((current) => ({ ...current, resourceId: event.target.value, roomId: "", chairId: "" }))} options={[{ value: "", label: "None" }, ...(spa.resources || []).filter((item) => item.status === "active").map((resource) => ({ value: resource.id, label: `${resource.name} (${resource.type})` }))]} /></Field>
       </div>
       <Field label="Notes"><textarea className={`${textAreaClass} mt-3`} rows={2} value={form.notes} onChange={set("notes")} /></Field>
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <RecordFormActions backHref="/spa/appointments" className="flex flex-wrap gap-2" />
-        {form.id ? <Button variant="danger" onClick={() => { spa.setAppointmentStatus(form.id, "cancelled"); toast.success("Appointment cancelled."); exitTo("/spa/appointments"); }}>Cancel booking</Button> : null}
+        {form.id ? <Button variant="danger" onClick={async () => {
+          const error = await spa.setAppointmentStatus(form.id, "cancelled");
+          if (error) toast.error(error);
+          else {
+            toast.success("Appointment cancelled.");
+            exitTo("/spa/appointments");
+          }
+        }}>Cancel booking</Button> : null}
       </div>
       {form.id ? <p className="mt-3 text-xs text-slate-500"><Badge tone="blue">{String(form.status).replace("_", " ")}</Badge> Change the time above to reschedule.</p> : null}
       </form>
@@ -516,15 +550,17 @@ export function WalkInFormScreen() {
   const spa = useSpa();
   const { exitTo } = useRecordExit("Walk-in");
   const [form, setForm] = useState({ name: "", phone: "", serviceId: spa.services[0]?.id || "" });
-  function save(event) {
+  async function save(event) {
     event.preventDefault();
-    const error = spa.addWalkIn(form);
+    const error = await spa.addWalkIn(form);
     if (error) toast.error(error);
     else {
       toast.success("Added to the walk-in queue.");
       exitTo("/spa/appointments");
     }
   }
+  if (!spa.ready) return <Empty title="Loading queue" detail="Connecting to the Spa operations service…" />;
+  if (spa.apiError) return <Empty title="Queue unavailable" detail={spa.apiError} />;
   return (
     <>
     <AppointmentsScreen />

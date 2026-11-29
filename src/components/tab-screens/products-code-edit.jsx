@@ -36,6 +36,7 @@ import {
   resolveProductImageUrlForEditor,
 } from "@/components/products/product-image-field";
 import { productPhotoFileUrl } from "@/components/media/entity-photo-display";
+import { SerializedStockReconciliation } from "@/components/inventory/serialized-stock-reconciliation";
 
 export function ProductsCodeEditScreen() {
   const params = useParams();
@@ -43,6 +44,9 @@ export function ProductsCodeEditScreen() {
   const { workspaceId } = useTabWorkspace();
   const { capabilities, user } = useAuth();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
+  const serializedInventoryEnabled = Boolean(
+    capabilities?.module_settings?.sales?.serialized_inventory_enabled,
+  );
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
   const allowDiscounts = Boolean(mergeSalesSettings(capabilities?.module_settings).allow_discounts);
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
@@ -336,6 +340,18 @@ export function ProductsCodeEditScreen() {
             <p className="mb-3 text-xs text-slate-500">Loading product…</p>
           ) : metaLoading ? (
             <p className="mb-3 text-xs text-slate-500">Loading dropdown options…</p>
+          ) : null}
+          {!productLoading && !hotelCatalogue && serializedInventoryEnabled && !form.track_imei ? (
+            <SerializedStockReconciliation
+              productCode={productCode}
+              branches={branches}
+              onEnabled={() => {
+                setForm((current) => ({ ...current, track_imei: true }));
+                setServerForm((current) => current ? { ...current, track_imei: true } : current);
+                setIsDirty(false);
+                clearDraft();
+              }}
+            />
           ) : null}
           <ProductFormCard
             onSubmit={saveProduct}

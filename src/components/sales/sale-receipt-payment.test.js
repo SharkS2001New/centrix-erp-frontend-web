@@ -132,6 +132,46 @@ describe("sale receipt payment rows", () => {
     expect(a4Html).toContain("Dealers in: Mobile Phones, Accessories, TVs.");
   });
 
+  it("does not restore default receipt footer text when the footer is explicitly empty", () => {
+    const html = buildSaleReceiptHtml(unpaidMobileSale, {
+      documentFooterText: "[]",
+      seller: { name: "Example Company" },
+    });
+
+    expect(html).not.toContain("Thankyou For Shopping With Us");
+    expect(html).not.toContain("Please Confirm Your Goods");
+    expect(html).toContain("Designed &amp; Developed By");
+  });
+
+  it("places the receipt logo left of right-aligned organization details", () => {
+    const html = buildSaleReceiptHtml(unpaidMobileSale, {
+      seller: {
+        name: "Shabash Communications Ltd",
+        additional_info: "Dealers in: Mobile Phones, Accessories.",
+        address: "Embakasi Road",
+        email: "sales@example.com",
+        phone: "0795052246",
+        tax_pin: "P052474183K",
+      },
+      branding: {
+        showHeader: true,
+        display: "logo_and_name",
+        organizationName: "Shabash Communications Ltd",
+        logoUrl: "/logo.png",
+      },
+      generalSettings: {
+        print_logo_receipt_show: true,
+        print_logo_receipt_position: "left",
+      },
+      showBranchOnReceipt: false,
+    });
+
+    expect(html).toMatch(
+      /org-header--logo-left[\s\S]*?class="org-logo"[\s\S]*?org-header-text[\s\S]*?Shabash Communications Ltd[\s\S]*?Dealers in: Mobile Phones, Accessories\.[\s\S]*?TEL: 0795052246[\s\S]*?PIN: P052474183K/,
+    );
+    expect(html).toContain(".org-header--logo-left .org-header-text { text-align: right; }");
+  });
+
   it("hides the invoice receipt heading by default and shows it when enabled", () => {
     const paidSale = {
       ...unpaidMobileSale,

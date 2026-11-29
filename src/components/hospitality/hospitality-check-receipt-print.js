@@ -29,6 +29,7 @@ import {
   THERMAL_PAPER_WIDTH_MM,
 } from "@/lib/thermal-receipt-layout";
 import { orgDocumentTemplateCss } from "@/lib/document-print-templates";
+import { EMPTY_FOOTER_LINES_VALUE } from "@/lib/footer-line-format";
 
 const DEFAULT_HOTEL_FOOTER = [
   "You were served by: {username}",
@@ -198,8 +199,11 @@ export function buildHospitalityCheckReceiptHtml(check, options = {}) {
       ? buildReceiptPaymentDetailsHtml(paymentInstructions, { layout: "thermal" })
       : "";
 
+  const footerSetting = printSettings?.check_receipt_footer;
   const footerText =
-    String(printSettings?.check_receipt_footer ?? "").trim() || DEFAULT_HOTEL_FOOTER;
+    footerSetting == null
+      ? DEFAULT_HOTEL_FOOTER
+      : String(footerSetting).trim() || EMPTY_FOOTER_LINES_VALUE;
   const footerHtml = buildCheckFooterHtml(footerText, orgName, {
     username: servedByName,
   });

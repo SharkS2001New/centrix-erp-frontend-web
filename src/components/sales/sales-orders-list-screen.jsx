@@ -73,6 +73,7 @@ import {
 import { requestOrderPrintType } from "@/lib/order-print-type-picker";
 import { useBranchScope } from "@/hooks/use-branch-scope";
 import { BranchFilterField } from "@/components/catalog/branch-filter-field";
+import { businessTerminology } from "@/lib/business-terminology";
 
 /** Print stack is heavy (invoice/receipt HTML + QR) — load only when printing. */
 function loadSaleOrderPrint() {
@@ -347,6 +348,7 @@ export default function SalesOrdersListScreen({
   const searchParams = useSearchParams();
   const confirm = useConfirm();
   const { user, capabilities, organization, hasPermission } = useAuth();
+  const terminology = businessTerminology(capabilities);
   const { showBranchFilter } = useBranchScope();
   const { floatSessionId } = usePosSession();
   const orgWorkflow = useMemo(
@@ -404,12 +406,18 @@ export default function SalesOrdersListScreen({
     if (shopDebtorsBucket === "unpaid") return "Unpaid Debtors";
     if (shopDebtorsBucket === "partial") return "Partially Paid Debtors";
     if (shopDebtorsBucket === "paid") return "Paid Debtors";
-    if (shopDebtorsOnly) return "Shop debtors";
+    if (shopDebtorsOnly) return terminology.customerBalances;
     if (routeOrdersOnly) {
       return formatNavLabel(queueConfig?.title ?? "Route orders");
     }
     return formatNavLabel(queueConfig?.title ?? "All Orders");
-  }, [shopDebtorsBucket, shopDebtorsOnly, routeOrdersOnly, queueConfig?.title]);
+  }, [
+    shopDebtorsBucket,
+    shopDebtorsOnly,
+    routeOrdersOnly,
+    queueConfig?.title,
+    terminology.customerBalances,
+  ]);
   useTabTitle(ordersTabTitle);
   const statusOptions = useMemo(() => {
     if (queueConfig?.fixedPaymentStatusFilter && queueConfig?.statusFilterDisplay) {
@@ -571,7 +579,7 @@ export default function SalesOrdersListScreen({
         label: u.full_name?.trim() || u.username || `User #${u.id}`,
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
-    return [{ value: "all", label: "All sales users" }, ...list];
+    return [{ value: "all", label: "All Sales Users" }, ...list];
   }, [sellers]);
 
   const ordersListSort = useMemo(() => {
@@ -1948,7 +1956,7 @@ export default function SalesOrdersListScreen({
             : shopDebtorsBucket === "paid"
               ? "Paid Debtors"
               : shopDebtorsOnly
-                ? "Shop debtors"
+                ? terminology.customerBalances
                 : routeOrdersOnly
                   ? (
                     <span className="inline-flex flex-wrap items-center gap-2">

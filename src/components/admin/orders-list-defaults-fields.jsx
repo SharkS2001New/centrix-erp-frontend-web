@@ -12,6 +12,7 @@ import {
   normalizeShopDebtorsDefaultDays,
 } from "@/lib/sales-settings";
 import { orderListColumnQueueOptionsForWorkflow } from "@/lib/order-workflow";
+import { businessTerminology } from "@/lib/business-terminology";
 
 const ORDERS_LIST_SUB_TABS = [
   { id: "defaults", label: "List defaults" },
@@ -49,10 +50,14 @@ export function OrdersListDefaultsFields({
   workflow = null,
   includeMobile = null,
   includeWhatsapp = null,
+  businessCategory = "other",
   /** `"hospitality"` hides retail-only fields (Shop Debtors, columns) and uses hotel copy. */
   industry = "commerce",
 }) {
   const isHospitality = industry === "hospitality";
+  const terminology = businessTerminology({
+    business_category: businessCategory,
+  });
   const subTabs = isHospitality
     ? ORDERS_LIST_SUB_TABS.filter((tab) => tab.id === "defaults")
     : ORDERS_LIST_SUB_TABS;
@@ -153,7 +158,7 @@ export function OrdersListDefaultsFields({
             </p>
           </Field>
           {!isHospitality ? (
-            <Field label="Shop Debtors default date filter (days)">
+            <Field label={`${terminology.customerBalances} default date filter (days)`}>
               <input
                 id={`${idPrefix}-shop-debtors-days`}
                 type="number"
@@ -164,7 +169,7 @@ export function OrdersListDefaultsFields({
                 onChange={(e) => patch({ shop_debtors_default_days: e.target.value })}
               />
               <p className="mt-1 text-xs text-slate-500">
-                Default From/To for Sales → Shop Debtors (Unpaid, Partially paid, and Paid), including
+                Default From/To for Sales → {terminology.customerBalances} (Unpaid, Partially paid, and Paid), including
                 today. Separate from Orders above — some orgs want 30 days (1 month), others 60 (2
                 months). Staff can still change the range on each page.
               </p>

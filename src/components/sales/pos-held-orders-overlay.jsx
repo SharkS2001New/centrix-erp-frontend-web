@@ -8,9 +8,9 @@ import {
   groupMixtureSaleLinesForDisplay,
   saleLineSoldUnitPrice,
   saleLineListRowAmount,
-  saleLineProductLabel,
   saleLineQtyLabel,
 } from "@/lib/sale-line-items";
+import { SaleLineProductName } from "@/components/sales/sale-line-product-name";
 import { formatSaleKes } from "@/components/sales/sales-shared";
 import { OrderExpandButton } from "@/components/sales/sales-orders-shared";
 import {
@@ -804,7 +804,7 @@ export function PosHeldOrdersOverlay({
                                   className="border-b border-[var(--theme-border)] last:border-b-0"
                                 >
                                   <td className="theme-heading px-4 py-2.5">
-                                    {saleLineProductLabel(line)}
+                                    <SaleLineProductName line={line} />
                                     {line.on_wholesale_retail ? (
                                       <span className="ml-1.5 rounded bg-[var(--theme-primary-subtle)] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[var(--theme-primary)]">
                                         Retail

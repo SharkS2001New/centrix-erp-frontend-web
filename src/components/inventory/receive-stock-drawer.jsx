@@ -17,6 +17,8 @@ import { formatPackagingLabel } from "@/components/lpo/lpo-product-utils";
 import { lpoRowDisplayNumber } from "@/components/lpo/lpo-shared";
 import { displayToBaseQty } from "@/lib/stock-uom";
 import { formatQty } from "@/components/inventory/inventory-shared";
+import { parseImeiRows } from "@/components/products/product-form";
+import { readSerializedImeiExcelFile } from "@/lib/serialized-imei-import";
 import {
   availableStockLocations,
   defaultStockLocation,
@@ -45,6 +47,8 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
   const [lpoOptions, setLpoOptions] = useState([]);
   const [lpoData, setLpoData] = useState(null);
   const [receiveQty, setReceiveQty] = useState({});
+  const [serialRowsByLine, setSerialRowsByLine] = useState({});
+  const [manualSerialText, setManualSerialText] = useState("");
   const [branchId, setBranchId] = useState("");
   const [form, setForm] = useState({
     supplier_id: "",
@@ -110,6 +114,7 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
     if (!lpoNo) {
       setLpoData(null);
       setReceiveQty({});
+      setSerialRowsByLine({});
       return;
     }
     setLoadingLpo(true);
@@ -118,10 +123,13 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
       const res = await apiRequest(`/lpo-mst/${lpoNo}/summary`);
       setLpoData(res);
       const initial = {};
+      const serialInitial = {};
       for (const line of res.lines ?? []) {
         initial[line.id] = String(line.remaining_qty ?? 0);
+        serialInitial[line.id] = "";
       }
       setReceiveQty(initial);
+      setSerialRowsByLine(serialInitial);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load LPO");
       setLpoData(null);
@@ -151,6 +159,8 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
     setSelectedProduct(null);
     setLpoData(null);
     setReceiveQty({});
+    setSerialRowsByLine({});
+    setManualSerialText("");
     setError(null);
   }
 
@@ -206,24 +216,44 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
     }
     if (!hasRequiredLotMeta()) return;
 
-    setSaving(true);
-    setError(null);
+    const receiptEntries = [];
     try {
       for (const line of toPost) {
         const packQty = Number(receiveQty[line.id]);
         const factor = Number(line.conversion_factor ?? 1);
+        const unitsReceived = displayToBaseQty(packQty, factor);
+        const serialUnits = line.track_imei
+          ? parseImeiRows(serialRowsByLine[line.id] ?? "")
+          : [];
+        if (line.track_imei
+            && (Math.abs(unitsReceived - Math.round(unitsReceived)) > 0.0001
+              || serialUnits.length !== Math.round(unitsReceived))) {
+          throw new Error(`Enter one IMEI record for each whole ${line.product_name} device received.`);
+        }
+        receiptEntries.push({ line, packQty, unitsReceived, serialUnits });
+      }
+    } catch (validationError) {
+      setError(validationError instanceof Error ? validationError.message : "Check the device IMEIs.");
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    try {
+      for (const { line, packQty, unitsReceived, serialUnits } of receiptEntries) {
         await apiRequest("/inventory/receive", {
           method: "POST",
           body: {
             product_code: line.product_code,
             branch_id: Number(receiptBranchId),
-            units_received: displayToBaseQty(packQty, factor),
+            units_received: unitsReceived,
             pack_qty: packQty,
             stock_location: form.stock_location,
             cost_price: line.cost_price,
             invoice_number: form.invoice_number.trim() || null,
             lpo_no: Number(form.lpo_no),
             lpo_txn_id: line.id,
+            ...(line.track_imei ? { serial_units: serialUnits } : {}),
             ...lotPayloadFromForm(),
           },
         });
@@ -257,21 +287,36 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
       setError("Enter a valid quantity.");
       return;
     }
+    const unitsReceived = displayToBaseQty(packQty, manualProduct?.factor ?? 1);
+    let serialUnits = [];
+    if (manualProduct?.track_imei) {
+      try {
+        serialUnits = parseImeiRows(manualSerialText);
+      } catch (parseError) {
+        setError(parseError instanceof Error ? parseError.message : "Check the device IMEIs.");
+        return;
+      }
+      if (Math.abs(unitsReceived - Math.round(unitsReceived)) > 0.0001
+          || serialUnits.length !== Math.round(unitsReceived)) {
+        setError("Enter one IMEI record for each whole device received.");
+        return;
+      }
+    }
     if (!hasRequiredLotMeta()) return;
 
     setSaving(true);
     setError(null);
     try {
-      const factor = manualProduct?.factor ?? 1;
       await apiRequest("/inventory/receive", {
         method: "POST",
         body: {
           product_code: form.product_code,
           branch_id: Number(branchId),
-          units_received: displayToBaseQty(packQty, factor),
+          units_received: unitsReceived,
           stock_location: form.stock_location,
           cost_price: form.cost_price ? Number(form.cost_price) : manualProduct?.last_cost_price ?? null,
           invoice_number: form.invoice_number.trim() || null,
+          ...(manualProduct?.track_imei ? { serial_units: serialUnits } : {}),
           ...lotPayloadFromForm(),
         },
       });
@@ -399,35 +444,76 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
               <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Items</p>
               <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
                 {lines.map((line) => (
-                  <li key={line.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-900">{line.product_name}</p>
-                      <p className="text-xs text-slate-500">
-                        Ordered {formatQty(line.ordered_qty)} {line.package_name || line.uom} · Received{" "}
-                        {formatQty(line.received_qty ?? 0)}
-                      </p>
+                  <li key={line.id} className="space-y-3 px-3 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-slate-900">{line.product_name}</p>
+                        <p className="text-xs text-slate-500">
+                          Ordered {formatQty(line.ordered_qty)} {line.package_name || line.uom} · Received{" "}
+                          {formatQty(line.received_qty ?? 0)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {line.manage_stock === false || line.manage_stock === 0 ? (
+                          <span className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-600">
+                            Stock not managed
+                          </span>
+                        ) : (
+                          <>
+                            <span className="text-xs text-slate-500">{line.package_name || "Qty"}</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              className={`${inputClassName()} w-24 text-right`}
+                              value={receiveQty[line.id] ?? ""}
+                              onChange={(e) =>
+                                setReceiveQty((p) => ({ ...p, [line.id]: e.target.value }))
+                              }
+                            />
+                          </>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      {line.manage_stock === false || line.manage_stock === 0 ? (
-                        <span className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-600">
-                          Stock not managed
-                        </span>
-                      ) : (
-                        <>
-                          <span className="text-xs text-slate-500">{line.package_name || "Qty"}</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            className={`${inputClassName()} w-24 text-right`}
-                            value={receiveQty[line.id] ?? ""}
-                            onChange={(e) =>
-                              setReceiveQty((p) => ({ ...p, [line.id]: e.target.value }))
+                    {line.track_imei ? (
+                      <Field label="Device IMEIs (one row per received unit)">
+                        <textarea
+                          rows={3}
+                          className={inputClassName()}
+                          value={serialRowsByLine[line.id] ?? ""}
+                          onChange={(event) =>
+                            setSerialRowsByLine((current) => ({
+                              ...current,
+                              [line.id]: event.target.value,
+                            }))
+                          }
+                          placeholder="IMEI[,IMEI2] per line"
+                        />
+                        <input
+                          type="file"
+                          accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                          className="mt-2 block w-full text-xs"
+                          onChange={async (event) => {
+                            const file = event.target.files?.[0];
+                            if (!file) return;
+                            try {
+                              const isExcel = file.name.toLowerCase().endsWith(".xlsx");
+                              const text = isExcel
+                                ? await readSerializedImeiExcelFile(file)
+                                : await file.text();
+                              setSerialRowsByLine((current) => ({ ...current, [line.id]: text }));
+                              setError("");
+                            } catch (readError) {
+                              setError(readError instanceof Error
+                                ? readError.message
+                                : "Could not read the IMEI file.");
+                            } finally {
+                              event.target.value = "";
                             }
-                          />
-                        </>
-                      )}
-                    </div>
+                          }}
+                        />
+                      </Field>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -526,6 +612,41 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
               />
             </Field>
           </div>
+
+          {manualProduct?.track_imei ? (
+            <Field label="Device IMEIs (one row per received unit)">
+              <textarea
+                rows={5}
+                className={inputClassName()}
+                value={manualSerialText}
+                onChange={(event) => setManualSerialText(event.target.value)}
+                placeholder={"imei,imei_2\n356789012345678\n356789012345679,867530900000001"}
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Paste scanned values or CSV rows. The number of rows must match the received base-unit quantity.
+              </p>
+              <input
+                type="file"
+                accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                className="mt-2 block w-full text-xs"
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    const isExcel = file.name.toLowerCase().endsWith(".xlsx");
+                    setManualSerialText(isExcel
+                      ? await readSerializedImeiExcelFile(file)
+                      : await file.text());
+                    setError("");
+                  } catch (readError) {
+                    setError(readError instanceof Error ? readError.message : "Could not read the IMEI file.");
+                  } finally {
+                    event.target.value = "";
+                  }
+                }}
+              />
+            </Field>
+          ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Stock location">

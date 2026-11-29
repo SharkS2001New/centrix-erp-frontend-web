@@ -26,6 +26,7 @@ import { useBranchScope } from "@/hooks/use-branch-scope";
 import { loadFullReportDataset } from "@/lib/paginated-fetch";
 import { normalizePaymentsBreakdownSearchQuery } from "@/lib/payments-breakdown-search";
 import { formatPaymentsBreakdownOrderLabel } from "@/lib/sales";
+import { businessTerminology } from "@/lib/business-terminology";
 
 const TENDER_LABELS = {
   CASH: "Cash",
@@ -221,6 +222,16 @@ export function PaymentsBreakdownScreen({
   hideSessionFilter = false,
 } = {}) {
   const { user, capabilities } = useAuth();
+  const terminology = businessTerminology(capabilities);
+  const exportColumns = useMemo(
+    () =>
+      EXPORT_COLUMNS.map((column) =>
+        column.key === "cashier"
+          ? { ...column, label: terminology.salesPerson }
+          : column,
+      ),
+    [terminology.salesPerson],
+  );
   const organizationId = user?.organization_id ?? capabilities?.organization_id;
   const initialRange = todayDashboardDateRange();
   const [fromDate, setFromDate] = useState(initialRange.from);
@@ -422,10 +433,15 @@ export function PaymentsBreakdownScreen({
   }, [appliedBranchId, branches]);
 
   const cashierName = useMemo(() => {
-    if (!appliedCashierId) return "All cashiers";
+    if (!appliedCashierId) return terminology.allSalesPeople;
     const match = cashierOptions.find((c) => c.value === appliedCashierId);
-    return match?.label ?? `Cashier ${appliedCashierId}`;
-  }, [appliedCashierId, cashierOptions]);
+    return match?.label ?? `${terminology.salesPerson} ${appliedCashierId}`;
+  }, [
+    appliedCashierId,
+    cashierOptions,
+    terminology.allSalesPeople,
+    terminology.salesPerson,
+  ]);
 
   const getExportRows = useCallback(async () => {
     const exportTabs =
@@ -538,7 +554,7 @@ export function PaymentsBreakdownScreen({
   }, [printScope, methodCode, appliedFromDate, appliedToDate]);
 
   const exportExtraLines = useMemo(() => {
-    const lines = [`Cashier: ${cashierName}`];
+    const lines = [`${terminology.salesPerson}: ${cashierName}`];
     if (appliedQ.trim()) {
       lines.push(`Search: ${appliedQ.trim()}`);
     }
@@ -550,7 +566,7 @@ export function PaymentsBreakdownScreen({
       );
     }
     return lines;
-  }, [cashierName, appliedQ, printScope, methodName, methods]);
+  }, [cashierName, appliedQ, printScope, methodName, methods, terminology.salesPerson]);
 
   return (
     <CatalogPageShell
@@ -575,7 +591,7 @@ export function PaymentsBreakdownScreen({
             filename={exportFilename}
             title={exportTitle}
             subtitle={branchName}
-            columns={EXPORT_COLUMNS}
+            columns={exportColumns}
             getRows={getExportRows}
             footerRow={null}
             estimatedRowCount={exportEstimatedRows}
@@ -635,13 +651,13 @@ export function PaymentsBreakdownScreen({
             />
           </Field>
         ) : null}
-        <Field label="Cashier">
+        <Field label={terminology.salesPerson}>
           <FilterSelect
             value={cashierId}
             onChange={(e) => setCashierId(e.target.value)}
             className={FILTER_CONTROL_CLASS}
             options={[
-              { value: "", label: "All cashiers" },
+              { value: "", label: terminology.allSalesPeople },
               ...cashierOptions.map((opt) => ({
                 value: opt.value,
                 label: opt.label,
@@ -735,7 +751,7 @@ export function PaymentsBreakdownScreen({
                   <th className="px-4 py-3 text-right">Return amount</th>
                   <th className="px-4 py-3 text-right">Top-up amount</th>
                   <th className="px-4 py-3">Paid at</th>
-                  <th className="px-4 py-3">Cashier</th>
+                  <th className="px-4 py-3">{terminology.salesPerson}</th>
                   <th className="px-4 py-3">{hideSessionFilter ? "Outlet / status" : "Session"}</th>
                 </tr>
               </thead>

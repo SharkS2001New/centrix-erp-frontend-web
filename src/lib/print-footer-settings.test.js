@@ -1,14 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { serializeFooterLines } from "@/lib/footer-line-format";
+import {
+  EMPTY_FOOTER_LINES_VALUE,
+  documentFooterHtmlFromText,
+  serializeFooterLines,
+} from "@/lib/footer-line-format";
 import {
   footerEditorValueFromApi,
   footerStorageValueFromForm,
   printFooterFormFromGeneral,
   printFooterPayloadFromForm,
+  RECEIPT_POWERED_BY_LINE,
   receiptFooterEditorValueFromApi,
+  resolvePrintFooter,
+  resolveReceiptFooterLines,
 } from "@/lib/print-footer-settings";
 import {
   DEFAULT_RECEIPT_BODY_FOOTER_LINES,
+  buildSalesDocumentBodyFooterHtml,
+  resolveSalesDocumentBodyFooterLines,
 } from "@/lib/sales-document-footer";
 
 describe("print footer settings round-trip", () => {
@@ -94,5 +103,50 @@ describe("print footer settings round-trip", () => {
     const stored = footerStorageValueFromForm(plain);
     expect(stored).toBe(plain);
     expect(footerEditorValueFromApi(stored)).toContain("You were served by: {username}");
+  });
+
+  it("preserves intentionally empty footer fields and omits blank lines", () => {
+    const emptyEditorValue = serializeFooterLines(
+      [
+        { text: "", align: "center", dividerAfter: true },
+        { text: "Thank you", align: "center" },
+        { text: "  ", align: "left" },
+      ],
+      { forEditor: true },
+    );
+    const payload = printFooterPayloadFromForm({
+      print_footer_receipt: emptyEditorValue,
+      print_footer_a4_invoice: JSON.stringify([{ text: "" }]),
+    });
+
+    expect(payload.print_footer_receipt).toContain("Thank you");
+    expect(payload.print_footer_receipt).not.toContain('"text":""');
+    expect(payload.print_footer_a4_invoice).toBe(EMPTY_FOOTER_LINES_VALUE);
+    expect(footerStorageValueFromForm(JSON.stringify([{ text: " " }]))).toBe("");
+    expect(documentFooterHtmlFromText(EMPTY_FOOTER_LINES_VALUE)).toBe("");
+  });
+
+  it("keeps a fully cleared receipt footer empty after save and reload", () => {
+    const payload = printFooterPayloadFromForm({
+      print_footer_receipt: JSON.stringify([{ text: "" }, { text: " " }]),
+    });
+
+    expect(payload.print_footer_receipt).toBe(EMPTY_FOOTER_LINES_VALUE);
+    expect(
+      printFooterFormFromGeneral({ print_footer_receipt: payload.print_footer_receipt })
+        .print_footer_receipt,
+    ).toBe("");
+    expect(resolvePrintFooter({ print_footer_receipt: payload.print_footer_receipt }, "receipt"))
+      .toBe(EMPTY_FOOTER_LINES_VALUE);
+    expect(resolveReceiptFooterLines({ print_footer_receipt: payload.print_footer_receipt }))
+      .toEqual([expect.objectContaining({ text: RECEIPT_POWERED_BY_LINE })]);
+
+    const receiptLines = resolveSalesDocumentBodyFooterLines(
+      { print_footer_receipt: payload.print_footer_receipt },
+      "receipt",
+    );
+    expect(receiptLines).toEqual([]);
+    expect(buildSalesDocumentBodyFooterHtml(receiptLines, { layout: "thermal" })).toBe("");
+    expect(buildSalesDocumentBodyFooterHtml([], { layout: "a4" })).toBe("");
   });
 });

@@ -18,6 +18,7 @@ import { resolveDocumentPrintPhonesLine } from "@/lib/document-print-phones";
 import { escapeHtml } from "@/lib/html-escape";
 import { orgDocumentTemplateCss, resolveOrgDocumentTemplateId } from "@/lib/document-print-templates";
 import { formatOrgNumber } from "@/lib/format";
+import { documentFooterHtmlFromText } from "@/lib/footer-line-format";
 
 export { escapeHtml };
 
@@ -157,6 +158,7 @@ export function buildBrandedA4DocumentHtml({
   const watermarkHtml = buildReportWatermarkHtml(resolvedBranding);
   const printedAt = new Date().toLocaleString("en-GB");
   const footerText = documentFooterText || resolvedBranding.documentFooterText || "";
+  const footerHtml = documentFooterHtmlFromText(footerText, { layout: "block", tag: "p" });
   const templateId = resolveOrgDocumentTemplateId(documentTemplateId);
   const themeCss = orgDocumentTemplateCss(templateId, { layout: "classic" });
 
@@ -183,7 +185,7 @@ export function buildBrandedA4DocumentHtml({
     </div>
     <div class="doc-title">${escapeHtml(title)}</div>
     ${bodyHtml}
-    ${footerText ? `<div class="doc-footer-text">${escapeHtml(footerText)}</div>` : ""}
+    ${footerHtml ? `<div class="doc-footer-text">${footerHtml}</div>` : ""}
     </div>
   </div>
   ${buildDocumentPrintEdgeFooterHtml({

@@ -862,6 +862,7 @@ export function buildOptimisticCartLine(product, lineBody, finalComputed) {
     amount: finalComputed.lineAmount,
     discount_given: lineBody.discount_given ?? 0,
     on_wholesale_retail: lineBody.on_wholesale_retail ?? 0,
+    serial_unit_id: lineBody.serial_unit_id ?? null,
     _optimistic: true,
   };
 }

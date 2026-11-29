@@ -161,6 +161,16 @@ describe("buildHospitalityCheckReceiptHtml", () => {
     expect(html).toContain('<span class="meta-label">Guest:</span> JANE GUEST');
   });
 
+  it("hides empty custom footer lines instead of restoring the default hotel footer", () => {
+    const html = buildHospitalityCheckReceiptHtml(checkWithGuest, {
+      printSettings: { check_receipt_footer: "" },
+    });
+
+    expect(html).not.toContain("Thank you for dining with us");
+    expect(html).not.toContain("Please check your bill carefully");
+    expect(html).toContain("Designed &amp; Developed By");
+  });
+
   it("uses hotel check font settings on the same 80mm thermal layout as retail", () => {
     const general = mergeGeneralSettings({
       general: {

@@ -193,6 +193,7 @@ import { validatePosDirectCheckoutPayment } from "@/lib/pos-checkout-credit-sale
 import { customerPhoneFromRecord, isValidCustomerPhone } from "@/lib/customer-phone";
 import { PosPaymentPanel } from "./pos-payment-panel";
 import { PosProductSearch } from "./pos-product-search";
+import { SerializedUnitPickerDialog } from "./serialized-unit-picker-dialog";
 import { ClassicPosStatusFooter } from "./classic-pos-status-footer";
 import { ClassicPosCartTable } from "./classic-pos-cart-table";
 import {
@@ -2440,6 +2441,8 @@ export function PosScreen({ standalone = false }) {
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [selectedProductCode, setSelectedProductCode] = useState(null);
+  const [serializedUnitPicker, setSerializedUnitPicker] = useState(null);
+  const serializedUnitPickerResolveRef = useRef(null);
   const searchSeq = useRef(0);
   const searchAbortRef = useRef(null);
   /** Last query that painted non-empty hits — used to avoid wiping on refine misses. */
@@ -2449,6 +2452,19 @@ export function PosScreen({ standalone = false }) {
   const [mixtureDraft, setMixtureDraft] = useState([]);
   const [mixtureDraftId, setMixtureDraftId] = useState(null);
   const [mixtureBusy, setMixtureBusy] = useState(false);
+  function requestSerializedUnitPicker(request) {
+    return new Promise((resolve) => {
+      serializedUnitPickerResolveRef.current?.(null);
+      serializedUnitPickerResolveRef.current = resolve;
+      setSerializedUnitPicker(request);
+    });
+  }
+  function resolveSerializedUnitPicker(unit = null) {
+    const resolve = serializedUnitPickerResolveRef.current;
+    serializedUnitPickerResolveRef.current = null;
+    setSerializedUnitPicker(null);
+    resolve?.(unit);
+  }
   useEffect(() => {
     if (productMixturesEnabled) return;
     setMixtureDraft((current) => (current.length === 0 ? current : []));
@@ -6819,6 +6835,7 @@ export function PosScreen({ standalone = false }) {
     clearEntry = true,
     unlockUiEarly = false,
     lineRetailStockFlagOverride = null,
+    serialUnit = null,
     /** When true, a failed TemporaryCart PATCH keeps the painted edit (classic qty). */
     keepOptimisticOnFailure = false,
     /** Frozen cart from an in-place swap — used to keep the new SKU if the server lags. */
@@ -6833,11 +6850,68 @@ export function PosScreen({ standalone = false }) {
     const retailPackage = getRetailPackage(product.product_code);
     let finalComputed = computed;
     const intendedEdit = editingId != null || editingRef != null;
+    const isSerializedProduct = Boolean(product?.track_imei);
+    let selectedSerialUnit = serialUnit;
+    if (isSerializedProduct) {
+      if (intendedEdit) {
+        setStatusMessage(
+          "IMEI-tracked sale lines cannot be edited. Remove the device and select it again.",
+        );
+        return false;
+      }
+      if (Math.abs(Number(computed?.baseQty ?? 0) - 1) > 0.0001) {
+        setStatusMessage(
+          "Add one IMEI-tracked device per line. Set the quantity to one and select the device.",
+        );
+        return false;
+      }
+      if (
+        offlineMode ||
+        usesLocalPosCartWorkspace(liveCart) ||
+        (standalone && (pendingSync > 0 || failedSyncOrders.length > 0))
+      ) {
+        setStatusMessage(
+          "IMEI-tracked devices can only be sold from an online POS cart.",
+        );
+        return false;
+      }
+      if (!selectedSerialUnit) {
+        const serialBranchId =
+          orderBranchIdValue ?? liveCart?.branch_id ?? user?.branch_id;
+        if (!serialBranchId) {
+          setStatusMessage("Select a branch before selling an IMEI-tracked device.");
+          return false;
+        }
+        const serialStockAsRetail =
+          lineRetailStockFlagOverride != null
+            ? lineRetailStockFlagOverride
+            : posLineRetailStockFlag(
+                posSalesConfig,
+                sellWholesaleRef.current,
+                computed.isRetail,
+                product,
+              );
+        selectedSerialUnit = await requestSerializedUnitPicker({
+          product,
+          branchId: serialBranchId,
+          stockLocation: posLineStockLocation(
+            sellFromShop,
+            posSalesConfig,
+            serialStockAsRetail,
+          ),
+          excludeIds: (liveCart?.lines ?? [])
+            .map((line) => line.serial_unit_id)
+            .filter((id) => id != null),
+        });
+      }
+      if (!selectedSerialUnit) return false;
+    }
     // Cashier intentionally adding this SKU again after a swap — allow it back.
     if (!intendedEdit && product?.product_code) {
       clearSwappedAwayProductCode(product.product_code);
     }
-    const combineIdentical = combineIdenticalLinesRef.current !== false;
+    const combineIdentical =
+      !isSerializedProduct && combineIdenticalLinesRef.current !== false;
     // Always re-resolve merge against the live cart. Classic Qty-Enter queues
     // commits with a stale mergeTarget from React state — during an outage that
     // spawned one optimistic row per key-repeat instead of one merged line.
@@ -6995,12 +7069,16 @@ export function PosScreen({ standalone = false }) {
         allowDiscounts || discountApprovalActive ? finalComputed.discountApplied : 0,
       product_vat: lineProductVat(product, finalComputed.lineAmount),
       amount: finalComputed.lineAmount,
+      ...(selectedSerialUnit?.id != null
+        ? { serial_unit_id: Number(selectedSerialUnit.id) }
+        : {}),
     };
 
     const paintOptimisticOn = (baseCart) => {
       if (skipOptimisticPaint) return null;
       if (!baseCart?.id || needsLineDiscountApproval || lineAlreadyMatchesEdit) return null;
       const optimisticLine = buildOptimisticCartLine(product, lineBody, finalComputed);
+      if (selectedSerialUnit) optimisticLine.serial_unit = selectedSerialUnit;
       const optimisticCart = applyOptimisticCartMutation(baseCart, optimisticLine, {
         mergeTarget: resolvedMergeTarget,
         editingRef: intendedEdit ? targetLineRef : null,
@@ -7291,6 +7369,9 @@ export function PosScreen({ standalone = false }) {
       // Always send the workspace line amount so hold/restore/checkout never
       // recompute from unit_price × quantity (tier / pack pricing).
       amount: finalComputed.lineAmount,
+      ...(selectedSerialUnit?.id != null
+        ? { serial_unit_id: Number(selectedSerialUnit.id) }
+        : {}),
     };
 
     const discountAmount = Number(lineBody.discount_given ?? 0);
@@ -7841,6 +7922,21 @@ export function PosScreen({ standalone = false }) {
 
       // Link dropped mid-add: keep the workspace line and continue the sale locally.
       // Do not revert + retry TemporaryCart (that spawned duplicate classic lines).
+      if (isSerializedProduct && standalone && isPosNetworkDropError(error)) {
+        setCart((current) => {
+          const reverted = revertOptimisticCartMutation(current, {
+            previousLineSnapshot: null,
+            optimisticLine,
+          });
+          cartRef.current = reverted;
+          return reverted;
+        });
+        setCartLineSaveFailed(true);
+        setStatusMessage(
+          "Could not confirm this device was added. Reconnect and refresh the cart before retrying.",
+        );
+        return false;
+      }
       if (standalone && isPosNetworkDropError(error)) {
         const live = cartRef.current ?? optimisticCart ?? activeCart;
         const committed = {
@@ -19383,16 +19479,33 @@ export function PosScreen({ standalone = false }) {
                           </span>
                         </td>
                         <td className="px-3 py-2">
-                          {isMixture
-                            ? group.map((component) => (
+                          {isMixture ? (
+                            <>
+                              <span className="relative -top-px mb-1 inline-block rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                                Mixture
+                              </span>
+                              {group.map((component) => (
                                 <span
                                   key={component.id}
                                   className="block"
                                 >
                                   {component.product_name}
                                 </span>
-                              ))
-                            : line.product_name}
+                              ))}
+                            </>
+                          ) : (
+                            <>
+                              <div>{line.product_name}</div>
+                              {line.serial_unit?.imei ? (
+                                <small className="theme-subtext">
+                                  IMEI: {line.serial_unit.imei}
+                                  {line.serial_unit.imei_2
+                                    ? ` · IMEI 2: ${line.serial_unit.imei_2}`
+                                    : ""}
+                                </small>
+                              ) : null}
+                            </>
+                          )}
                         </td>
                         {showCartLineType ? (
                           <td className="px-3 py-2 text-xs">
@@ -20128,6 +20241,16 @@ export function PosScreen({ standalone = false }) {
       ) : null}
 
       {checkoutWaitOverlay}
+
+      <SerializedUnitPickerDialog
+        open={Boolean(serializedUnitPicker)}
+        product={serializedUnitPicker?.product}
+        branchId={serializedUnitPicker?.branchId}
+        stockLocation={serializedUnitPicker?.stockLocation}
+        excludeIds={serializedUnitPicker?.excludeIds ?? []}
+        onSelect={resolveSerializedUnitPicker}
+        onCancel={() => resolveSerializedUnitPicker(null)}
+      />
 
       {classicLayout && standalone ? (
         <BatchActionBar count={selectedLineCount} onClear={clearClassicLineSelection}>

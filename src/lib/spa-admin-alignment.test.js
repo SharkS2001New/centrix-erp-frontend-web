@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isNavItemVisible, isNavSectionVisible, navSections } from "@/lib/nav-config";
 import { isOrgSettingsTabVisible } from "@/lib/org-settings-tabs";
 import { buildWorkspaceNavSections } from "@/lib/workspace-nav";
+import { industryById, industryForProfile } from "@/lib/erp-industries";
 
 const spaCaps = {
   industry: "spa",
@@ -23,6 +24,11 @@ function navContext(capabilities = spaCaps) {
 }
 
 describe("SPA & Kinyozi administration", () => {
+  it("uses one Spa industry for Spa, Salon, and Kinyozi provisioning", () => {
+    expect(industryById("spa")?.label).toBe("SPA, Salon & Kinyozi");
+    expect(industryForProfile("spa_kinyozi")).toBe("spa");
+  });
+
   it("hides shop and hotel settings that do not belong on a salon", () => {
     for (const tabId of ["sales", "external-pos", "mobile", "distribution", "whatsapp", "inventory", "procurement", "manager-approvals"]) {
       expect(isOrgSettingsTabVisible(tabId, spaCaps, { tenantSelfService: true })).toBe(false);

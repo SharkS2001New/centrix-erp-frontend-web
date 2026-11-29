@@ -169,11 +169,11 @@ export function DashboardScreen() {
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-[#0E2340]">
-                        {client?.name || "Client"} · {formatTime(item.start)}
+                        {client?.name || item.customerName || "Client"} · {formatTime(item.start)}
                       </p>
                       <p className="truncate text-xs text-slate-500">
-                        {service?.name || "Service"}
-                        {staff ? ` · ${staff.name}` : ""}
+                        {service?.name || item.serviceName || "Service"}
+                        {staff?.name || item.staffName ? ` · ${staff?.name || item.staffName}` : ""}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -192,9 +192,10 @@ export function DashboardScreen() {
                         <button
                           type="button"
                           className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700"
-                          onClick={() => {
-                            spa.setAppointmentStatus(item.id, "in_progress");
-                            toast.success("Service started.");
+                          onClick={async () => {
+                            const error = await spa.setAppointmentStatus(item.id, "in_progress");
+                            if (error) toast.error(error);
+                            else toast.success("Service started.");
                           }}
                         >
                           <Play size={12} /> Start
@@ -278,9 +279,9 @@ export function DashboardScreen() {
                 return (
                   <li key={item.id} className="flex items-center justify-between gap-2 text-sm">
                     <div className="min-w-0">
-                      <p className="truncate font-medium">{client?.name}</p>
+                      <p className="truncate font-medium">{client?.name || item.customerName || "Client"}</p>
                       <p className="truncate text-xs text-slate-500">
-                        {service?.name} · {formatTime(item.start)}
+                        {service?.name || item.serviceName || "Service"} · {formatTime(item.start)}
                       </p>
                     </div>
                     <Badge
@@ -350,7 +351,7 @@ function WalkInSeatRow({ guest, spa }) {
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-[#0E2340]">{guest.name}</p>
           <p className="truncate text-xs text-slate-500">
-            {guest.phone || "No phone"} · {service?.name || "Any service"} · {formatTime(guest.at)}
+          {guest.phone || "No phone"} · {service?.name || guest.serviceName || "Any service"} · {formatTime(guest.at)}
           </p>
         </div>
         <Badge tone="amber">waiting</Badge>
@@ -380,8 +381,8 @@ function WalkInSeatRow({ guest, spa }) {
         <div className="flex items-end">
           <Button
             className="w-full sm:w-auto"
-            onClick={() => {
-              const err = spa.seatWalkIn(guest.id, staffId, chairId);
+            onClick={async () => {
+              const err = await spa.seatWalkIn(guest.id, staffId, chairId);
               if (typeof err === "string") {
                 toast.error(err);
                 return;

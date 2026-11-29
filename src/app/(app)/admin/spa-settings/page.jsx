@@ -14,13 +14,13 @@ export default function SpaSettingsPage() {
   return (
     <AdminGuard settingsOnly>
       <CatalogPageShell
-        title="SPA & Kinyozi"
-        subtitle="Business type, hours, receipt, tax, payments, and salon users for this organisation."
+        title="SPA, Salon & Kinyozi"
+        subtitle="Business hours, receipt, tax, payments, and salon user access for this organisation."
         banner={
           <AdminBreadcrumb
             items={[
               { label: "Administration", href: "/admin" },
-              { label: "SPA & Kinyozi" },
+              { label: "SPA, Salon & Kinyozi" },
             ]}
           />
         }

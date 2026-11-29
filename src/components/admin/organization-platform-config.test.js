@@ -10,7 +10,29 @@ import {
   payrollPlatformToApi,
   salesPlatformFromApi,
 } from "@/components/admin/organization-platform-config";
+import { businessTerminology } from "@/lib/business-terminology";
 import { navSectionsForCapabilities } from "@/lib/nav-config";
+
+describe("business-specific sales terminology", () => {
+  it("uses general sales-person wording for other businesses and cashier wording for shops", () => {
+    expect(businessTerminology({ business_category: "other" })).toMatchObject({
+      salesPerson: "Sales Person",
+      allSalesPeople: "All Sales People",
+      salesByPeople: "Sales by sales person",
+      customerBalances: "Customer Balances",
+    });
+    expect(businessTerminology({ business_category: "shop" })).toMatchObject({
+      salesPerson: "Cashier",
+      allSalesPeople: "All cashiers",
+      salesByPeople: "Cashier sales",
+      customerBalances: "Shop Debtors",
+    });
+    expect(businessTerminology()).toMatchObject({
+      salesPerson: "Sales Person",
+      allSalesPeople: "All Sales People",
+    });
+  });
+});
 
 describe("business category navigation labels", () => {
   it("uses general labels by default and shop labels for shop organizations", () => {
@@ -73,7 +95,7 @@ describe("OrganizationModuleToggles", () => {
       }),
     );
 
-    expect(markup).toContain("Shop debtors and credit reports");
+    expect(markup).toContain("Customer Balances and credit reports");
     expect(markup).toContain("disables new checkout credit sales.");
     expect(markup).toContain("Existing orders remain available in All Orders.");
   });
@@ -117,6 +139,20 @@ describe("OrganizationModuleToggles", () => {
 
     expect(markup).toContain("Distribute stock to sales reps");
     expect(markup).toContain("unallocated branch stock");
+  });
+
+  it("shows the independent Platform-controlled IMEI inventory setting", () => {
+    const markup = renderToStaticMarkup(
+      createElement(OrganizationPlatformSalesSettings, {
+        enabledModules: { sales: true },
+        deploymentProfile: "small_shop",
+        salesPlatform: { serialized_inventory_enabled: false },
+        onChange: () => {},
+      }),
+    );
+
+    expect(markup).toContain("Enable IMEI-tracked inventory");
+    expect(markup).toContain("Independent of sales-rep stock distribution");
   });
 
   it("shows the platform-controlled receipt product-code option", () => {
@@ -187,6 +223,14 @@ describe("defaultSalesPlatformState", () => {
     expect(salesPlatformFromApi({ sales_rep_stock_enabled: true }).sales_rep_stock_enabled).toBe(
       true,
     );
+  });
+
+  it("keeps IMEI-tracked inventory disabled unless enabled by platform admin", () => {
+    expect(defaultSalesPlatformState("small_shop").serialized_inventory_enabled).toBe(false);
+    expect(salesPlatformFromApi({}).serialized_inventory_enabled).toBe(false);
+    expect(
+      salesPlatformFromApi({ serialized_inventory_enabled: true }).serialized_inventory_enabled,
+    ).toBe(true);
   });
 
   it("enables the touch search keypad only for Hotel POS setup profiles", () => {

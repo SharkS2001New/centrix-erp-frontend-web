@@ -1,5 +1,6 @@
 import {
   groupMixtureSaleLinesForDisplay,
+  saleLineMixtureBadgeHtml,
   resolveSaleLinePrintColumns,
   saleLinePrintQtyPackage,
   saleLineProductLabel,
@@ -233,13 +234,14 @@ export function resolveSaleOrderCreatorName(sale, preparedBy = null) {
 
 export function buildSaleDocumentOrgHeaderHtml(
   branding,
-  { layout = "thermal", fallbackName = "", logoLayout = null } = {},
+  { layout = "thermal", fallbackName = "", logoLayout = null, detailsHtml = "" } = {},
 ) {
   if (!branding?.showHeader) return "";
 
   const header = buildReportOrgHeaderHtml(branding, {
     layout,
     logoLayout: logoLayout ?? branding.logoLayout ?? null,
+    detailsHtml,
   });
   if (header?.trim()) {
     if (layout === "thermal") {
@@ -321,9 +323,17 @@ export function buildSaleDocumentLineRows(
     .map((line) => {
       const productLabel = saleLineProductLabel(line);
       const mixtureLabel = String(line?.mixture_group_label ?? "").trim();
-      const description = mixtureLabel
+      const description = line?._mixture_summary
+        ? `${saleLineMixtureBadgeHtml()}${escapeHtml(productLabel)}`
+        : mixtureLabel
         ? `<span class="mixture-label">${escapeHtml(mixtureLabel)}</span><br>${escapeHtml(productLabel)}`
         : escapeHtml(productLabel);
+      const serialUnit = line?.serial_unit ?? line?.serialUnit ?? null;
+      const imei = String(serialUnit?.imei ?? line?.imei ?? "").trim();
+      const imei2 = String(serialUnit?.imei_2 ?? serialUnit?.imei2 ?? line?.imei_2 ?? "").trim();
+      const serialHtml = !line?._mixture_summary && (imei || imei2)
+        ? `<br><small class="serial-imei">${imei ? `IMEI: ${escapeHtml(imei)}` : ""}${imei && imei2 ? " · " : ""}${imei2 ? `IMEI 2: ${escapeHtml(imei2)}` : ""}</small>`
+        : "";
       const productCode = String(line?.product_code ?? line?.product?.product_code ?? "").trim();
       const productCodeHtml =
         showProductCode && productCode && productCode !== String(productLabel).trim()
@@ -344,14 +354,16 @@ export function buildSaleDocumentLineRows(
           linePrintOptions,
         );
         const qtyCell = line?._mixture_summary
-          ? "1 mixture"
+          ? line._mixture_amount_sale
+            ? "Amount"
+            : "1 mixture"
           : packageLabel
             ? `${escapeHtml(quantity)} ${escapeHtml(packageLabel)}`
             : escapeHtml(quantity);
 
         if (showDiscountColumn) {
           return `<tr>
-          <td class="desc">${description}${productCodeHtml}</td>
+          <td class="desc">${description}${serialHtml}${productCodeHtml}</td>
           <td class="qty">${qtyCell}</td>
           <td class="price">${escapeHtml(formatThermalPrintUnitPrice(unitPrice))}</td>
           <td class="disc">${escapeHtml(formatThermalPrintAmount(discount))}</td>
@@ -360,7 +372,7 @@ export function buildSaleDocumentLineRows(
         }
 
         return `<tr>
-          <td class="desc">${description}${productCodeHtml}</td>
+          <td class="desc">${description}${serialHtml}${productCodeHtml}</td>
           <td class="qty">${qtyCell}</td>
           <td class="price">${escapeHtml(formatThermalPrintUnitPrice(unitPrice))}</td>
           <td class="amount">${escapeHtml(formatThermalPrintAmount(amount))}</td>
@@ -368,7 +380,7 @@ export function buildSaleDocumentLineRows(
       }
 
       const qty = escapeHtml(
-        legacyPrint || uomById
+        line?._mixture_summary || legacyPrint || uomById
           ? saleLineQtyLabel(line, uomById, linePrintOptions)
           : formatPrintAmount(line.quantity),
       );
@@ -387,7 +399,7 @@ export function buildSaleDocumentLineRows(
 
       if (showDiscountColumn) {
         return `<tr>
-          <td>${description}${productCodeHtml}</td>
+          <td>${description}${serialHtml}${productCodeHtml}</td>
           <td class="num">${qty}</td>
           <td class="num">${unitPrice}</td>
           <td class="num">${discount}</td>
@@ -396,7 +408,7 @@ export function buildSaleDocumentLineRows(
       }
 
       return `<tr>
-        <td>${description}${productCodeHtml}</td>
+        <td>${description}${serialHtml}${productCodeHtml}</td>
         <td class="num">${qty}</td>
         <td class="num">${unitPrice}</td>
         <td class="num">${amount}</td>

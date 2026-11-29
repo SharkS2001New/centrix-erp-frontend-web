@@ -81,12 +81,13 @@ export function resolveReportBranding({
 
 /**
  * @param {ReturnType<resolveReportBranding>} branding
- * @param {{ layout?: 'thermal'|'a4', logoLayout?: { show?: boolean, position?: string, size?: string } }} [options]
+ * @param {{ layout?: 'thermal'|'a4', logoLayout?: { show?: boolean, position?: string, size?: string }, detailsHtml?: string }} [options]
  */
 export function buildReportOrgHeaderHtml(branding, options = {}) {
   if (!branding?.showHeader) return "";
 
   const logoLayout = options.logoLayout ?? branding.logoLayout ?? null;
+  const detailsHtml = options.detailsHtml ?? "";
   const size = logoLayout?.size ?? "medium";
   const position = logoLayout?.position ?? "center";
   const layout = options.layout ?? "a4";
@@ -112,10 +113,16 @@ export function buildReportOrgHeaderHtml(branding, options = {}) {
   if (!logoHtml && !nameHtml) return "";
 
   if (position === "left" && logoHtml) {
-    return `<div class="org-header org-header--row org-header--logo-left">${logoHtml}<div class="org-header-text">${nameHtml}</div></div>`;
+    return `<div class="org-header org-header--row org-header--logo-left">${logoHtml}<div class="org-header-text">${nameHtml}${detailsHtml}</div></div>`;
   }
   if (position === "right" && logoHtml) {
-    return `<div class="org-header org-header--row org-header--logo-right"><div class="org-header-text">${nameHtml}</div>${logoHtml}</div>`;
+    return `<div class="org-header org-header--row org-header--logo-right"><div class="org-header-text">${nameHtml}${detailsHtml}</div>${logoHtml}</div>`;
+  }
+  if (position === "top" && logoHtml) {
+    return `<div class="org-header org-header--logo-top">${logoHtml}${nameHtml}</div>`;
+  }
+  if (position === "bottom" && logoHtml) {
+    return `<div class="org-header org-header--logo-bottom">${nameHtml}${logoHtml}</div>`;
   }
 
   return `<div class="org-header">${logoHtml}${nameHtml}</div>`;
@@ -194,6 +201,8 @@ export function reportDocumentStyles(generalSettings = null) {
   .org-header--logo-right { justify-content: space-between; }
   .org-header--row .org-logo { margin: 0; }
   .org-header--logo-right .org-logo { margin-left: auto; }
+  .org-header--logo-top .org-logo { margin-bottom: 2px; }
+  .org-header--logo-bottom .org-logo { margin: 8px auto 0; }
   .org-header-text { flex: 1; min-width: 0; }
   .org-logo { display: block; margin: 0 auto 8px; max-height: 64px; max-width: 260px; object-fit: contain; }
   .org-name { font-size: ${hpx(18)}; font-weight: var(--print-w-header, 800); margin: 0; line-height: 1.25; color: #000; }
