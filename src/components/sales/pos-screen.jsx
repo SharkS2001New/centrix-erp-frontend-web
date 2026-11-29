@@ -1758,6 +1758,9 @@ export function PosScreen({ standalone = false }) {
   const allowDiscounts = posSalesConfig.allowDiscounts;
   const allowEditLineDiscount = posSalesConfig.allowEditLineDiscount;
   const showCartLineType = posSalesConfig.enableRetailPricing;
+  const productMixturesEnabled = Boolean(
+    capabilities?.module_settings?.sales?.enable_product_mixtures,
+  );
   const enableOrderDiscount = posSalesConfig.enableOrderDiscount;
   const discountApprovalActive = isDiscountApprovalEnabledForChannel(
     capabilities?.module_settings,
@@ -2444,6 +2447,11 @@ export function PosScreen({ standalone = false }) {
   const [mixtureDraft, setMixtureDraft] = useState([]);
   const [mixtureDraftId, setMixtureDraftId] = useState(null);
   const [mixtureBusy, setMixtureBusy] = useState(false);
+  useEffect(() => {
+    if (productMixturesEnabled) return;
+    setMixtureDraft((current) => (current.length === 0 ? current : []));
+    setMixtureDraftId((current) => (current === null ? current : null));
+  }, [productMixturesEnabled]);
   const selectedProductRef = useRef(null);
   useEffect(() => {
     selectedProductRef.current = selectedProduct;
@@ -2505,6 +2513,25 @@ export function PosScreen({ standalone = false }) {
   });
 
   const [cart, setCart] = useState(null);
+  const cartDisplayGroups = useMemo(() => {
+    const groups = [];
+    const mixtureGroups = new Map();
+    for (const line of cart?.lines ?? []) {
+      const groupId = String(line.mixture_group_id ?? "").trim();
+      if (!groupId) {
+        groups.push([line]);
+        continue;
+      }
+      let group = mixtureGroups.get(groupId);
+      if (!group) {
+        group = [];
+        mixtureGroups.set(groupId, group);
+        groups.push(group);
+      }
+      group.push(line);
+    }
+    return groups;
+  }, [cart?.lines]);
   useEffect(() => {
     if (showBranchFilter && cart?.branch_id != null) {
       setSelectedOrderBranchId(String(cart.branch_id));
@@ -9736,6 +9763,10 @@ export function PosScreen({ standalone = false }) {
   }
 
   function addSelectedProductToMixture() {
+    if (!productMixturesEnabled) {
+      setStatusMessage("Product mixtures are not enabled for this organization.");
+      return;
+    }
     const product = selectedProductRef.current ?? selectedProduct;
     const amount = Number(qtyInputRef.current?.value ?? lineForm.quantity);
     lineFormQtyCommitRef.current = null;
@@ -9764,13 +9795,17 @@ export function PosScreen({ standalone = false }) {
   }
 
   async function finishMixture() {
+    if (!productMixturesEnabled) {
+      setStatusMessage("Product mixtures are not enabled for this organization.");
+      return;
+    }
     const activeCart = cartRef.current ?? cart;
     if (mixtureDraft.length < 2) {
       setStatusMessage("A mixture needs at least two different products.");
       return;
     }
     const mixtureTotal = mixtureDraft.reduce((sum, component) => sum + component.amount, 0);
-    const mixtureMinimum = Math.max(...mixtureDraft.map((component) => component.minimum_amount));
+    const mixtureMinimum = mixtureDraft[0].minimum_amount;
     if (mixtureTotal + 0.0001 < mixtureMinimum) {
       setStatusMessage(
         `The mixture total must be at least ${formatSaleKes(mixtureMinimum)}.`,
@@ -11705,6 +11740,10 @@ export function PosScreen({ standalone = false }) {
     if (!lineId || !cart?.lines?.length || busy) return;
     const line = cart.lines.find((l) => sameLineId(l.id, lineId));
     if (!line) return;
+    if (line.mixture_group_id) {
+      setStatusMessage("Remove the whole mixture before editing its components.");
+      return;
+    }
 
     setBusy(true);
     setStatusMessage(null);
@@ -18648,14 +18687,14 @@ export function PosScreen({ standalone = false }) {
               />
             </div>
             <div className="col-span-2 flex flex-wrap gap-3 pt-1">
-              {mixtureDraft.length > 0 ? (
+              {productMixturesEnabled && mixtureDraft.length > 0 ? (
                 <div className="w-full rounded-lg border border-violet-200 bg-violet-50 p-3 text-xs text-violet-900">
                   <p className="font-semibold">Mixture in progress</p>
                   <p className="mt-1">
                     {mixtureDraft.map((component) => `${component.product_name}: KES ${component.amount.toFixed(2)}`).join(" + ")}
                   </p>
                   <p className="mt-1">
-                    Total KES {mixtureDraft.reduce((sum, component) => sum + component.amount, 0).toFixed(2)} · minimum total KES {Math.max(...mixtureDraft.map((component) => component.minimum_amount)).toFixed(2)}
+                    Total KES {mixtureDraft.reduce((sum, component) => sum + component.amount, 0).toFixed(2)} · minimum total KES {mixtureDraft[0].minimum_amount.toFixed(2)}
                   </p>
                   <div className="mt-2 flex gap-2">
                     <button
@@ -18687,7 +18726,7 @@ export function PosScreen({ standalone = false }) {
                     </button>
                   </div>
                 </div>
-              ) : productSellsByAmount(selectedProduct) && !editingLineId ? (
+              ) : productMixturesEnabled && productSellsByAmount(selectedProduct) && !editingLineId ? (
                 <button
                   type="button"
                   disabled={busy || lineBusy || addLineBlocked}
@@ -19282,20 +19321,49 @@ export function PosScreen({ standalone = false }) {
                     </td>
                   </tr>
                 ) : (
-                  cart.lines.map((line) => {
-                    const selected = sameLineId(selectedLineId, line.id);
-                    const editing = sameLineId(editingLineId, line.id);
+                  cartDisplayGroups.map((group) => {
+                    const line = group[0];
+                    const isMixture = Boolean(line.mixture_group_id);
+                    const selected = group.some((component) =>
+                      sameLineId(selectedLineId, component.id),
+                    );
+                    const editing =
+                      !isMixture && sameLineId(editingLineId, line.id);
                     const productMeta = productByCode[line.product_code];
                     const uom = productMeta?.uom;
                     const isRetailLine = Number(line.on_wholesale_retail) === 1;
                     const qtyAdjust = productMeta
                       ? cartLineQtyAdjustState(line, productMeta, 0)
                       : { canDecrease: false, canIncrease: false };
+                    const displayedAmount = isMixture
+                      ? group.reduce(
+                          (sum, component) =>
+                            sum +
+                            posDisplayCartLineAmount(
+                              component.amount,
+                              (cart?.lines ?? []).map((item) => item.amount),
+                              {
+                                cashRound: enablePosCashRounding,
+                                orderDiscount: cartSummary.orderDiscount,
+                              },
+                            ),
+                          0,
+                        )
+                      : posDisplayCartLineAmount(
+                          line.amount,
+                          (cart?.lines ?? []).map((item) => item.amount),
+                          {
+                            cashRound: enablePosCashRounding,
+                            orderDiscount: cartSummary.orderDiscount,
+                          },
+                        );
                     return (
                       <tr
-                        key={line.id}
+                        key={isMixture ? `mixture-${line.mixture_group_id}` : line.id}
                         onClick={() => setSelectedLineId(line.id)}
-                        onDoubleClick={() => handleEditSelectedLine(line.id)}
+                        onDoubleClick={() => {
+                          if (!isMixture) handleEditSelectedLine(line.id);
+                        }}
                         className={`cursor-pointer border-b border-[var(--theme-border)] ${
                           editing
                             ? "bg-amber-50 ring-1 ring-inset ring-amber-300"
@@ -19305,12 +19373,25 @@ export function PosScreen({ standalone = false }) {
                         }`}
                       >
                         <td className="px-3 py-2 font-mono text-xs">
-                          {line.product_code}
+                          {isMixture ? "MIXTURE" : line.product_code}
                           <span className="theme-subtext mt-0.5 block text-[10px] font-normal">
-                            #{line.line_no ?? line.id}
+                            {isMixture
+                              ? `${group.length} products`
+                              : `#${line.line_no ?? line.id}`}
                           </span>
                         </td>
-                        <td className="px-3 py-2">{line.product_name}</td>
+                        <td className="px-3 py-2">
+                          {isMixture
+                            ? group.map((component) => (
+                                <span
+                                  key={component.id}
+                                  className="block"
+                                >
+                                  {component.product_name}
+                                </span>
+                              ))
+                            : line.product_name}
+                        </td>
                         {showCartLineType ? (
                           <td className="px-3 py-2 text-xs">
                             <span
@@ -19320,20 +19401,27 @@ export function PosScreen({ standalone = false }) {
                                   : "bg-sky-100 text-sky-800"
                               }`}
                             >
-                              {posCartLineTypeLabel(line)}
+                              {isMixture ? "Mixture" : posCartLineTypeLabel(line)}
                             </span>
                           </td>
                         ) : null}
                         <td className="px-3 py-2 text-xs">
-                          {uom
+                          {isMixture
+                            ? "—"
+                            : uom
                             ? uomCompactPackageLabel(uom)
                             : (line.uom ?? productMeta?.packaging_label ?? "—")}
                         </td>
                         <td className="px-3 py-2 text-center">
-                          <div
-                            className="flex items-center justify-center gap-1"
-                            onClick={(e) => e.stopPropagation()}
-                          >
+                          {isMixture ? (
+                            <span className="text-xs font-medium">
+                              {group.length} products
+                            </span>
+                          ) : (
+                            <div
+                              className="flex items-center justify-center gap-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
                             <button
                               type="button"
                               disabled={busy || lineBusy || !qtyAdjust.canDecrease}
@@ -19364,18 +19452,19 @@ export function PosScreen({ standalone = false }) {
                             >
                               +
                             </button>
-                          </div>
+                            </div>
+                          )}
                         </td>
                         <td className="px-3 py-2 text-right">
-                          {Number(
-                            cartLineDisplayUnitPrice(line, uom, isRetailLine, {
+                          {isMixture
+                            ? "—"
+                            : Number(cartLineDisplayUnitPrice(line, uom, isRetailLine, {
                               cashRound: enablePosCashRounding,
-                            }),
-                          ).toLocaleString()}
+                            })).toLocaleString()}
                         </td>
                         {showLineDiscountField ? (
                           <td className="px-3 py-2 text-right">
-                            {(
+                            {isMixture ? "—" : (
                               productMeta
                                 ? cartLineEnteredDiscountPerUnit(
                                     line,
@@ -19387,14 +19476,7 @@ export function PosScreen({ standalone = false }) {
                           </td>
                         ) : null}
                         <td className="px-3 py-2 text-right font-medium">
-                          {posDisplayCartLineAmount(
-                            line.amount,
-                            (cart?.lines ?? []).map((l) => l.amount),
-                            {
-                              cashRound: enablePosCashRounding,
-                              orderDiscount: cartSummary.orderDiscount,
-                            },
-                          ).toLocaleString()}
+                          {displayedAmount.toLocaleString()}
                         </td>
                       </tr>
                     );

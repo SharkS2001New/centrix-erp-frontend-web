@@ -507,6 +507,7 @@ export function defaultSalesPlatformState(deploymentProfile = "wholesale_retail"
     order_workflow: structuredClone(DEFAULT_ORDER_WORKFLOW),
     reserve_stock_on_cart: true,
     cart_reservation_ttl_minutes: "15",
+    enable_product_mixtures: false,
     enable_receive_batch_tracking: false,
     orders_list_default_days: "14",
     shop_debtors_default_days: "30",
@@ -550,6 +551,7 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
     enable_mobile_orders_expenses_card: Boolean(apiPayload.enable_mobile_orders_expenses_card),
     sales_rep_stock_enabled: Boolean(apiPayload.sales_rep_stock_enabled),
     show_product_code_on_receipt: Boolean(apiPayload.show_product_code_on_receipt),
+    enable_product_mixtures: Boolean(apiPayload.enable_product_mixtures),
     enable_centrix_as_mobile: apiPayload.enable_centrix_as_mobile !== false,
     as_mobile_allow_org_switch: Boolean(apiPayload.as_mobile_allow_org_switch),
     as_mobile_home_cards: asMobileHomeCardsFromApi(apiPayload.as_mobile_home_cards),
@@ -845,6 +847,22 @@ export function OrganizationPlatformSalesSettings({
             checked={showBackofficeCheckout}
             onChange={(v) => patch({ show_checkout_on_create_order: v })}
           />
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              POS product mixtures
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Allow staff in this organization to combine multiple amount-priced products into one POS mixture.
+              When off, each amount-priced product must meet its own minimum sale amount.
+            </p>
+            <div className="mt-3">
+              <Toggle
+                label="Enable product mixtures"
+                checked={Boolean(salesPlatform?.enable_product_mixtures)}
+                onChange={(v) => patch({ enable_product_mixtures: v })}
+              />
+            </div>
+          </div>
           <OrgRegisterField label="Backoffice Create order product search">
             <SearchableSelect
               className={inputClass}
