@@ -319,7 +319,10 @@ export function buildSaleDocumentLineRows(
   return rows
     .map((line) => {
       const productLabel = saleLineProductLabel(line);
-      const description = escapeHtml(productLabel);
+      const mixtureLabel = String(line?.mixture_group_label ?? "").trim();
+      const description = mixtureLabel
+        ? `<span class="mixture-label">${escapeHtml(mixtureLabel)}</span><br>${escapeHtml(productLabel)}`
+        : escapeHtml(productLabel);
       const productCode = String(line?.product_code ?? line?.product?.product_code ?? "").trim();
       const productCodeHtml =
         showProductCode && productCode && productCode !== String(productLabel).trim()

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatThermalPrintAmount,
   formatThermalPrintUnitPrice,
+  buildSaleDocumentLineRows,
   resolveSaleOrderCreatorName,
 } from "@/lib/sale-document-print-shared";
 import { buildPreviousOrderEditPrintSale } from "@/lib/pos-offline";
@@ -41,6 +42,25 @@ describe("formatThermalPrintUnitPrice", () => {
 
   it("keeps cents when qty × price must match the line amount", () => {
     expect(formatThermalPrintUnitPrice(152.5)).toBe("152.50");
+  });
+});
+
+describe("buildSaleDocumentLineRows mixtures", () => {
+  it("prints the mixture name with each component line", () => {
+    const rows = buildSaleDocumentLineRows([
+      {
+        product_code: "PERFUME-A",
+        product_name: "Perfume A",
+        quantity: 1.5,
+        selling_price: 33.33,
+        amount: 50,
+        mixture_group_label: "Mixture: Perfume A + Perfume B",
+      },
+    ]);
+
+    expect(rows).toContain("Mixture: Perfume A + Perfume B");
+    expect(rows).toContain("Perfume A");
+    expect(rows).toContain("50");
   });
 });
 

@@ -49,6 +49,7 @@ import {
 import {
   formatMixedStockDisplay,
   stockTakeCountsToBase,
+  uomForAmountStock,
 } from "@/lib/stock-uom";
 import {
   exportStockTakeExcel,
@@ -68,21 +69,22 @@ function varianceClass(value) {
 }
 
 function uomFromLine(line, uomMap) {
+  let uom = null;
   if (line?.unit_id != null && uomMap.has(line.unit_id)) {
-    return uomMap.get(line.unit_id);
-  }
-  if (line?.conversion_factor != null || line?.uom_name || line?.uom_type) {
-    return {
+    uom = uomMap.get(line.unit_id);
+  } else if (line?.conversion_factor != null || line?.uom_name || line?.uom_type) {
+    uom = {
       id: line.unit_id,
       full_name: line.uom_name,
       conversion_factor: line.conversion_factor,
       small_packaging_label: line.small_packaging_label,
       middle_packaging_label: line.middle_packaging_label,
       middle_factor: line.middle_factor,
+      uses_small_packaging: line.uses_small_packaging,
       uom_type: line.uom_type,
     };
   }
-  return null;
+  return line?.sell_by_amount ? uomForAmountStock(uom) : uom;
 }
 
 export function InventoryStockTakeIdScreen() {
@@ -205,6 +207,7 @@ export function InventoryStockTakeIdScreen() {
             product_name: line.product_name,
             unit_id: line.unit_id,
             subcategory_id: line.subcategory_id,
+            sell_by_amount: line.sell_by_amount,
           });
         }
         const uom = uomFromLine(line, uomMap);
@@ -289,35 +292,24 @@ export function InventoryStockTakeIdScreen() {
             small_packaging_label: line.small_packaging_label,
             middle_packaging_label: line.middle_packaging_label,
             middle_factor: line.middle_factor,
+            uses_small_packaging: line.uses_small_packaging,
             uom_type: line.uom_type,
           }
         : null);
-    const levels = uomStockTakeLevels(uom);
+    const stockUom =
+      product?.sell_by_amount || line?.sell_by_amount
+        ? uomForAmountStock(uom)
+        : uom;
     return {
-      uom,
-      levels,
-      hierarchy: uomHierarchyChain(uom),
-      countHint: uomStockTakeHint(uom),
+      uom: stockUom,
+      levels: uomStockTakeLevels(stockUom),
+      hierarchy: uomHierarchyChain(stockUom),
+      countHint: uomStockTakeHint(stockUom),
     };
   }
 
   function resolveLineUom(line) {
-    if (!line) return null;
-    if (line.unit_id != null && uomById.has(line.unit_id)) {
-      return uomById.get(line.unit_id);
-    }
-    if (line.conversion_factor != null || line.uom_name || line.uom_type) {
-      return {
-        id: line.unit_id,
-        full_name: line.uom_name,
-        conversion_factor: line.conversion_factor,
-        small_packaging_label: line.small_packaging_label,
-        middle_packaging_label: line.middle_packaging_label,
-        middle_factor: line.middle_factor,
-        uom_type: line.uom_type,
-      };
-    }
-    return null;
+    return line ? uomFromLine(line, uomById) : null;
   }
 
   function countedBaseForLine(line) {
@@ -634,6 +626,7 @@ export function InventoryStockTakeIdScreen() {
           product_name: line.product_name,
           unit_id: line.unit_id,
           subcategory_id: line.subcategory_id,
+          sell_by_amount: line.sell_by_amount,
         });
       }
     }

@@ -33,17 +33,23 @@ import {
   productSellsRetail,
   stockAdjustmentCountLevels,
   stockTakeCountsToBase,
+  uomForAmountStock,
   uomForReceiveCount,
 } from "@/lib/stock-uom";
 
 function lineFromProduct(product, stockLocation = "shop") {
   const uom = product.uom;
   const sellOnRetail = productSellsRetail(product);
+  const sellByAmount =
+    product.sell_by_amount === true ||
+    product.sell_by_amount === 1 ||
+    product.sell_by_amount === "1";
   return {
     ...lineFromEnrichedProduct(product),
     uom: uom && typeof uom === "object" ? uom : null,
     unit_id: product.unit_id ?? null,
     sell_on_retail: sellOnRetail,
+    sell_by_amount: sellByAmount,
     retail_package: product.retail_package ?? null,
     stock_location: stockLocation,
     direction: "increase",
@@ -58,18 +64,25 @@ function lineFromProduct(product, stockLocation = "shop") {
   };
 }
 
+function adjustmentUomForLine(line, uomById) {
+  const uom = resolveInventoryLineUom(line, uomById);
+  return line?.sell_by_amount ? uomForAmountStock(uom) : uomForReceiveCount(uom);
+}
+
 function adjustmentBaseForLine(line, uom, adjustCounts) {
   if (!uom || !line?.product_code) return 0;
-  const receiveUom = uomForReceiveCount(uom);
-  const levels = stockAdjustmentCountLevels(receiveUom, {
+  const levels = stockAdjustmentCountLevels(uom, {
     sellOnRetail: productSellsRetail(line),
   });
   const byKey = readStockTakeCounts(line.product_code, levels, adjustCounts);
-  return stockTakeCountsToBase(byKey, receiveUom);
+  return stockTakeCountsToBase(byKey, uom);
 }
 
 function seedAdjustCountsForProduct(product, uomById, prev = {}) {
-  const uom = uomForReceiveCount(resolveInventoryLineUom(product, uomById));
+  const baseUom = resolveInventoryLineUom(product, uomById);
+  const uom = product.sell_by_amount
+    ? uomForAmountStock(baseUom)
+    : uomForReceiveCount(baseUom);
   if (!uom || !product?.product_code) return prev;
   const levels = stockAdjustmentCountLevels(uom, {
     sellOnRetail: productSellsRetail(product),
@@ -221,7 +234,7 @@ export function InventoryAdjustmentsNewScreen() {
       return;
     }
     const toPost = lines.filter((line) => {
-      const uom = resolveInventoryLineUom(line, uomById);
+      const uom = adjustmentUomForLine(line, uomById);
       return line.product_code && adjustmentBaseForLine(line, uom, adjustCounts) > 0;
     });
     if (toPost.length === 0) {
@@ -236,7 +249,7 @@ export function InventoryAdjustmentsNewScreen() {
       !canDirectInventoryAction({ hasPermission, capabilities });
     try {
       for (const line of toPost) {
-        const uom = resolveInventoryLineUom(line, uomById);
+        const uom = adjustmentUomForLine(line, uomById);
         const baseQty = adjustmentBaseForLine(line, uom, adjustCounts);
         const signedQty = line.direction === "decrease" ? -Math.abs(baseQty) : Math.abs(baseQty);
         const body = {
@@ -329,7 +342,7 @@ export function InventoryAdjustmentsNewScreen() {
           ]}
           emptyMessage="Search and add products to adjust."
           renderCells={(line, index) => {
-            const uom = uomForReceiveCount(resolveInventoryLineUom(line, uomById));
+            const uom = adjustmentUomForLine(line, uomById);
             const countLevels = stockAdjustmentCountLevels(uom, {
               sellOnRetail: productSellsRetail(line),
             });

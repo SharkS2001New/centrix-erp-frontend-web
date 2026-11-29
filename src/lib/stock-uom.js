@@ -150,6 +150,14 @@ export function uomForReceiveCount(uom) {
   return uom;
 }
 
+/** Amount-based sales deduct the UOM's small liquid unit even when packaging hides it. */
+export function uomForAmountStock(uom) {
+  if (!uom || typeof uom !== "object" || uomUsesSmallPackaging(uom)) {
+    return uom ?? null;
+  }
+  return { ...uom, uses_small_packaging: true };
+}
+
 export function normalizeInventoryAdjustmentLevel(
   packageType,
   uom,

@@ -1,7 +1,7 @@
 import { printHtmlDocument } from "@/lib/print-dispatch";
 import { escapeHtml } from "@/lib/sale-document-print-shared";
 import { downloadExcelFromRows } from "@/lib/spreadsheet";
-import { formatMixedStockDisplay } from "@/lib/stock-uom";
+import { formatMixedStockDisplay, uomForAmountStock } from "@/lib/stock-uom";
 import { uomHierarchyChain } from "@/lib/uom-packaging";
 
 function formatDate(value) {
@@ -369,19 +369,22 @@ export async function exportStockTakeExcel(options) {
 
 function uomFromLineOrMap(line, product, uomById) {
   const fromMap = product?.unit_id != null ? uomById.get(product.unit_id) : null;
-  if (fromMap) return fromMap;
-  if (line?.conversion_factor != null || line?.uom_name || line?.uom_type) {
-    return {
+  let uom = fromMap;
+  if (!uom && (line?.conversion_factor != null || line?.uom_name || line?.uom_type)) {
+    uom = {
       id: line.unit_id,
       conversion_factor: line.conversion_factor,
       full_name: line.uom_name,
       small_packaging_label: line.small_packaging_label,
       middle_packaging_label: line.middle_packaging_label,
       middle_factor: line.middle_factor,
+      uses_small_packaging: line.uses_small_packaging,
       uom_type: line.uom_type,
     };
   }
-  return null;
+  return product?.sell_by_amount || line?.sell_by_amount
+    ? uomForAmountStock(uom)
+    : uom;
 }
 
 export function stockTakePrintRowsFromLines(lines, productByCode, uomById) {

@@ -14,7 +14,6 @@ import {
   SearchInput,
   SECONDARY_BTN_CLASS,
   formatShortDate,
-  inputClassName,
 } from "@/components/catalog/catalog-shared";
 import { useListPageSize } from "@/lib/use-list-page-controls";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -32,11 +31,17 @@ import { formatSupplierKes } from "@/components/suppliers/suppliers-shared";
 import { BranchFilterField } from "@/components/catalog/branch-filter-field";
 
 const STATUS_OPTIONS = [
-  { value: "open", label: "Open (expired + soon)" },
+  { value: "open", label: "Open (expired + within horizon)" },
   { value: "expired", label: "Expired only" },
-  { value: "expiring", label: "Expiring soon" },
+  { value: "expiring", label: "Expiring within horizon" },
   { value: "cleared", label: "Cleared" },
   { value: "all", label: "All with expiry" },
+];
+
+const EXPIRY_HORIZON_OPTIONS = [
+  { value: "1", label: "1 month" },
+  { value: "2", label: "2 months" },
+  { value: "3", label: "3 months" },
 ];
 
 function statusBadge(status) {
@@ -91,7 +96,7 @@ export function InventoryExpiringScreen() {
   const [status, setStatus] = useState("open");
   const [branchFilter, setBranchFilter] = useState("");
   const branchId = lockedBranchId || branchFilter;
-  const [withinDays, setWithinDays] = useState("30");
+  const [withinMonths, setWithinMonths] = useState("1");
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search);
   const [page, setPage] = useState(1);
@@ -115,7 +120,7 @@ export function InventoryExpiringScreen() {
         q: debouncedSearch,
         extra: {
           status,
-          within_days: withinDays || 30,
+          within_months: withinMonths,
           branch_id: branchId || undefined,
         },
       });
@@ -130,13 +135,13 @@ export function InventoryExpiringScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [batchTrackingOn, page, pageSize, debouncedSearch, status, withinDays, branchId]);
+  }, [batchTrackingOn, page, pageSize, debouncedSearch, status, withinMonths, branchId]);
 
   useTabAwareDataLoad(loadRows);
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, status, withinDays, branchFilter]);
+  }, [debouncedSearch, status, withinMonths, branchFilter]);
 
   const safePage = Math.min(page, totalPages);
   const listRefresh = useListRefreshUi({
@@ -239,14 +244,12 @@ export function InventoryExpiringScreen() {
           onChange={(e) => setStatus(e.target.value)}
           options={STATUS_OPTIONS}
         />
-        <Field label="Within days">
-          <input
-            type="number"
-            min={1}
-            max={365}
-            className={inputClassName()}
-            value={withinDays}
-            onChange={(e) => setWithinDays(e.target.value)}
+        <Field label="Expiry horizon">
+          <FilterSelect
+            value={withinMonths}
+            onChange={(e) => setWithinMonths(e.target.value)}
+            options={EXPIRY_HORIZON_OPTIONS}
+            filterLabel="Expiry horizon"
           />
         </Field>
         <SearchInput

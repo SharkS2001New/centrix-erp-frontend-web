@@ -13,6 +13,17 @@ describe("sell-by-amount product price labels", () => {
     ).toBe("KES 100.00 = 300 ml");
   });
 
+  it("shows the configured minimum sale quantity for a small millilitre measure", () => {
+    expect(
+      productSellByAmountPriceLabel({
+        sell_by_amount: true,
+        sell_by_amount_price: 100,
+        sell_by_amount_quantity: 3,
+        product_uom: { small_packaging_label: "ml" },
+      }),
+    ).toBe("KES 100.00 = 3 ml");
+  });
+
   it("converts litre-based reference quantities to millilitres", () => {
     expect(
       productSellByAmountPriceLabel({

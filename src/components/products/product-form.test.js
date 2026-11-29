@@ -5,6 +5,7 @@ import {
   productToForm,
   validateRetailPackage,
 } from "@/components/products/product-form";
+import { stockBaseFromForm } from "@/components/products/product-inventory-fields";
 
 const liquidUom = {
   id: 8,
@@ -98,6 +99,29 @@ describe("product sell-by-amount configuration", () => {
     expect(editForm.sell_by_amount_quantity).toBe("3.0000");
     expect(editForm.sell_by_amount_price).toBe("100.00");
     expect(editForm.reorder_packs).toBe("75");
+  });
+
+  it("keeps opening stock counts in millilitres when the liquid UOM hides small packaging", () => {
+    const fullOnlyUom = { ...liquidUom, uses_small_packaging: false };
+    const form = {
+      ...EMPTY_PRODUCT_FORM,
+      sell_by_amount: true,
+      shop_stock_full: "1",
+      shop_stock_small: "3",
+    };
+    const editForm = productToForm(
+      {
+        sell_by_amount: true,
+        stock_in_shop: 153,
+        stock_in_store: 0,
+      },
+      null,
+      fullOnlyUom,
+    );
+
+    expect(stockBaseFromForm(form, "shop", fullOnlyUom)).toBe(153);
+    expect(editForm.shop_stock_full).toBe("1");
+    expect(editForm.shop_stock_small).toBe("3");
   });
 
   it("does not require tier pricing when amount sales is enabled", () => {

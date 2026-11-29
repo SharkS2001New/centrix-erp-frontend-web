@@ -24,6 +24,7 @@ export function findMergeableCartLine(
   return (
     cartLines.find((line) => {
       if (excludedId != null && String(line.id) === excludedId) return false;
+      if (line.mixture_group_id != null) return false;
       if (line.product_code == null || productCode == null) return false;
       if (String(line.product_code) !== String(productCode)) return false;
       const lineOnWholesaleRetail = Number(line.on_wholesale_retail) === 1;
@@ -47,7 +48,9 @@ export function findModeConvertibleCartLine(
   void _combineIdenticalLines;
   if (!cartLines?.length || !productCode) return null;
   const sameSku = cartLines.filter(
-    (line) => String(line.product_code) === String(productCode),
+    (line) =>
+      line.mixture_group_id == null &&
+      String(line.product_code) === String(productCode),
   );
   if (sameSku.length !== 1) return null;
   const line = sameSku[0];
@@ -182,6 +185,10 @@ export function normalizeCartResponse(res) {
 
 /** Merge key matches classic POS merge (SKU + retail/wholesale), not UOM label. */
 export function cartLineMergeKey(line) {
+  const mixtureGroupId = String(line?.mixture_group_id ?? "");
+  if (mixtureGroupId) {
+    return `mixture:${mixtureGroupId}|${line?.product_code ?? ""}|${Number(line?.on_wholesale_retail) ? 1 : 0}`;
+  }
   return `${line?.product_code ?? ""}|${Number(line?.on_wholesale_retail) ? 1 : 0}`;
 }
 

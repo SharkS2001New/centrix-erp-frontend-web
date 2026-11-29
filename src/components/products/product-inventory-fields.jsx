@@ -18,6 +18,7 @@ import {
   baseToHierarchyCounts,
   formatMixedStockDisplay,
   stockTakeCountsToBase,
+  uomForAmountStock,
   uomConversionFactor,
 } from "@/lib/stock-uom";
 
@@ -111,10 +112,11 @@ export function ProductInventoryFields({
   availableLocations = ["shop", "store"],
 }) {
   const [guideOpen, setGuideOpen] = useState(false);
-  const packName = productUom ? fullPackageLabel(productUom) : "full package";
-  const smallName = productUom ? smallPackagingLabel(productUom) : "units";
-  const hasFull = productUom ? uomHasFullPack(productUom) : false;
-  const factor = productUom ? uomConversionFactor(productUom) : 1;
+  const stockUom = form.sell_by_amount ? uomForAmountStock(productUom) : productUom;
+  const packName = stockUom ? fullPackageLabel(stockUom) : "full package";
+  const smallName = stockUom ? smallPackagingLabel(stockUom) : "units";
+  const hasFull = stockUom ? uomHasFullPack(stockUom) : false;
+  const factor = stockUom ? uomConversionFactor(stockUom) : 1;
   const globalDisplay =
     globalReorderLevel != null && factor > 1 && !form.sell_by_amount
       ? baseToDisplayQty(globalReorderLevel, factor)
@@ -132,9 +134,9 @@ export function ProductInventoryFields({
             ? "Stock on hand is shown for reference only. Changes must go through inventory transactions so POS, reports, and stock levels stay aligned."
             : "Enter opening stock using the product's UOM packaging — same as stock take and inventory reports."}
         </p>
-        {productUom && uomConversionSummary(productUom) ? (
+        {stockUom && uomConversionSummary(stockUom) ? (
           <p className="mt-1 text-xs font-medium text-slate-600">
-            {uomConversionSummary(productUom)}
+            {uomConversionSummary(stockUom)}
           </p>
         ) : (
           <p className="mt-1 text-xs text-slate-500">Select a unit of measure to see packaging fields.</p>
@@ -153,7 +155,7 @@ export function ProductInventoryFields({
             label={hotelCatalogue ? "Outlet" : "Shop"}
             form={form}
             onChange={onChange}
-            uom={productUom}
+            uom={stockUom}
             readOnly={stockReadOnly}
           />
         </div>
@@ -166,7 +168,7 @@ export function ProductInventoryFields({
             label={hotelCatalogue ? "Storeroom" : "Store / warehouse"}
             form={form}
             onChange={onChange}
-            uom={productUom}
+            uom={stockUom}
             readOnly={stockReadOnly}
           />
         </div>
@@ -222,7 +224,7 @@ export function ProductInventoryFields({
             {globalDisplay != null ? (
               <>
                 {" "}
-                (<strong>{globalDisplay}</strong> {hasFull ? packName : smallName})
+                (<strong>{globalDisplay}</strong> {hasFull && !form.sell_by_amount ? packName : smallName})
               </>
             ) : null}
             .
@@ -249,7 +251,8 @@ export function resolveOpeningStockBranchId(form, user) {
 
 export function stockBaseFromForm(form, location, uom) {
   const loc = location === "shop" ? "shop" : "store";
-  if (!uom || !uomHasFullPack(uom)) {
+  const stockUom = form.sell_by_amount ? uomForAmountStock(uom) : uom;
+  if (!stockUom || !uomHasFullPack(stockUom)) {
     return Number(form[`${loc}_stock_small`] ?? 0);
   }
   return stockTakeCountsToBase(
@@ -258,7 +261,7 @@ export function stockBaseFromForm(form, location, uom) {
       middle: form[`${loc}_stock_middle`],
       small: form[`${loc}_stock_small`],
     },
-    uom,
+    stockUom,
   );
 }
 

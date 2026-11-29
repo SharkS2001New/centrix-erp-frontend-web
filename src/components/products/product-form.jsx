@@ -17,7 +17,7 @@ import {
   uomIsLiquidMeasure,
   uomHasFullPack,
 } from "@/lib/uom-packaging";
-import { baseToDisplayQty } from "@/lib/stock-uom";
+import { baseToDisplayQty, uomForAmountStock } from "@/lib/stock-uom";
 import {
   ProductInventoryFields,
   reorderBaseFromForm,
@@ -136,11 +136,12 @@ export function retailPackageToFormFields(row) {
 
 export function productToForm(product, retailPackage = null, uom = null) {
   const discountType = product.discount_type === "fixed" ? "fixed" : "percentage";
-  const shopStock = stockHierarchyToForm(product.stock_in_shop ?? 0, uom);
-  const storeStock = stockHierarchyToForm(product.stock_in_store ?? 0, uom);
+  const sellByAmount = product.sell_by_amount === 1 || product.sell_by_amount === true;
+  const stockUom = sellByAmount ? uomForAmountStock(uom) : uom;
+  const shopStock = stockHierarchyToForm(product.stock_in_shop ?? 0, stockUom);
+  const storeStock = stockHierarchyToForm(product.stock_in_store ?? 0, stockUom);
   const factor = Number(uom?.conversion_factor ?? 1);
   const rp = Number(product.reorder_point ?? 0);
-  const sellByAmount = product.sell_by_amount === 1 || product.sell_by_amount === true;
   const reorderPacks =
     rp > 0
       ? sellByAmount

@@ -2441,6 +2441,9 @@ export function PosScreen({ standalone = false }) {
   const lastHitsQueryRef = useRef("");
 
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [mixtureDraft, setMixtureDraft] = useState([]);
+  const [mixtureDraftId, setMixtureDraftId] = useState(null);
+  const [mixtureBusy, setMixtureBusy] = useState(false);
   const selectedProductRef = useRef(null);
   useEffect(() => {
     selectedProductRef.current = selectedProduct;
@@ -5767,6 +5770,10 @@ export function PosScreen({ standalone = false }) {
 
   /** Open the F10 payment dialog once — safe against keydown+keyup double fire. */
   function openPaymentDialog(options = {}) {
+    if (mixtureDraft.length > 0) {
+      setPaymentError("Finish or cancel the mixture before completing the sale.");
+      return false;
+    }
     const allowPreviousOrderAdjustment = options.allowPreviousOrderAdjustment === true;
     let activeCart = healPreviousOrderEditMarkers(cartRef.current ?? cart);
     if (activeCart !== (cartRef.current ?? cart)) {
@@ -9381,10 +9388,15 @@ export function PosScreen({ standalone = false }) {
   }
 
   async function handleAddLine() {
+    if (mixtureDraft.length > 0) {
+      setStatusMessage("Finish or cancel the mixture before adding a separate item.");
+      return;
+    }
     if (paymentOpenRef.current || openCompletePaymentInFlightRef.current) {
       setStatusMessage("Cancel payment first, then add items.");
       return;
     }
+
     // Never soft-block Add on "finishing cart update" — that stranded Kamande after
     // Sugar while TemporaryCart was still writing. Queue via enqueueCartCommit.
     healStuckCartLineSaveGate();
@@ -9721,6 +9733,73 @@ export function PosScreen({ standalone = false }) {
         healStuckCartLineSaveGate();
         releaseCartLineMutationGate();
       });
+  }
+
+  function addSelectedProductToMixture() {
+    const product = selectedProductRef.current ?? selectedProduct;
+    const amount = Number(qtyInputRef.current?.value ?? lineForm.quantity);
+    lineFormQtyCommitRef.current = null;
+    if (!productSellsByAmount(product) || !Number.isFinite(amount) || amount <= 0) {
+      setStatusMessage("Enter a positive amount for this mixture component.");
+      return;
+    }
+    if (mixtureDraft.some((component) => String(component.product_code) === String(product.product_code))) {
+      setStatusMessage("A product can only be added once to a mixture.");
+      return;
+    }
+    setMixtureDraftId((current) =>
+      current || `MIX-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+    );
+    setMixtureDraft((current) => [
+      ...current,
+      {
+        product_code: String(product.product_code),
+        product_name: String(product.product_name ?? product.name ?? product.product_code),
+        amount: Math.round(amount * 100) / 100,
+        minimum_amount: Number(product.sell_by_amount_price ?? 0),
+      },
+    ]);
+    setLineForm((current) => ({ ...current, quantity: "" }));
+    setStatusMessage(`${product.product_name ?? product.name} added to mixture. Select another amount-based product or finish the mixture.`);
+  }
+
+  async function finishMixture() {
+    const activeCart = cartRef.current ?? cart;
+    if (mixtureDraft.length < 2) {
+      setStatusMessage("A mixture needs at least two different products.");
+      return;
+    }
+    const mixtureTotal = mixtureDraft.reduce((sum, component) => sum + component.amount, 0);
+    const mixtureMinimum = Math.max(...mixtureDraft.map((component) => component.minimum_amount));
+    if (mixtureTotal + 0.0001 < mixtureMinimum) {
+      setStatusMessage(
+        `The mixture total must be at least ${formatSaleKes(mixtureMinimum)}.`,
+      );
+      return;
+    }
+    if (!activeCart?.id || !isServerPosCartId(activeCart.id) || usesLocalPosCartWorkspace(activeCart)) {
+      setStatusMessage("Mixtures need an online POS cart. Reconnect and try again.");
+      return;
+    }
+    setMixtureBusy(true);
+    try {
+      await apiRequest(`/sales/carts/${activeCart.id}/mixtures`, {
+        method: "POST",
+        body: {
+          mixture_group_id: mixtureDraftId,
+          components: mixtureDraft.map(({ product_code, amount }) => ({ product_code, amount })),
+        },
+        ...POS_CART_REQUEST,
+      });
+      await refreshCart(activeCart.id);
+      setMixtureDraft([]);
+      setMixtureDraftId(null);
+      setStatusMessage("Mixture added to cart.");
+    } catch (error) {
+      setStatusMessage(error instanceof ApiError ? error.message : "Could not add mixture to cart.");
+    } finally {
+      setMixtureBusy(false);
+    }
   }
 
   function canEditManualLineDiscount(product = selectedProduct) {
@@ -10756,8 +10835,18 @@ export function PosScreen({ standalone = false }) {
     armCartLineMutationGate();
 
     const idSet = new Set(ids);
-    const targets = (liveCart.lines ?? []).filter((line) =>
+    const initiallySelected = (liveCart.lines ?? []).filter((line) =>
       cartLineMatchesSelection(line, idSet),
+    );
+    const selectedMixtureGroups = new Set(
+      initiallySelected
+        .map((line) => String(line.mixture_group_id ?? ""))
+        .filter(Boolean),
+    );
+    const targets = (liveCart.lines ?? []).filter(
+      (line) =>
+        cartLineMatchesSelection(line, idSet) ||
+        selectedMixtureGroups.has(String(line.mixture_group_id ?? "")),
     );
     if (!targets.length) {
       releaseCartLineMutationGate();
@@ -10813,6 +10902,24 @@ export function PosScreen({ standalone = false }) {
         dropIdentityKeys.add(String(key));
       }
     }
+    const deleteRefsForRows = (rows) => {
+      const seenMixtureGroups = new Set();
+      return [
+        ...new Set(
+          rows
+            .filter((line) => {
+              const groupId = String(line.mixture_group_id ?? "");
+              if (!groupId) return true;
+              if (seenMixtureGroups.has(groupId)) return false;
+              seenMixtureGroups.add(groupId);
+              return true;
+            })
+            .map((line) => serverPersistedCartLineRef(line))
+            .filter((ref) => ref != null && String(ref).trim() !== "")
+            .map(String),
+        ),
+      ];
+    };
 
     const paintRemoved = (presented) => {
       cartRef.current = presented;
@@ -10918,14 +11025,7 @@ export function PosScreen({ standalone = false }) {
           registerFullyRemovedProductCodes(cartBeforeDelete, targets);
 
           const serverCartId = isServerPosCartId(liveNow.id) ? liveNow.id : null;
-          const serverLineRefs = [
-            ...new Set(
-              deleteRows
-                .map((line) => serverPersistedCartLineRef(line))
-                .filter((ref) => ref != null && String(ref).trim() !== "")
-                .map(String),
-            ),
-          ];
+          const serverLineRefs = deleteRefsForRows(deleteRows);
 
           const nextLines = (liveNow.lines ?? []).filter(
             (line) =>
@@ -10968,14 +11068,7 @@ export function PosScreen({ standalone = false }) {
                   codesFullyRemoved.has(String(row?.product_code ?? "").trim()),
                 );
                 const toDelete = [...matched, ...byFullSku];
-                refsToDelete = [
-                  ...new Set(
-                    toDelete
-                      .map((row) => serverPersistedCartLineRef(row))
-                      .filter((ref) => ref != null && String(ref).trim() !== "")
-                      .map(String),
-                  ),
-                ];
+                refsToDelete = deleteRefsForRows(toDelete);
                 registerPendingLineDeletes(toDelete);
               } catch {
                 /* keep local exclusions; paint below */
@@ -12496,6 +12589,10 @@ export function PosScreen({ standalone = false }) {
 
   async function handleCheckout(body, options = {}) {
     setPaymentError(null);
+    if (mixtureDraft.length > 0) {
+      setPaymentError("Finish or cancel the mixture before completing the sale.");
+      return null;
+    }
     let activeCart = cartRef.current ?? cart;
     const summary = cartSummaryRef.current ?? cartSummary;
     if (!activeCart?.id) {
@@ -18551,9 +18648,58 @@ export function PosScreen({ standalone = false }) {
               />
             </div>
             <div className="col-span-2 flex flex-wrap gap-3 pt-1">
+              {mixtureDraft.length > 0 ? (
+                <div className="w-full rounded-lg border border-violet-200 bg-violet-50 p-3 text-xs text-violet-900">
+                  <p className="font-semibold">Mixture in progress</p>
+                  <p className="mt-1">
+                    {mixtureDraft.map((component) => `${component.product_name}: KES ${component.amount.toFixed(2)}`).join(" + ")}
+                  </p>
+                  <p className="mt-1">
+                    Total KES {mixtureDraft.reduce((sum, component) => sum + component.amount, 0).toFixed(2)} · minimum total KES {Math.max(...mixtureDraft.map((component) => component.minimum_amount)).toFixed(2)}
+                  </p>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      type="button"
+                      disabled={mixtureBusy || !productSellsByAmount(selectedProduct) || !selectedProduct || editingLineId}
+                      onClick={addSelectedProductToMixture}
+                      className="theme-secondary-btn rounded px-3 py-1.5 font-semibold disabled:opacity-50"
+                    >
+                      Add selected amount to mixture
+                    </button>
+                    <button
+                      type="button"
+                      disabled={mixtureBusy || mixtureDraft.length < 2}
+                      onClick={() => void finishMixture()}
+                      className="theme-primary-btn rounded px-3 py-1.5 font-semibold disabled:opacity-50"
+                    >
+                      {mixtureBusy ? "Adding…" : "Add mixture to cart"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={mixtureBusy}
+                      onClick={() => {
+                        setMixtureDraft([]);
+                        setMixtureDraftId(null);
+                      }}
+                      className="theme-secondary-btn rounded px-3 py-1.5 font-semibold disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : productSellsByAmount(selectedProduct) && !editingLineId ? (
+                <button
+                  type="button"
+                  disabled={busy || lineBusy || addLineBlocked}
+                  onClick={addSelectedProductToMixture}
+                  className="theme-secondary-btn w-full rounded-lg px-4 py-2 text-sm font-bold"
+                >
+                  Start mixture with this item
+                </button>
+              ) : null}
               <button
                 type="button"
-                disabled={busy || lineBusy || addLineBlocked}
+                disabled={busy || lineBusy || addLineBlocked || mixtureDraft.length > 0}
                 onMouseDown={(e) => {
                   // Keep focus from jumping to qty mid-click (search park schedules qty focus).
                   e.preventDefault();

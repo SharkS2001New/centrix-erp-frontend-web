@@ -10,6 +10,7 @@ import {
   dedupeSkuLinesAfterInPlaceEdit,
   filterCartLinesExcludedRefs,
   filterCartLinesExcludedProductCodes,
+  findMergeableCartLine,
   findCartLineForEdit,
   findModeConvertibleCartLine,
   isOptimisticAddAlreadyPainted,
@@ -453,6 +454,39 @@ describe("collapseCombineableCartLines", () => {
     const banjab = collapsed.find((line) => line.product_code === "BANJAB");
     expect(banjab.quantity).toBe(4);
     expect(banjab.amount).toBe(14000);
+  });
+
+  it("keeps mixture components separate from each other and ordinary lines", () => {
+    const lines = [
+      { product_code: "PERFUME", quantity: 1, amount: 50, on_wholesale_retail: 1 },
+      {
+        product_code: "PERFUME",
+        quantity: 0.5,
+        amount: 50,
+        on_wholesale_retail: 1,
+        mixture_group_id: "mix-one",
+      },
+      {
+        product_code: "PERFUME",
+        quantity: 0.25,
+        amount: 25,
+        on_wholesale_retail: 1,
+        mixture_group_id: "mix-two",
+      },
+    ];
+
+    expect(collapseCombineableCartLines(lines)).toHaveLength(3);
+    expect(
+      findMergeableCartLine(
+        [lines[1]],
+        "PERFUME",
+        { isRetail: true },
+        {},
+        false,
+        null,
+        { sell_on_retail: true, sell_by_amount: true },
+      ),
+    ).toBeNull();
   });
 });
 

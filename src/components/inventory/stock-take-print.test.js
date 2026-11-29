@@ -8,6 +8,7 @@ import {
   stockTakePrintRowsFromLines,
   stockTakeVarianceBase,
 } from "./stock-take-print";
+import { formatMixedStockDisplay } from "@/lib/stock-uom";
 
 describe("stockTakeCurrentQty", () => {
   it("prefers live_quantity over frozen system_quantity (matches screen)", () => {
@@ -208,5 +209,44 @@ describe("stockTakePrintRowsFromLines", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].uom?.conversion_factor).toBe(25);
     expect(rows[0].shop).toBeTruthy();
+  });
+
+  it("prints amount-based liquid stock with its small-unit count", () => {
+    const rows = stockTakePrintRowsFromLines(
+      [
+        {
+          product_code: "PERFUME",
+          product_name: "Refill perfume",
+          sell_by_amount: true,
+          stock_location: "shop",
+          unit_id: 8,
+          live_quantity: 153,
+          system_quantity: 153,
+          counted_quantity: 153,
+          is_counted: true,
+        },
+      ],
+      new Map([
+        ["PERFUME", { product_code: "PERFUME", unit_id: 8, sell_by_amount: true }],
+      ]),
+      new Map([
+        [
+          8,
+          {
+            full_name: "Bottle",
+            conversion_factor: 150,
+            small_packaging_label: "ml",
+            uses_small_packaging: false,
+            uom_type: "bottle",
+          },
+        ],
+      ]),
+    );
+
+    expect(rows[0].uom.uses_small_packaging).toBe(true);
+    expect(rows[0].uom).toMatchObject({ full_name: "Bottle", small_packaging_label: "ml" });
+    expect(formatMixedStockDisplay(rows[0].shop.live_quantity, rows[0].uom).text).toBe(
+      "1 Bottle, 3 ml",
+    );
   });
 });

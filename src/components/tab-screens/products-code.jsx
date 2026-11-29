@@ -48,6 +48,7 @@ import { formatOrderNumber } from "@/lib/sales";
 import { resolveProductAudit } from "@/lib/product-audit";
 import { usePageNavigationReady } from "@/lib/use-page-navigation-ready";
 import { ProductPhotoThumb } from "@/components/products/product-name-cell";
+import { productSellByAmountPriceLabel } from "@/lib/sell-by-amount";
 
 const MAIN_TABS = [
   { id: "info", label: "Product information" },
@@ -596,6 +597,7 @@ export function ProductsCodeScreen() {
       packQty,
     };
   }, [availableLocations, enriched]);
+  const sellByAmountPriceLabel = productSellByAmountPriceLabel(enriched);
 
   const reorderLabel = useMemo(() => {
     if (!enriched) return "—";
@@ -921,10 +923,16 @@ export function ProductsCodeScreen() {
                 accent="success"
               />
               <MetricCard
-                label={`Wholesale price / ${priceUnitLabel}`}
-                value={formatKes(enriched.unit_price)}
+                label={
+                  sellByAmountPriceLabel
+                    ? "Minimum sale price"
+                    : `Wholesale price / ${priceUnitLabel}`
+                }
+                value={sellByAmountPriceLabel ?? formatKes(enriched.unit_price)}
                 hint={
-                  profitMargin != null
+                  sellByAmountPriceLabel
+                    ? "Minimum customer-entered amount and quantity"
+                    : profitMargin != null
                     ? `${profitMargin}% margin · ${enriched.pricing_mode}`
                     : enriched.pricing_mode
                 }
@@ -968,17 +976,29 @@ export function ProductsCodeScreen() {
 
               <SectionCard
                 title="Pricing & tax"
-                description={`Wholesale prices per ${priceUnitLabel} — same unit used on LPO and invoices`}
+                description={
+                  sellByAmountPriceLabel
+                    ? "Sell-by-amount pricing and tax"
+                    : `Wholesale prices per ${priceUnitLabel} — same unit used on LPO and invoices`
+                }
               >
                 <DetailItem label={`Cost price / ${priceUnitLabel}`}>
                   {formatKes(enriched.last_cost_price)}
                 </DetailItem>
-                <DetailItem label={`Selling price / ${priceUnitLabel}`}>
-                  {formatKes(enriched.unit_price)}
-                </DetailItem>
-                <DetailItem label={`Last selling price / ${priceUnitLabel}`}>
-                  {formatKes(enriched.last_selling_price)}
-                </DetailItem>
+                {sellByAmountPriceLabel ? (
+                  <DetailItem label="Minimum sale price and quantity">
+                    {sellByAmountPriceLabel}
+                  </DetailItem>
+                ) : (
+                  <>
+                    <DetailItem label={`Selling price / ${priceUnitLabel}`}>
+                      {formatKes(enriched.unit_price)}
+                    </DetailItem>
+                    <DetailItem label={`Last selling price / ${priceUnitLabel}`}>
+                      {formatKes(enriched.last_selling_price)}
+                    </DetailItem>
+                  </>
+                )}
                 <DetailItem label={`Discount on ${priceUnitLabel}`}>
                   {enriched.discount_label}
                 </DetailItem>
