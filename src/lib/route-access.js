@@ -26,6 +26,7 @@ import {
 } from "@/lib/nav-feature-gates";
 import { WORKSPACE_SECTION_IDS, defaultWorkspaceId, pathBelongsToWorkspace } from "@/lib/workspaces";
 import { canAccessAccountingRoute } from "@/lib/finance-settings";
+import { isSerializedInventoryEnabled } from "@/lib/inventory-settings";
 import { isCashAdvanceDeductionsEnabled } from "@/lib/hr-settings";
 import { reportVisibleForCatalog } from "@/lib/reports/catalog-ui";
 
@@ -185,6 +186,15 @@ export function canAccessRoute(pathname, ctx, options = {}) {
 
   if (isPlatformShellUser(ctx)) {
     return isPlatformShellRoute(pathname);
+  }
+
+  const normalizedPath = String(pathname).split(/[?#]/)[0].replace(/\/+$/, "");
+  if (
+    isSerializedInventoryEnabled(ctx?.capabilities) &&
+    (normalizedPath === "/inventory/stock-take" ||
+      normalizedPath.startsWith("/inventory/stock-take/"))
+  ) {
+    return false;
   }
 
   if (isBackofficePathDisabled(pathname, ctx?.capabilities)) return false;

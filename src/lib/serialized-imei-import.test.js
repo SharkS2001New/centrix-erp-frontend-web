@@ -1,13 +1,51 @@
 import { describe, expect, it } from "vitest";
-import { imeiSpreadsheetRowsToText } from "@/lib/serialized-imei-import";
+import {
+  csvTextToRows,
+  imeiSpreadsheetRowsToText,
+  parseImeiRows,
+  parseReconciliationImeiRows,
+  readSerializedImeiExcelFile,
+} from "@/lib/serialized-imei-import";
 
 describe("IMEI spreadsheet import", () => {
-  it("maps primary and optional secondary IMEI columns for stock receipts", () => {
-    expect(imeiSpreadsheetRowsToText([
+  it("accepts one unique primary IMEI per device", () => {
+    expect(parseImeiRows("356789012345678\n356789012345679")).toEqual([
+      { imei: "356789012345678" },
+      { imei: "356789012345679" },
+    ]);
+    expect(() => parseImeiRows("356789012345678\n356789012345678"))
+      .toThrow("The same IMEI appears more than once.");
+    expect(() => parseImeiRows("356789012345678,867530900000001"))
+      .toThrow("IMEI line 1 must contain one IMEI only.");
+  });
+
+  it("imports a CSV file directly", async () => {
+    const file = {
+      name: "devices.csv",
+      text: async () => "imei\n356789012345678\n356789012345679",
+    };
+
+    await expect(readSerializedImeiExcelFile(file))
+      .resolves.toBe("356789012345678\n356789012345679");
+  });
+
+  it("parses CSV headers and quoted fields", () => {
+    expect(csvTextToRows('\uFEFFimei,imei_2\n"356789012345678","867530900000001"')).toEqual([
+      { imei: "356789012345678", imei_2: "867530900000001" },
+    ]);
+  });
+
+  it("maps one IMEI per stock receipt device", () => {
+    expect(() => imeiSpreadsheetRowsToText([
       { IMEI: "356789012345678", "IMEI 2": "867530900000001" },
       { IMEI: "356789012345679", "IMEI 2": "" },
       { IMEI: "", "IMEI 2": "" },
-    ])).toBe("356789012345678,867530900000001\n356789012345679,");
+    ])).toThrow("Use one IMEI per device. Remove the IMEI 2 values and import one IMEI per row.");
+    expect(imeiSpreadsheetRowsToText([
+      { IMEI: "356789012345678", "IMEI 2": "" },
+      { IMEI: "356789012345679", "IMEI 2": "" },
+      { IMEI: "", "IMEI 2": "" },
+    ])).toBe("356789012345678\n356789012345679");
   });
 
   it("maps branch and location columns for existing-stock reconciliation", () => {
@@ -16,9 +54,13 @@ describe("IMEI spreadsheet import", () => {
         branch_id: "1",
         stock_location: "shop",
         imei: "356789012345678",
-        imei_2: "867530900000001",
+        imei_2: "",
       },
-    ], "reconciliation")).toBe("1,shop,356789012345678,867530900000001");
+    ], "reconciliation")).toBe("1,shop,356789012345678");
+    expect(parseReconciliationImeiRows("1,shop,356789012345678"))
+      .toEqual([{ branch_id: 1, stock_location: "shop", imei: "356789012345678" }]);
+    expect(() => parseReconciliationImeiRows("1,shop,356789012345678,867530900000001"))
+      .toThrow("Line 1 must be branch_id,location,IMEI.");
   });
 
   it("rejects workbooks without a primary IMEI column", () => {

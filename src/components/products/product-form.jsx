@@ -26,7 +26,11 @@ import {
   stockHierarchyToForm,
 } from "@/components/products/product-inventory-fields";
 import { ProductImageField } from "@/components/products/product-image-field";
-import { readSerializedImeiExcelFile } from "@/lib/serialized-imei-import";
+import {
+  parseImeiRows,
+  parseReconciliationImeiRows,
+} from "@/lib/serialized-imei-import";
+import { SerializedImeiInput } from "@/components/inventory/serialized-imei-input";
 import {
   CustomerFormCard,
   CustomerFormPageShell,
@@ -89,6 +93,8 @@ export const EMPTY_PRODUCT_FORM = {
   branch_id: "",
   is_active: true,
 };
+
+export { parseImeiRows, parseReconciliationImeiRows };
 
 export function formatUomOption(uom) {
   const measure = uom.measure_name?.trim();
@@ -197,52 +203,6 @@ export function productToForm(product, retailPackage = null, uom = null) {
     is_active: product.is_active !== false && !product.deleted_at,
     ...retailPackageToFormFields(retailPackage),
   };
-}
-
-export function parseImeiRows(value) {
-  const rows = String(value ?? "")
-    .replace(/^\uFEFF/, "")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line, index) => {
-      const fields = line.split(",").map((field) => field.trim());
-      if (index === 0 && fields[0]?.toLowerCase() === "imei") return null;
-      if (fields.length > 2 || !fields[0]) {
-        throw new Error(`IMEI line ${index + 1} must be IMEI[,IMEI2].`);
-      }
-      return { imei: fields[0], ...(fields[1] ? { imei_2: fields[1] } : {}) };
-    })
-    .filter(Boolean);
-
-  return rows;
-}
-
-export function parseReconciliationImeiRows(value) {
-  return String(value ?? "")
-    .replace(/^\uFEFF/, "")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line, index) => {
-      const fields = line.split(",").map((field) => field.trim());
-      if (index === 0 && fields[0]?.toLowerCase() === "branch_id") return null;
-      if (fields.length < 3 || fields.length > 4) {
-        throw new Error(`Line ${index + 1} must be branch_id,location,IMEI[,IMEI2].`);
-      }
-      const branchId = Number(fields[0]);
-      const location = fields[1].toLowerCase();
-      if (!Number.isInteger(branchId) || branchId < 1 || !["shop", "store"].includes(location)) {
-        throw new Error(`Line ${index + 1} needs a valid branch ID and shop/store location.`);
-      }
-      return {
-        branch_id: branchId,
-        stock_location: location,
-        imei: fields[2],
-        ...(fields[3] ? { imei_2: fields[3] } : {}),
-      };
-    })
-    .filter(Boolean);
 }
 
 export function buildProductBody(form, uom = null, { allowDiscounts = true, openingStockBranchId = null, includeShelfLocation = false, hotelCatalogue = false } = {}) {
@@ -614,7 +574,6 @@ export const ProductFormFields = memo(function ProductFormFields({
   const serializedInventoryEnabled = Boolean(
     capabilities?.module_settings?.sales?.serialized_inventory_enabled,
   );
-  const [imeiImportError, setImeiImportError] = useState("");
   const multiBranch = isMultiBranchCatalog(capabilities);
   // Branch-limited users never choose scope; their products belong to their branch.
   const showCatalogScope = multiBranch && isOrgWide() && branches.length > 1;
@@ -629,22 +588,6 @@ export const ProductFormFields = memo(function ProductFormFields({
     () => uoms.filter((u) => u.is_active !== false && u.is_active !== 0),
     [uoms],
   );
-
-  async function importOpeningImeiFile(event, field) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    try {
-      const isExcel = file.name.toLowerCase().endsWith(".xlsx");
-      onChange(field, isExcel
-        ? await readSerializedImeiExcelFile(file)
-        : await file.text());
-      setImeiImportError("");
-    } catch (error) {
-      setImeiImportError(error instanceof Error ? error.message : "Could not read the IMEI file.");
-    } finally {
-      event.target.value = "";
-    }
-  }
 
   const selectedUom = useMemo(
     () => activeUoms.find((u) => String(u.id) === String(form.unit_id)) ?? null,
@@ -1229,42 +1172,21 @@ export const ProductFormFields = memo(function ProductFormFields({
             <div className="md:col-span-2 xl:col-span-3 grid gap-3 rounded-lg border border-blue-200 bg-blue-50/50 p-4">
               <p className="text-sm font-medium text-slate-800">Opening device IMEIs</p>
               <p className="text-xs text-slate-600">
-                Paste one device per line as <code>IMEI,IMEI2</code> or import CSV / Excel (.xlsx).
+                Add one IMEI for each device, or import CSV / Excel with one IMEI per row.
                 The count must match the opening stock quantity at the selected branch.
               </p>
               <div className="grid gap-3 md:grid-cols-2">
-                <Field label="Shop IMEIs">
-                  <textarea
-                    rows={5}
-                    className={inputClassName()}
-                    value={form.opening_shop_imeis}
-                    onChange={(event) => onChange("opening_shop_imeis", event.target.value)}
-                    placeholder={"356789012345678\n356789012345679,867530900000001"}
-                  />
-                  <input
-                    type="file"
-                    accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    className="mt-2 block w-full text-xs"
-                    onChange={(event) => void importOpeningImeiFile(event, "opening_shop_imeis")}
-                  />
-                </Field>
-                <Field label="Store / warehouse IMEIs">
-                  <textarea
-                    rows={5}
-                    className={inputClassName()}
-                    value={form.opening_store_imeis}
-                    onChange={(event) => onChange("opening_store_imeis", event.target.value)}
-                    placeholder="One device per line"
-                  />
-                  <input
-                    type="file"
-                    accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    className="mt-2 block w-full text-xs"
-                    onChange={(event) => void importOpeningImeiFile(event, "opening_store_imeis")}
-                  />
-                </Field>
+                <SerializedImeiInput
+                  label="Shop device IMEIs"
+                  value={form.opening_shop_imeis}
+                  onChange={(value) => onChange("opening_shop_imeis", value)}
+                />
+                <SerializedImeiInput
+                  label="Store / warehouse device IMEIs"
+                  value={form.opening_store_imeis}
+                  onChange={(value) => onChange("opening_store_imeis", value)}
+                />
               </div>
-              {imeiImportError ? <p role="alert" className="text-sm text-red-700">{imeiImportError}</p> : null}
             </div>
           ) : null}
         </>

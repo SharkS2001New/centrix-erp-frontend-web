@@ -11,6 +11,10 @@ function salesSettingsFrom(source) {
   return source;
 }
 
+export function isSerializedInventoryEnabled(source) {
+  return Boolean(salesSettingsFrom(source)?.serialized_inventory_enabled);
+}
+
 export function availableStockLocations(source) {
   const sales = salesSettingsFrom(source);
   if (!sales) return ["shop", "store"];

@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { useAuth } from "@/contexts/auth-context";
-import { availableStockLocations } from "@/lib/inventory-settings";
+import {
+  availableStockLocations,
+  isSerializedInventoryEnabled,
+} from "@/lib/inventory-settings";
 
 function GuideLink({ href, title, description }) {
   return (
@@ -20,6 +23,7 @@ function GuideLink({ href, title, description }) {
 export function AdjustStockGuideModal({ open, onClose, productCode = null }) {
   const { capabilities } = useAuth();
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
+  const serializedInventoryEnabled = isSerializedInventoryEnabled(capabilities);
   if (!open) return null;
 
   const adjustHref = productCode
@@ -71,11 +75,13 @@ export function AdjustStockGuideModal({ open, onClose, productCode = null }) {
             title="Goods received"
             description={`Record stock that arrived from a supplier (with or without a purchase order). Choose ${locationLabel} per receipt.`}
           />
-          <GuideLink
-            href="/inventory/stock-take"
-            title="Stock take"
-            description="Reconcile physical counts across many products at once. Use after a full count, not for a single quick change."
-          />
+          {!serializedInventoryEnabled ? (
+            <GuideLink
+              href="/inventory/stock-take"
+              title="Stock take"
+              description="Reconcile physical counts across many products at once. Use after a full count, not for a single quick change."
+            />
+          ) : null}
           <GuideLink
             href="/inventory/transfers/new"
             title="Transfer stock"

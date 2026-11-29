@@ -51,6 +51,20 @@ describe("stock-only nav visibility", () => {
     ).not.toThrow();
   });
 
+  it("hides stock take navigation when serialized inventory is enabled", () => {
+    const ctx = makeCtx();
+    const item = navSections
+      .find((section) => section.id === "inventory")
+      ?.items.find((entry) => entry.href === "/inventory/stock-take");
+    const capabilities = {
+      ...ctx.capabilities,
+      module_settings: { sales: { serialized_inventory_enabled: true } },
+    };
+
+    expect(item).toBeTruthy();
+    expect(isNavItemVisible(item, { ...ctx, capabilities })).toBe(false);
+  });
+
   it("does not throw when isModuleEnabled is missing", () => {
     const item = navSections.find((s) => s.id === "inventory")?.items?.[0];
     expect(item).toBeTruthy();

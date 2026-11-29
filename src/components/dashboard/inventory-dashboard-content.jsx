@@ -27,7 +27,10 @@ import {
 } from "@/lib/inventory-routes";
 import { AiAnalyzeButton, AiInsightPanel } from "@/components/ai/ai-insight-panel";
 import { P } from "@/lib/permission-codes";
-import { availableStockLocations } from "@/lib/inventory-settings";
+import {
+  availableStockLocations,
+  isSerializedInventoryEnabled,
+} from "@/lib/inventory-settings";
 
 const INVENTORY_LINKS = [
   {
@@ -54,6 +57,7 @@ function availableTotal(row, locations) {
 export function InventoryDashboardContent() {
   const { user, capabilities, isOrgWide } = useAuth();
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
+  const serializedInventoryEnabled = isSerializedInventoryEnabled(capabilities);
   const singleLocation = availableLocations.length === 1 ? availableLocations[0] : null;
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -184,13 +188,15 @@ export function InventoryDashboardContent() {
     if (item.id === "store_value") return availableLocations.includes("store");
     return true;
   });
-  const inventoryLinks = INVENTORY_LINKS.map((link) =>
+  const inventoryLinks = INVENTORY_LINKS
+    .filter((link) => !(serializedInventoryEnabled && link.href === "/inventory/stock-take"))
+    .map((link) =>
     singleLocation && link.href === "/inventory/adjustments"
       ? { ...link, desc: `Increase or decrease ${singleLocation} stock` }
       : singleLocation && link.href === "/inventory/transfers/new"
         ? { ...link, desc: `Issue ${singleLocation} stock for internal use and similar purposes` }
         : link,
-  );
+    );
 
   return (
     <>

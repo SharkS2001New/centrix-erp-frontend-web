@@ -17,8 +17,8 @@ import { formatPackagingLabel } from "@/components/lpo/lpo-product-utils";
 import { lpoRowDisplayNumber } from "@/components/lpo/lpo-shared";
 import { displayToBaseQty } from "@/lib/stock-uom";
 import { formatQty } from "@/components/inventory/inventory-shared";
-import { parseImeiRows } from "@/components/products/product-form";
-import { readSerializedImeiExcelFile } from "@/lib/serialized-imei-import";
+import { parseImeiRows } from "@/lib/serialized-imei-import";
+import { SerializedImeiInput } from "@/components/inventory/serialized-imei-input";
 import {
   availableStockLocations,
   defaultStockLocation,
@@ -476,43 +476,17 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
                       </div>
                     </div>
                     {line.track_imei ? (
-                      <Field label="Device IMEIs (one row per received unit)">
-                        <textarea
-                          rows={3}
-                          className={inputClassName()}
-                          value={serialRowsByLine[line.id] ?? ""}
-                          onChange={(event) =>
-                            setSerialRowsByLine((current) => ({
-                              ...current,
-                              [line.id]: event.target.value,
-                            }))
-                          }
-                          placeholder="IMEI[,IMEI2] per line"
-                        />
-                        <input
-                          type="file"
-                          accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                          className="mt-2 block w-full text-xs"
-                          onChange={async (event) => {
-                            const file = event.target.files?.[0];
-                            if (!file) return;
-                            try {
-                              const isExcel = file.name.toLowerCase().endsWith(".xlsx");
-                              const text = isExcel
-                                ? await readSerializedImeiExcelFile(file)
-                                : await file.text();
-                              setSerialRowsByLine((current) => ({ ...current, [line.id]: text }));
-                              setError("");
-                            } catch (readError) {
-                              setError(readError instanceof Error
-                                ? readError.message
-                                : "Could not read the IMEI file.");
-                            } finally {
-                              event.target.value = "";
-                            }
-                          }}
-                        />
-                      </Field>
+                      <SerializedImeiInput
+                        label="Device IMEIs (one row per received unit)"
+                        value={serialRowsByLine[line.id] ?? ""}
+                        onChange={(value) =>
+                          setSerialRowsByLine((current) => ({
+                            ...current,
+                            [line.id]: value,
+                          }))
+                        }
+                        disabled={saving}
+                      />
                     ) : null}
                   </li>
                 ))}
@@ -614,38 +588,12 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
           </div>
 
           {manualProduct?.track_imei ? (
-            <Field label="Device IMEIs (one row per received unit)">
-              <textarea
-                rows={5}
-                className={inputClassName()}
-                value={manualSerialText}
-                onChange={(event) => setManualSerialText(event.target.value)}
-                placeholder={"imei,imei_2\n356789012345678\n356789012345679,867530900000001"}
-              />
-              <p className="mt-1 text-xs text-slate-500">
-                Paste scanned values or CSV rows. The number of rows must match the received base-unit quantity.
-              </p>
-              <input
-                type="file"
-                accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                className="mt-2 block w-full text-xs"
-                onChange={async (event) => {
-                  const file = event.target.files?.[0];
-                  if (!file) return;
-                  try {
-                    const isExcel = file.name.toLowerCase().endsWith(".xlsx");
-                    setManualSerialText(isExcel
-                      ? await readSerializedImeiExcelFile(file)
-                      : await file.text());
-                    setError("");
-                  } catch (readError) {
-                    setError(readError instanceof Error ? readError.message : "Could not read the IMEI file.");
-                  } finally {
-                    event.target.value = "";
-                  }
-                }}
-              />
-            </Field>
+            <SerializedImeiInput
+              label="Device IMEIs (one row per received unit)"
+              value={manualSerialText}
+              onChange={setManualSerialText}
+              disabled={saving}
+            />
           ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">

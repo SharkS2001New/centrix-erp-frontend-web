@@ -39,6 +39,23 @@ describe("route-access", () => {
     expect(canAccessRoute("/profile", baseCtx)).toBe(true);
   });
 
+  it.each(["/inventory/stock-take", "/inventory/stock-take/123"])(
+    "blocks %s when serialized inventory is enabled",
+    (path) => {
+      expect(canAccessRoute(path, {
+        ...baseCtx,
+        capabilities: {
+          ...baseCtx.capabilities,
+          module_settings: { sales: { serialized_inventory_enabled: true } },
+        },
+      })).toBe(false);
+    },
+  );
+
+  it("keeps stock take available when serialized inventory is disabled", () => {
+    expect(canAccessRoute("/inventory/stock-take", baseCtx)).toBe(true);
+  });
+
   it.each(["/sales/end-of-day", "/sales/payments-breakdown"])(
     "allows %s with Backoffice create-order checkout and no External POS",
     (path) => {

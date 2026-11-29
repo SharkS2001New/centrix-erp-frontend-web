@@ -21,6 +21,8 @@ import {
   InventoryProductLines,
   useInventoryCatalogMaps,
 } from "@/components/inventory/inventory-product-lines";
+import { SerializedImeiInput } from "@/components/inventory/serialized-imei-input";
+import { parseImeiRows } from "@/components/products/product-form";
 import {
   initStockTakeCounts,
   ReadonlyHierarchyQty,
@@ -85,6 +87,9 @@ export function InventoryReceiptsReceiveScreen() {
   const batchTrackingEnabled = Boolean(
     capabilities?.module_settings?.inventory?.enable_receive_batch_tracking,
   );
+  const serializedInventoryEnabled = Boolean(
+    capabilities?.module_settings?.sales?.serialized_inventory_enabled,
+  );
 
   const [mode, setMode] = useState("lpo");
   const [selectedBranchId, setSelectedBranchId] = useState("");
@@ -94,6 +99,7 @@ export function InventoryReceiptsReceiveScreen() {
   const [lpoOptions, setLpoOptions] = useState([]);
   const [lpoData, setLpoData] = useState(null);
   const [receiveCounts, setReceiveCounts] = useState({});
+  const [serialInputs, setSerialInputs] = useState({});
   const [lineUnitCosts, setLineUnitCosts] = useState({});
   const [lineLotMeta, setLineLotMeta] = useState({});
   const [manualLines, setManualLines] = useState([]);
@@ -224,6 +230,43 @@ export function InventoryReceiptsReceiveScreen() {
     setReceiveCounts((prev) =>
       applyLpoReceiveCountUpdate(prev, key, value, lpoData?.lines, uomById),
     );
+  }
+
+  function serialKey(modeKey, lineKey) {
+    return `${modeKey}:${lineKey}`;
+  }
+
+  function isImeiTracked(line) {
+    return Boolean(line?.track_imei || productByCode.get(line?.product_code)?.track_imei);
+  }
+
+  function receiptSerialUnits(key, unitsReceived, productName) {
+    const serialUnits = parseImeiRows(serialInputs[key] ?? "");
+    if (
+      Math.abs(unitsReceived - Math.round(unitsReceived)) > 0.0001 ||
+      serialUnits.length !== Math.round(unitsReceived)
+    ) {
+      throw new Error(`Enter one IMEI record for each whole ${productName || "device"} received.`);
+    }
+    return serialUnits;
+  }
+
+  function ensureUniqueReceiptImeis(entries) {
+    const seen = new Set();
+    for (const entry of entries) {
+      for (const unit of entry.serialUnits ?? []) {
+        for (const value of [unit.imei, unit.imei_2].filter(Boolean)) {
+          const imei = String(value).replace(/[\s-]+/g, "");
+          if (!/^\d{15}$/.test(imei)) {
+            throw new Error("Each device IMEI must contain exactly 15 digits.");
+          }
+          if (seen.has(imei)) {
+            throw new Error("The same IMEI appears more than once in this receipt.");
+          }
+          seen.add(imei);
+        }
+      }
+    }
   }
 
   function fillAllRemaining() {
@@ -369,6 +412,29 @@ export function InventoryReceiptsReceiveScreen() {
       notifyError("Enter quantity to receive for at least one line.");
       return;
     }
+    let receiptEntries;
+    try {
+      receiptEntries = toPost.map((line) => {
+        const uom = uomForLpoReceiveLine(line, uomById);
+        const receiveBase = receiveBaseForLine(String(line.id), uom, receiveCounts);
+        return {
+          line,
+          uom,
+          receiveBase,
+          serialUnits: isImeiTracked(line)
+            ? receiptSerialUnits(
+                serialKey("lpo", line.id),
+                receiveBase,
+                line.product_name,
+              )
+            : [],
+        };
+      });
+      ensureUniqueReceiptImeis(receiptEntries);
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : "Check the device IMEIs.");
+      return;
+    }
     if (batchTrackingEnabled) {
       const missing = toPost.find((line) => {
         const meta = lineLotMeta[String(line.id)] ?? {};
@@ -406,9 +472,7 @@ export function InventoryReceiptsReceiveScreen() {
     const receiptRef = makeReceiptRef(form.invoice_number);
     setSaving(true);
     try {
-      for (const line of toPost) {
-        const uom = uomForLpoReceiveLine(line, uomById);
-        const receiveBase = receiveBaseForLine(String(line.id), uom, receiveCounts);
+      for (const { line, uom, receiveBase, serialUnits } of receiptEntries) {
         const unitCost = resolveLineUnitCost(line, lineUnitCosts);
         await apiRequest("/inventory/receive", {
           method: "POST",
@@ -422,6 +486,7 @@ export function InventoryReceiptsReceiveScreen() {
             invoice_number: receiptRef,
             lpo_no: Number(form.lpo_no),
             lpo_txn_id: line.id,
+            ...(isImeiTracked(line) ? { serial_units: serialUnits } : {}),
             ...lotPayloadForLine(line.id),
           },
         });
@@ -449,6 +514,28 @@ export function InventoryReceiptsReceiveScreen() {
       notifyError("Add at least one product with a quantity.");
       return;
     }
+    let receiptEntries;
+    try {
+      receiptEntries = toPost.map((line) => {
+        const uom = uomForManualReceiveLine(line, uomById);
+        const receiveBase = receiveBaseForLine(line.product_code, uom, receiveCounts);
+        return {
+          line,
+          receiveBase,
+          serialUnits: isImeiTracked(line)
+            ? receiptSerialUnits(
+                serialKey("manual", line.product_code),
+                receiveBase,
+                line.product_name ?? line.name,
+              )
+            : [],
+        };
+      });
+      ensureUniqueReceiptImeis(receiptEntries);
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : "Check the device IMEIs.");
+      return;
+    }
     if (batchTrackingEnabled) {
       const missing = toPost.find((line) => {
         const meta = lineLotMeta[String(line.product_code)] ?? {};
@@ -463,10 +550,9 @@ export function InventoryReceiptsReceiveScreen() {
     const receiptRef = makeReceiptRef(form.invoice_number);
     setSaving(true);
     try {
-      for (const line of toPost) {
+      for (const { line, receiveBase, serialUnits } of receiptEntries) {
         const uom = uomForManualReceiveLine(line, uomById);
         const product = productByCode.get(line.product_code);
-        const receiveBase = receiveBaseForLine(line.product_code, uom, receiveCounts);
         await apiRequest("/inventory/receive", {
           method: "POST",
           body: {
@@ -479,6 +565,7 @@ export function InventoryReceiptsReceiveScreen() {
               ? Number(line.cost_price)
               : product?.last_cost_price ?? null,
             invoice_number: receiptRef,
+            ...(isImeiTracked(line) ? { serial_units: serialUnits } : {}),
             ...lotPayloadForLine(line.product_code),
           },
         });
@@ -534,6 +621,11 @@ export function InventoryReceiptsReceiveScreen() {
       backHref="/inventory/receipts"
       backLabel="Back to stock receipts"
     >
+      {serializedInventoryEnabled ? (
+        <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+          IMEI intake is enabled per product. Turn on <strong>Track each device by IMEI</strong> in product setup before receiving phones; other products remain quantity-based.
+        </p>
+      ) : null}
       <div className="mb-4 flex gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 max-w-md">
         <button
           type="button"
@@ -726,6 +818,18 @@ export function InventoryReceiptsReceiveScreen() {
                               <p className="text-xs text-slate-500">
                                 {line.packaging_label || line.package_name}
                               </p>
+                              {isImeiTracked(line) ? (
+                                <SerializedImeiInput
+                                  value={serialInputs[serialKey("lpo", line.id)] ?? ""}
+                                  onChange={(value) =>
+                                    setSerialInputs((prev) => ({
+                                      ...prev,
+                                      [serialKey("lpo", line.id)]: value,
+                                    }))
+                                  }
+                                  disabled={!canReceive || saving}
+                                />
+                              ) : null}
                             </td>
                             <td className="px-3 py-2.5 text-right tabular-nums">
                               {formatLinePackQty(line.ordered_qty, lineUom)}
@@ -930,6 +1034,18 @@ export function InventoryReceiptsReceiveScreen() {
                         onChange={setReceiveCount}
                         showPreview
                       />
+                      {isImeiTracked(line) ? (
+                        <SerializedImeiInput
+                          value={serialInputs[serialKey("manual", line.product_code)] ?? ""}
+                          onChange={(value) =>
+                            setSerialInputs((prev) => ({
+                              ...prev,
+                              [serialKey("manual", line.product_code)]: value,
+                            }))
+                          }
+                          disabled={saving}
+                        />
+                      ) : null}
                     </td>
                     <td className="px-3 py-2 text-right">
                       <input

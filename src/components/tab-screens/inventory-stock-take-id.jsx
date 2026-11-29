@@ -16,7 +16,10 @@ import {
 import { useQueuedTask } from "@/lib/use-queued-task";
 import { useAuth } from "@/contexts/auth-context";
 import { useTabAwareDataLoad } from "@/contexts/tab-pane-activity-context";
-import { canDirectInventoryAction, canResetStockTakeStocks } from "@/lib/approval-permissions";
+import {
+  canApproveStockTakeCompletions,
+  canResetStockTakeStocks,
+} from "@/lib/approval-permissions";
 import { useConfirm } from "@/lib/use-confirm";
 import {
   FormModal,
@@ -41,6 +44,8 @@ import {
   stockTakeCountsAreValid,
   StockTakeCountInputs,
 } from "@/components/inventory/stock-take-count-inputs";
+import { SerializedImeiInput } from "@/components/inventory/serialized-imei-input";
+import { parseImeiRows } from "@/components/products/product-form";
 import {
   uomHierarchyChain,
   uomStockTakeHint,
@@ -95,6 +100,7 @@ export function InventoryStockTakeIdScreen() {
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const sessionId = params.id;
   const canResetStocks = canResetStockTakeStocks({ hasPermission });
+  const canResolveSerials = canApproveStockTakeCompletions({ hasPermission, capabilities });
 
   const [session, setSession] = useState(null);
   const [lines, setLines] = useState([]);
@@ -104,6 +110,10 @@ export function InventoryStockTakeIdScreen() {
   const [subCategories, setSubCategories] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [counts, setCounts] = useState({});
+  const [serialCounts, setSerialCounts] = useState({});
+  const [serialVariances, setSerialVariances] = useState([]);
+  const [dispositionByUnit, setDispositionByUnit] = useState({});
+  const [resolvingSerials, setResolvingSerials] = useState(false);
   const [lineById, setLineById] = useState({});
   const [touchedIds, setTouchedIds] = useState(() => new Set());
   const [loading, setLoading] = useState(true);
@@ -208,11 +218,14 @@ export function InventoryStockTakeIdScreen() {
             unit_id: line.unit_id,
             subcategory_id: line.subcategory_id,
             sell_by_amount: line.sell_by_amount,
+            track_imei: Boolean(line.track_imei),
           });
         }
         const uom = uomFromLine(line, uomMap);
-        const levels = uomStockTakeLevels(uom);
-        Object.assign(pageCounts, initStockTakeCounts(line.id, line.counted_quantity, uom, levels));
+        if (!line.track_imei) {
+          const levels = uomStockTakeLevels(uom);
+          Object.assign(pageCounts, initStockTakeCounts(line.id, line.counted_quantity, uom, levels));
+        }
       }
 
       setLines(pageRows);
@@ -269,6 +282,30 @@ export function InventoryStockTakeIdScreen() {
     [products],
   );
 
+  const loadSerialVariances = useCallback(async () => {
+    if (!session) return;
+    try {
+      const response = await apiRequest(
+        `/inventory/stock-take/${sessionId}/serial-variances`,
+        {
+          searchParams: session?.branch_id != null ? { branch_id: session.branch_id } : undefined,
+          loading: false,
+        },
+      );
+      setSerialVariances(response?.variances ?? []);
+      setDispositionByUnit({});
+    } catch (error) {
+      notifyError(error instanceof ApiError ? error.message : "Failed to check missing IMEI devices");
+    }
+  }, [session, sessionId]);
+
+  useTabAwareDataLoad(
+    useCallback(() => {
+      if (!session) return;
+      return loadSerialVariances();
+    }, [session, loadSerialVariances]),
+  );
+
   const showTaxonomyFilters =
     session &&
     !session.filter_category_id &&
@@ -313,6 +350,9 @@ export function InventoryStockTakeIdScreen() {
   }
 
   function countedBaseForLine(line) {
+    if (line?.track_imei) {
+      return serialImeiRowsForLine(line).length;
+    }
     const uom = resolveLineUom(line) ?? productMeta(line.product_code).uom;
     const levels = uomStockTakeLevels(uom);
     const byKey = readStockTakeCounts(line.id, levels, counts);
@@ -320,6 +360,10 @@ export function InventoryStockTakeIdScreen() {
   }
 
   function lineCountsInitialized(line) {
+    if (line?.track_imei) {
+      return Object.prototype.hasOwnProperty.call(serialCounts, String(line.id))
+        || Boolean(line.is_counted);
+    }
     const uom = resolveLineUom(line) ?? productMeta(line.product_code).uom;
     const levels = uomStockTakeLevels(uom);
     return levels.some((level) => counts[countKey(line.id, level.key)] !== undefined);
@@ -382,7 +426,7 @@ export function InventoryStockTakeIdScreen() {
       }
     }
     return items;
-  }, [lines, counts, touchedIds, productByCode, uomById, sessionCompleted]);
+  }, [lines, counts, serialCounts, touchedIds, productByCode, uomById, sessionCompleted]);
 
   function setCount(key, value) {
     const lineId = Number(String(key).split(":")[0]);
@@ -395,6 +439,28 @@ export function InventoryStockTakeIdScreen() {
       });
     }
     setCounts((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function serialTextForLine(line) {
+    return serialCounts[String(line.id)] ?? (line.counted_serial_imeis ?? []).join("\n");
+  }
+
+  function serialImeiRowsForLine(line) {
+    try {
+      return parseImeiRows(serialTextForLine(line));
+    } catch {
+      return [];
+    }
+  }
+
+  function setSerialCount(line, value) {
+    setTouchedIds((prev) => {
+      if (prev.has(line.id)) return prev;
+      const next = new Set(prev);
+      next.add(line.id);
+      return next;
+    });
+    setSerialCounts((prev) => ({ ...prev, [String(line.id)]: value }));
   }
 
   function handlePageChange(nextPage) {
@@ -410,6 +476,7 @@ export function InventoryStockTakeIdScreen() {
     const candidateIds = new Set(touchedIds);
     for (const line of lines) {
       if (!lineCountsInitialized(line)) continue;
+      if (line.track_imei) continue;
       const currentBase = countedBaseForLine(line);
       if (Math.abs(currentBase - Number(line.counted_quantity ?? 0)) >= 0.0001) {
         candidateIds.add(line.id);
@@ -420,15 +487,35 @@ export function InventoryStockTakeIdScreen() {
     for (const id of candidateIds) {
       const line = lineById[id] ?? lines.find((entry) => entry.id === id);
       if (!line) continue;
-      payloadLines.push({
-        id: line.id,
-        counted_quantity: countedBaseForLine(line),
-      });
+      if (line.track_imei) {
+        const serialRows = parseImeiRows(serialTextForLine(line));
+        if (serialRows.some((row) => row.imei_2)) {
+          throw new Error("Stocktake accepts one scanned IMEI per device. Enter either identifier, not both.");
+        }
+        payloadLines.push({
+          id: line.id,
+          counted_quantity: serialRows.length,
+          counted_imeis: serialRows.map((row) => row.imei),
+        });
+      } else {
+        payloadLines.push({
+          id: line.id,
+          counted_quantity: countedBaseForLine(line),
+        });
+      }
     }
     return payloadLines;
   }
 
   function lineCountsAreValid(line) {
+    if (line?.track_imei) {
+      try {
+        const rows = parseImeiRows(serialTextForLine(line));
+        return rows.every((row) => !row.imei_2);
+      } catch {
+        return false;
+      }
+    }
     const uom = resolveLineUom(line) ?? productMeta(line.product_code).uom;
     return stockTakeCountsAreValid(
       line.id,
@@ -486,6 +573,11 @@ export function InventoryStockTakeIdScreen() {
         for (const id of savedIds) next.delete(id);
         return next;
       });
+      setSerialCounts((prev) => {
+        const next = { ...prev };
+        for (const id of savedIds) delete next[String(id)];
+        return next;
+      });
       setLineById((prev) => {
         const next = { ...prev };
         for (const saved of payloadLines) {
@@ -493,12 +585,14 @@ export function InventoryStockTakeIdScreen() {
           next[saved.id] = {
             ...next[saved.id],
             counted_quantity: saved.counted_quantity,
+            counted_serial_imeis: saved.counted_imeis ?? next[saved.id]?.counted_serial_imeis,
             is_counted: true,
           };
         }
         return next;
       });
       await loadLines();
+      await loadSerialVariances();
     } catch (e) {
       notifyError(e instanceof ApiError ? e.message : "Failed to save counts");
     } finally {
@@ -506,9 +600,53 @@ export function InventoryStockTakeIdScreen() {
     }
   }
 
+  async function applySerialDispositions() {
+    const missing = serialVariances.flatMap((row) =>
+      row.missing_devices.map((device) => ({
+        line_id: row.line_id,
+        unit_id: device.id,
+        disposition: dispositionByUnit[String(device.id)] ?? "",
+      })),
+    );
+    if (serialVariances.some((row) => row.stale_devices.length > 0)) {
+      notifyError("Stock changed after the IMEI count. Refresh and recount before resolving devices.");
+      return;
+    }
+    if (!missing.length || missing.some((item) => !item.disposition)) {
+      notifyError("Choose Lost or Damaged for every missing device.");
+      return;
+    }
+
+    setResolvingSerials(true);
+    try {
+      await apiRequest(`/inventory/stock-take/${sessionId}/resolve-missing-serials`, {
+        method: "POST",
+        searchParams: session?.branch_id != null ? { branch_id: session.branch_id } : undefined,
+        body: { dispositions: missing },
+      });
+      notifySuccess("Missing device dispositions recorded.");
+      await loadSerialVariances();
+      await loadLines();
+    } catch (error) {
+      notifyError(error instanceof ApiError ? error.message : "Failed to resolve missing devices");
+    } finally {
+      setResolvingSerials(false);
+    }
+  }
+
   async function completeSession() {
     if (dirty) {
       notifyError("Save your counts before closing the stock take.");
+      setCompleteOpen(false);
+      return;
+    }
+    if (serialVariances.some((row) => row.stale_devices.length > 0)) {
+      notifyError("Stock changed after the IMEI count. Refresh and recount before closing.");
+      setCompleteOpen(false);
+      return;
+    }
+    if (serialVariances.some((row) => row.missing_devices.length > 0)) {
+      notifyError("Choose Lost or Damaged for each registered device missing from the count.");
       setCompleteOpen(false);
       return;
     }
@@ -714,6 +852,21 @@ export function InventoryStockTakeIdScreen() {
                 </span>
               )}
             </span>
+          ) : line.track_imei ? (
+            <div className="min-w-64 text-left">
+              <SerializedImeiInput
+                value={serialTextForLine(line)}
+                onChange={(value) => setSerialCount(line, value)}
+                disabled={saving}
+              />
+              {willApply ? (
+                <span className="mt-1 block text-[10px] font-medium uppercase tracking-wide text-emerald-700">
+                  Will reconcile exact devices
+                </span>
+              ) : (
+                <span className="mt-1 block text-[10px] text-slate-400">Scan devices to count</span>
+              )}
+            </div>
           ) : levels.length === 1 && levels[0].key === "small" ? (
             <div className="flex flex-col items-end gap-0.5">
               <input
@@ -837,6 +990,11 @@ export function InventoryStockTakeIdScreen() {
         ]}
       />
       <div className="mb-4 space-y-1">
+        {capabilities?.module_settings?.sales?.serialized_inventory_enabled ? (
+          <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+            IMEI counting is enabled per product. Turn on <strong>Track each device by IMEI</strong> in product setup before counting that product; other products remain quantity-based.
+          </p>
+        ) : null}
         {!readOnly ? (
           <p className="text-sm text-slate-500">
             Edit and save only the products you physically count. Closing updates ERP stock for
@@ -844,8 +1002,8 @@ export function InventoryStockTakeIdScreen() {
             {canResetStocks ? (
               <>
                 {" "}
-                Admins can use <strong>Reset stocks</strong> first to zero opening balances before
-                counting.
+                Admins can use <strong>Reset stocks</strong> for quantity-based products before
+                counting. IMEI-tracked products must be counted by device.
               </>
             ) : null}
             {dirty ? <span className="ml-2 text-amber-700">Unsaved changes.</span> : null}
@@ -902,6 +1060,91 @@ export function InventoryStockTakeIdScreen() {
             {groupedProducts.length ? ` · ${groupedProducts.length} on this page` : ""}
           </p>
         </FilterToolbar>
+      ) : null}
+
+      {!readOnly && serialVariances.length > 0 ? (
+        <section className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4">
+          <div className="mb-3">
+            <h2 className="text-sm font-semibold text-amber-950">IMEI stocktake differences</h2>
+            <p className="mt-1 text-xs text-amber-900">
+              Unknown IMEIs must be received normally. Registered devices not scanned need an explicit Lost or Damaged disposition.
+            </p>
+          </div>
+          <div className="space-y-4">
+            {serialVariances.map((variance) => (
+              <div key={variance.line_id} className="rounded-lg border border-amber-200 bg-white p-3">
+                <h3 className="text-sm font-medium text-slate-900">
+                  {variance.product_name} · {variance.stock_location}
+                </h3>
+                {variance.stale_devices.length > 0 ? (
+                  <p className="mt-2 text-sm text-red-700">
+                    Stock changed after counting. Refresh and recount before resolving this line.
+                  </p>
+                ) : null}
+                {variance.missing_devices.length > 0 ? (
+                  <ul className="mt-2 divide-y divide-slate-100">
+                    {variance.missing_devices.map((device) => (
+                      <li
+                        key={device.id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-2"
+                      >
+                        <span className="text-sm text-slate-800">
+                          {device.imei}
+                          {device.imei_2 ? ` / ${device.imei_2}` : ""}
+                          {device.assigned_user_name ? ` · assigned to ${device.assigned_user_name}` : ""}
+                        </span>
+                        <select
+                          className={`${inputClassName()} w-36`}
+                          value={dispositionByUnit[String(device.id)] ?? ""}
+                          onChange={(event) =>
+                            setDispositionByUnit((prev) => ({
+                              ...prev,
+                              [String(device.id)]: event.target.value,
+                            }))
+                          }
+                          disabled={!canResolveSerials || resolvingSerials}
+                          aria-label={`Disposition for device ${device.imei}`}
+                        >
+                          <option value="">Choose action</option>
+                          <option value="lost">Mark lost</option>
+                          <option value="damaged">Mark damaged</option>
+                        </select>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {variance.stale_devices.map((device) => (
+                  <p key={`stale-${device.id}`} className="mt-2 text-sm text-red-700">
+                    {device.imei} is now {device.status} at {device.stock_location}; recount this line.
+                  </p>
+                ))}
+              </div>
+            ))}
+          </div>
+          {!canResolveSerials ? (
+            <p className="mt-3 text-xs text-amber-900">
+              A stock-take approver must record these dispositions.
+            </p>
+          ) : null}
+          <div className="mt-3 flex justify-end">
+            <button
+              type="button"
+              onClick={() => void applySerialDispositions()}
+              disabled={
+                !canResolveSerials ||
+                resolvingSerials ||
+                serialVariances.some((row) => row.stale_devices.length > 0) ||
+                serialVariances.flatMap((row) => row.missing_devices).length === 0 ||
+                serialVariances.some((row) =>
+                  row.missing_devices.some((device) => !dispositionByUnit[String(device.id)]),
+                )
+              }
+              className="rounded-lg bg-amber-900 px-4 py-2 text-sm font-medium text-white hover:bg-amber-800 disabled:opacity-50"
+            >
+              {resolvingSerials ? "Recording…" : "Record Lost / Damaged"}
+            </button>
+          </div>
+        </section>
       ) : null}
 
       <InventoryTableShell>

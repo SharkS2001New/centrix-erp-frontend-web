@@ -28,7 +28,7 @@ describe("product sell-by-amount configuration", () => {
       vat_id: "1",
       track_imei: true,
       shop_stock_small: "2",
-      opening_shop_imeis: "356789012345678\n356789012345679,867530900000001",
+      opening_shop_imeis: "356789012345678\n356789012345679",
     };
     const body = buildProductBody(
       form,
@@ -39,12 +39,14 @@ describe("product sell-by-amount configuration", () => {
     expect(body.track_imei).toBe(true);
     expect(body.opening_stock.shop_units).toEqual([
       { imei: "356789012345678" },
-      { imei: "356789012345679", imei_2: "867530900000001" },
+      { imei: "356789012345679" },
     ]);
     expect(parseImeiRows("")).toEqual([]);
-    expect(parseImeiRows("\uFEFFimei,imei_2\n356789012345678")).toEqual([
+    expect(parseImeiRows("\uFEFFimei\n356789012345678")).toEqual([
       { imei: "356789012345678" },
     ]);
+    expect(() => parseImeiRows("356789012345678,867530900000001"))
+      .toThrow("IMEI line 1 must contain one IMEI only.");
     expect(() =>
       buildProductBody(
         { ...form, opening_shop_imeis: "356789012345678" },

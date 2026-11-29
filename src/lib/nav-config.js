@@ -5,6 +5,7 @@ import { hasOperationalModule, shouldHideOrgAdminFromPlatformSuperAdmin } from "
 import { anyReportsModuleEnabled, isModuleEnabledForNav } from "@/lib/module-registry";
 import { shouldShowMobileLoadingSheets, shouldShowMobileFieldAttendance, shouldShowMobilePickingLists, shouldShowMobileTripCharts, shouldShowMobileFleetNav, isOrgMobileSalesEnabled, isVouchersEnabled, isRedeemablePointsEnabled, shouldShowLoadingListNav } from "@/lib/sales-settings";
 import { isMultiBranchCatalog } from "@/lib/catalog-scope";
+import { isSerializedInventoryEnabled } from "@/lib/inventory-settings";
 import { userHasMobileChannel } from "@/lib/mobile-order-scope";
 import {
   isEquityPaybillReconciliationEnabled,
@@ -1689,6 +1690,12 @@ export function isNavItemVisible(item, { isModuleEnabled, hasPermission, hasNavP
     typeof isModuleEnabled === "function" ? isModuleEnabled : () => false;
   const superAdmin =
     typeof isSuperAdmin === "function" ? isSuperAdmin : () => false;
+  if (
+    item.href === "/inventory/stock-take" &&
+    isSerializedInventoryEnabled(capabilities)
+  ) {
+    return false;
+  }
   if (!isSidebarFeatureEnabled(capabilities, item.sidebarFeatureKey ?? item.href)) return false;
   if (item.superAdminOnly && !superAdmin()) return false;
   if (
