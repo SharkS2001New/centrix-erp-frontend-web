@@ -35,6 +35,7 @@ import {
   createOrgPrintPx,
   orgPrintFontFamilyFromSettings,
 } from "@/lib/print-typography";
+import { normalizeOrgPrintFontSizePx } from "@/lib/print-font-normalize";
 import { formatThermalReceiptDateTime, resolveSaleReceiptTimestamp } from "@/lib/datetime";
 import { buildThermalReceiptCss } from "@/lib/thermal-receipt-layout";
 import { combineIdenticalSaleItemsForPrint } from "@/lib/sale-receipt-line-combine";
@@ -436,6 +437,9 @@ export function buildSaleReceiptHtml(
     generalSettings ?? salesSettings,
     "receipt",
   );
+  const receiptTitleFontSize = normalizeOrgPrintFontSizePx(
+    salesSettings?.receipt_title_font_size,
+  );
   const logoPosition = receiptBranding?.logoLayout?.position;
   const hasHorizontalLogo =
     (logoPosition === "left" || logoPosition === "right") &&
@@ -467,7 +471,6 @@ export function buildSaleReceiptHtml(
   const orgHeader = buildSaleDocumentOrgHeaderHtml(receiptBranding, {
     layout: "thermal",
     fallbackName: orgName,
-    detailsHtml: hasHorizontalLogo ? companyDetailsHtml : "",
   });
 
   const thermalLogoDims =
@@ -486,18 +489,23 @@ export function buildSaleReceiptHtml(
       })
     : "";
 
+  const showReceiptPaymentSection = salesSettings?.show_receipt_payment_section !== false;
   const paymentInstructionsHtml =
-    showPaymentInstructions && paymentInstructions
+    showReceiptPaymentSection && showPaymentInstructions && paymentInstructions
       ? buildReceiptPaymentDetailsHtml(paymentInstructions, { layout: "thermal" })
       : "";
 
-  const showAllPaymentMethods = salesSettings?.receipt_show_all_payment_methods !== false;
+  const showAllPaymentMethods =
+    (salesSettings?.receipt_print_show_all_payment_methods ??
+      salesSettings?.receipt_show_all_payment_methods) !== false;
   const usedPaymentRows = buildUsedPaymentRows(sale, orderTotal, { showAllMethods: showAllPaymentMethods });
-  const paymentDetailsHtml = [
-    ...usedPaymentRows.map((entry) => paymentDetailRow(entry.label, entry.value)),
-    ...(topupAmount > 0.0001 ? [paymentDetailRow("Top-up amount", topupAmount)] : []),
-    ...(changeGiven > 0.0001 ? [paymentDetailRow("Change Given", changeGiven)] : []),
-  ].join("");
+  const paymentDetailsHtml = showReceiptPaymentSection
+    ? [
+        ...usedPaymentRows.map((entry) => paymentDetailRow(entry.label, entry.value)),
+        ...(topupAmount > 0.0001 ? [paymentDetailRow("Top-up amount", topupAmount)] : []),
+        ...(changeGiven > 0.0001 ? [paymentDetailRow("Change Given", changeGiven)] : []),
+      ].join("")
+    : "";
 
   const totalsHtml = [
     ...(showDiscountTotal ? [totalsLineRow("Discount", formatThermalPrintAmount(totalDiscount))] : []),
@@ -536,7 +544,7 @@ export function buildSaleReceiptHtml(
       thermalLogoDims,
       templateCss: orgDocumentTemplateCss(salesSettings?.receipt_document_template, { layout: "thermal" }),
     })}
-    .receipt-document-title { width: fit-content; max-width: 100%; text-align: center; font-size: ${printPx.header(14)}; font-weight: var(--print-w-header, 700); letter-spacing: .04em; border: 1px solid #000; padding: 1px 6px; margin: 0 auto 6px; }
+    .receipt-document-title { width: fit-content; max-width: 100%; text-align: center; font-size: ${receiptTitleFontSize}px; font-weight: var(--print-w-header, 700); letter-spacing: .04em; margin: 0 auto 6px; }
     .table .product-code { display: block; font-size: 0.9em; line-height: 1.15; font-weight: 400; word-break: break-all; overflow-wrap: anywhere; }
   </style>
 </head>

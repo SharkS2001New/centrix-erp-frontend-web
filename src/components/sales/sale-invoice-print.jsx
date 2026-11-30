@@ -355,10 +355,14 @@ function buildClassicTaxInvoiceHtml(sale, options) {
     metaRow("Customer Name", customerName),
     metaRow("Phone Number", customerPhone),
     metaRow("Date", formatInvoiceDateShort(createdOn)),
-    metaRow("K.R.A Pin", customer?.kra_pin ?? seller.tax_pin),
-    metaRow("Terms of Payment", paymentTerms),
-    metaRow("Location", customerTown),
-    metaRow("Valid Until", formatInvoiceDate(validUntil)),
+    ...(salesSettings?.show_invoice_extra_header_details === false
+      ? []
+      : [
+          metaRow("K.R.A Pin", customer?.kra_pin ?? seller.tax_pin),
+          metaRow("Terms of Payment", paymentTerms),
+          metaRow("Location", customerTown),
+          metaRow("Valid Until", formatInvoiceDate(validUntil)),
+        ]),
   ].join("");
 
   return `<!DOCTYPE html>

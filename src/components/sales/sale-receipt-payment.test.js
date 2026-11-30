@@ -143,7 +143,7 @@ describe("sale receipt payment rows", () => {
     expect(html).toContain("Designed &amp; Developed By");
   });
 
-  it("places the receipt logo left of right-aligned organization details", () => {
+  it("keeps the receipt logo beside the company name and organization details below", () => {
     const html = buildSaleReceiptHtml(unpaidMobileSale, {
       seller: {
         name: "Shabash Communications Ltd",
@@ -166,10 +166,54 @@ describe("sale receipt payment rows", () => {
       showBranchOnReceipt: false,
     });
 
-    expect(html).toMatch(
-      /org-header--logo-left[\s\S]*?class="org-logo"[\s\S]*?org-header-text[\s\S]*?Shabash Communications Ltd[\s\S]*?Dealers in: Mobile Phones, Accessories\.[\s\S]*?TEL: 0795052246[\s\S]*?PIN: P052474183K/,
+    const headerStart = html.indexOf(
+      '<div class="org-header org-header--row org-header--logo-left">',
     );
+    const detailsStart = html.indexOf(
+      '<div class="company-meta receipt-company-detail">Dealers in:',
+    );
+
+    expect(headerStart).toBeGreaterThanOrEqual(0);
+    expect(detailsStart).toBeGreaterThan(headerStart);
+    expect(html.slice(headerStart, detailsStart)).toContain("Shabash Communications Ltd");
+    expect(html.slice(headerStart, detailsStart)).not.toContain("Dealers in:");
+    expect(html.match(/Dealers in:/g)).toHaveLength(1);
+    expect(html).toContain("TEL: 0795052246");
+    expect(html).toContain("PIN: P052474183K");
     expect(html).toContain(".org-header--logo-left .org-header-text { text-align: right; }");
+  });
+
+  it("can hide extra A4 invoice header details while retaining the core identifiers", () => {
+    const customer = {
+      customer_name: "Sample Customer Ltd",
+      phone_number: "0712 000 111",
+      kra_pin: "P051234567X",
+      terms_of_payment: "30 DAYS",
+      town: "Nairobi",
+    };
+    const sale = {
+      ...unpaidMobileSale,
+      customer_name_override: customer.customer_name,
+    };
+    const options = {
+      seller: { name: "Example Company" },
+      customer,
+      invoiceValidDays: 7,
+    };
+
+    const defaultHtml = buildSaleInvoiceHtml(sale, options);
+    const compactHtml = buildSaleInvoiceHtml(sale, {
+      ...options,
+      salesSettings: { show_invoice_extra_header_details: false },
+    });
+
+    for (const label of ["K.R.A Pin", "Terms of Payment", "Location", "Valid Until"]) {
+      expect(defaultHtml).toContain(label);
+      expect(compactHtml).not.toContain(label);
+    }
+    for (const label of ["Invoice No.", "Customer Name", "Phone Number", "Date"]) {
+      expect(compactHtml).toContain(label);
+    }
   });
 
   it("hides the invoice receipt heading by default and shows it when enabled", () => {
@@ -197,6 +241,36 @@ describe("sale receipt payment rows", () => {
     expect(enabledPaidThermal).toContain("INVOICE RECEIPT");
     expect(enabledPaidA4).toContain("INVOICE RECEIPT");
     expect(unpaidA4).toContain("Balance Due:");
+  });
+
+  it("prints the thermal invoice receipt heading without a border at the configured size", () => {
+    const html = buildSaleReceiptHtml(unpaidMobileSale, {
+      salesSettings: {
+        show_invoice_receipt_title: true,
+        receipt_title_font_size: 20,
+      },
+    });
+    const titleStyles = html.match(/\.receipt-document-title \{([^}]*)\}/)?.[1] ?? "";
+
+    expect(html).toContain('<div class="receipt-document-title">UNPAID INVOICE RECEIPT</div>');
+    expect(titleStyles).toContain("font-size: 20px");
+    expect(titleStyles).not.toContain("border:");
+    expect(titleStyles).not.toContain("padding:");
+  });
+
+  it("can hide all payment details and payment instructions from a thermal receipt", () => {
+    const html = buildSaleReceiptHtml(unpaidMobileSale, {
+      salesSettings: { show_receipt_payment_section: false },
+      paymentInstructions: {
+        title: "Payment information",
+        lines: [{ label: "Account", value: "12345" }],
+      },
+    });
+
+    expect(html).toContain("Total");
+    expect(html).not.toContain("Balance due");
+    expect(html).not.toContain("Payment information");
+    expect(html).not.toContain("12345");
   });
 
   it("prints the prompted customer phone only when phone collection is enabled", () => {
@@ -292,12 +366,23 @@ describe("sale receipt payment rows", () => {
     const html = buildSaleReceiptHtml(sale, {
       seller: { name: "Test Shop" },
       branding: { showHeader: false, display: "name", organizationName: "Test Shop" },
-      salesSettings: { receipt_show_all_payment_methods: false },
+      salesSettings: {
+        receipt_show_all_payment_methods: true,
+        receipt_print_show_all_payment_methods: false,
+      },
     });
     expect(html).toMatch(/Total[\s\S]*?>4[,.]?950</);
     expect(html).toMatch(/M-Pesa[\s\S]*?>5[,.]?000</);
+    expect(html).not.toContain('<td class="amount-label">Cash</td>');
     expect(html).toContain("Change Given");
     expect(html).toMatch(/Change Given[\s\S]*?>50</);
+
+    const legacyHtml = buildSaleReceiptHtml(sale, {
+      seller: { name: "Test Shop" },
+      branding: { showHeader: false, display: "name", organizationName: "Test Shop" },
+      salesSettings: { receipt_show_all_payment_methods: false },
+    });
+    expect(legacyHtml).not.toContain('<td class="amount-label">Cash</td>');
   });
 
   it("keeps cash overpayment tender when change is recorded", () => {

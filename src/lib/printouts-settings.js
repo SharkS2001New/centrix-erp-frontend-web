@@ -22,6 +22,7 @@ import {
   printFontFormFromGeneral,
   printFontPayloadFromForm,
 } from "@/lib/print-font-settings";
+import { normalizeOrgPrintFontSizePx } from "@/lib/print-font-normalize";
 import {
   documentLogoFormDefaults,
   documentLogoFormFromGeneral,
@@ -64,6 +65,8 @@ export const EMPTY_PRINTOUTS_FORM = {
   print_footer_payroll_receipt: "",
   order_document_type: "receipt",
   show_invoice_receipt_title: false,
+  receipt_show_all_payment_methods: true,
+  receipt_title_font_size: "14",
   receipt_copies: "1",
   show_branch_on_receipt: true,
   check_receipt_copies: "1",
@@ -88,6 +91,7 @@ export const EMPTY_PRINTOUTS_FORM = {
   },
   show_full_package_uom_on_documents: false,
   show_receipt_payment_details: true,
+  show_receipt_payment_section: true,
   show_invoice_payment_details: true,
   use_same_payment_details_for_routes: true,
   pos_receipt_payment_details: {
@@ -107,6 +111,7 @@ export const EMPTY_PRINTOUTS_FORM = {
     lines: [],
     note: "",
   },
+  show_invoice_extra_header_details: true,
   invoice_valid_days: "7",
   invoice_print_delivery_terms: "",
   invoice_print_footer_lines: "",
@@ -295,10 +300,15 @@ export function printoutsSalesFormFromApi(res) {
   return {
     order_document_type: sales.order_document_type,
     show_invoice_receipt_title: sales.show_invoice_receipt_title,
+    receipt_show_all_payment_methods:
+      sales.receipt_print_show_all_payment_methods ??
+      (sales.receipt_show_all_payment_methods !== false),
+    receipt_title_font_size: sales.receipt_title_font_size,
     receipt_copies: sales.receipt_copies,
     show_branch_on_receipt: sales.show_branch_on_receipt,
     show_full_package_uom_on_documents: sales.show_full_package_uom_on_documents,
     show_receipt_payment_details: sales.show_receipt_payment_details,
+    show_receipt_payment_section: sales.show_receipt_payment_section,
     show_invoice_payment_details: sales.show_invoice_payment_details,
     use_same_payment_details_for_routes: sales.use_same_payment_details_for_routes,
     pos_receipt_payment_details: sales.pos_receipt_payment_details,
@@ -422,10 +432,13 @@ export function printoutsSalesPayloadFromForm(form) {
       ? form.order_document_type
       : "receipt",
     show_invoice_receipt_title: Boolean(form.show_invoice_receipt_title),
+    receipt_print_show_all_payment_methods: form.receipt_show_all_payment_methods !== false,
+    receipt_title_font_size: normalizeOrgPrintFontSizePx(form.receipt_title_font_size),
     receipt_copies: Number(form.receipt_copies) || 1,
     show_branch_on_receipt: Boolean(form.show_branch_on_receipt),
     show_full_package_uom_on_documents: Boolean(form.show_full_package_uom_on_documents),
     show_receipt_payment_details: Boolean(form.show_receipt_payment_details),
+    show_receipt_payment_section: form.show_receipt_payment_section !== false,
     show_invoice_payment_details: Boolean(form.show_invoice_payment_details),
     use_same_payment_details_for_routes: Boolean(form.use_same_payment_details_for_routes),
     pos_receipt_payment_details: receiptPaymentDetailsToPayload(

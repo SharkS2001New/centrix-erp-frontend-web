@@ -16,6 +16,7 @@ import {
 import { isDistributionOpsEnabled } from "@/lib/distribution-settings";
 import { defaultCancelOrderStatusesFromWorkflow } from "@/lib/order-action-stages-defaults";
 import { normalizePricingFormulas } from "@/lib/pricing-formula";
+import { normalizeOrgPrintFontSizePx } from "@/lib/print-font-normalize";
 import { P } from "@/lib/permission-codes";
 
 const SALES_DEFAULTS = {
@@ -93,6 +94,7 @@ const SALES_DEFAULTS = {
   enable_pos_cash_rounding: false,
   /** Show all payment method rows on thermal receipt (Cash, M-Pesa, Equity, KCB) even when zero. */
   receipt_show_all_payment_methods: true,
+  receipt_title_font_size: 14,
   require_backoffice_till_float: false,
   blind_till_close: false,
   enable_pos_order_edit: false,
@@ -110,10 +112,12 @@ const SALES_DEFAULTS = {
   backoffice_order_edit_layout: "modern",
   order_document_type: "receipt",
   invoice_valid_days: 7,
+  show_invoice_extra_header_details: true,
   receipt_copies: 1,
   show_branch_on_receipt: true,
   show_full_package_uom_on_documents: false,
   show_receipt_payment_details: true,
+  show_receipt_payment_section: true,
   show_invoice_payment_details: true,
   use_same_payment_details_for_routes: true,
   pos_receipt_payment_details: {
@@ -640,11 +644,16 @@ export const EMPTY_SALES_ORGANIZATION_FORM = {
   require_backoffice_till_float: false,
   order_document_type: "receipt",
   show_invoice_receipt_title: false,
+  receipt_show_all_payment_methods: true,
+  receipt_print_show_all_payment_methods: null,
+  receipt_title_font_size: "14",
   invoice_valid_days: "7",
+  show_invoice_extra_header_details: true,
   show_branch_on_receipt: true,
   show_full_package_uom_on_documents: false,
   receipt_copies: "1",
   show_receipt_payment_details: true,
+  show_receipt_payment_section: true,
   show_invoice_payment_details: true,
   use_same_payment_details_for_routes: true,
   pos_receipt_payment_details: {
@@ -746,11 +755,15 @@ export function salesOrganizationFormFromApi(res) {
       ? sales.order_document_type
       : "receipt",
     show_invoice_receipt_title: sales.show_invoice_receipt_title === true,
+    receipt_show_all_payment_methods: sales.receipt_show_all_payment_methods !== false,
+    receipt_print_show_all_payment_methods: sales.receipt_print_show_all_payment_methods ?? null,
+    receipt_title_font_size: String(normalizeOrgPrintFontSizePx(sales.receipt_title_font_size)),
     invoice_valid_days: String(sales.invoice_valid_days ?? 7),
     show_branch_on_receipt: Boolean(sales.show_branch_on_receipt),
     show_full_package_uom_on_documents: sales.show_full_package_uom_on_documents === true,
     receipt_copies: String(sales.receipt_copies ?? 1),
     show_receipt_payment_details: sales.show_receipt_payment_details !== false,
+    show_receipt_payment_section: sales.show_receipt_payment_section !== false,
     show_invoice_payment_details: sales.show_invoice_payment_details !== false,
     use_same_payment_details_for_routes: sales.use_same_payment_details_for_routes !== false,
     pos_receipt_payment_details: receiptPaymentDetailsFromApi(
@@ -864,15 +877,20 @@ export function salesOrganizationPayloadFromForm(form, capabilities = null) {
   const {
     order_document_type: _orderDocumentType,
     show_invoice_receipt_title: _showInvoiceReceiptTitle,
+    receipt_show_all_payment_methods: _receiptShowAllPaymentMethods,
+    receipt_print_show_all_payment_methods: _receiptPrintShowAllPaymentMethods,
+    receipt_title_font_size: _receiptTitleFontSize,
     receipt_copies: _receiptCopies,
     show_branch_on_receipt: _showBranchOnReceipt,
     show_full_package_uom_on_documents: _showFullPackageUomOnDocuments,
     show_receipt_payment_details: _showReceiptPaymentDetails,
+    show_receipt_payment_section: _showReceiptPaymentSection,
     show_invoice_payment_details: _showInvoicePaymentDetails,
     use_same_payment_details_for_routes: _useSamePaymentDetailsForRoutes,
     pos_receipt_payment_details: _posReceiptPaymentDetails,
     route_receipt_payment_details: _routeReceiptPaymentDetails,
     invoice_valid_days: _invoiceValidDays,
+    show_invoice_extra_header_details: _showInvoiceExtraHeaderDetails,
     receipt_document_template: _receiptDocumentTemplate,
     invoice_document_template: _invoiceDocumentTemplate,
     invoice_print_delivery_terms: _invoicePrintDeliveryTerms,

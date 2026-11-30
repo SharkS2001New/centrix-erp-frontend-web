@@ -26,6 +26,7 @@ export const DEFAULT_INVOICE_FOOTER_LINES = [
 
 export const INVOICE_PRINT_DEFAULTS = {
   invoice_document_template: "default",
+  show_invoice_extra_header_details: true,
   invoice_print_delivery_terms: DEFAULT_INVOICE_DELIVERY_TERMS.join("\n"),
   invoice_print_footer_lines: DEFAULT_INVOICE_FOOTER_LINES.join("\n"),
   /** Dedicated bank / paybill block for A4 tax invoices — not shared with thermal or proforma. */
@@ -76,6 +77,7 @@ export function invoicePrintFormFromApi(sales = {}) {
     invoice_document_template: String(
       merged.invoice_document_template ?? INVOICE_PRINT_DEFAULTS.invoice_document_template,
     ),
+    show_invoice_extra_header_details: merged.show_invoice_extra_header_details !== false,
     invoice_print_delivery_terms: String(
       merged.invoice_print_delivery_terms ?? INVOICE_PRINT_DEFAULTS.invoice_print_delivery_terms,
     ),
@@ -89,6 +91,7 @@ export function invoicePrintFormFromApi(sales = {}) {
 export function invoicePrintPayloadFromForm(form) {
   return {
     invoice_document_template: String(form.invoice_document_template ?? "default"),
+    show_invoice_extra_header_details: form.show_invoice_extra_header_details !== false,
     invoice_print_delivery_terms: String(form.invoice_print_delivery_terms ?? ""),
     invoice_print_footer_lines: String(form.invoice_print_footer_lines ?? ""),
     invoice_payment_details: receiptPaymentDetailsToPayload(

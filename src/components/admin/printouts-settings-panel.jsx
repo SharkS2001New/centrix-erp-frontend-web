@@ -36,6 +36,7 @@ import {
   orgDocumentTemplateMeta,
 } from "@/lib/document-print-templates";
 import { formatPrintPhones } from "@/lib/document-print-phones";
+import { ORG_PRINT_FONT_SIZE_LIMITS } from "@/lib/print-font-normalize";
 
 const PRINTOUT_TAB_BTN =
   "rounded-md px-3 py-1.5 text-sm font-medium transition whitespace-nowrap";
@@ -259,7 +260,7 @@ function GeneralPrintoutsTab({ form, setForm, hasSales, sections, organization =
             <OrderPrintFormatField form={form} setForm={setForm} />
             <Toggle
               label="Show Invoice Receipt title"
-              description="When enabled, receipts and A4 sales invoices show the Invoice Receipt or Unpaid Invoice Receipt heading. On thermal receipts it appears in a bordered heading above the company header."
+              description="When enabled, receipts and A4 sales invoices show the Invoice Receipt or Unpaid Invoice Receipt heading. The thermal heading is borderless; adjust its size on the Thermal receipts tab."
               checked={Boolean(form.show_invoice_receipt_title)}
               onChange={(v) => setForm((f) => ({ ...f, show_invoice_receipt_title: v }))}
             />
@@ -417,16 +418,39 @@ function ThermalReceiptsTab({ form, setForm, hasMobileSales, organization = null
         variantKey="receipt"
         description="Font for narrow thermal receipt printers only."
       />
+      <Field label="Invoice receipt title font size (px)">
+        <input
+          type="number"
+          min={ORG_PRINT_FONT_SIZE_LIMITS.min}
+          max={ORG_PRINT_FONT_SIZE_LIMITS.max}
+          step={1}
+          className={`${inputClassName()} w-32`}
+          value={form.receipt_title_font_size}
+          onChange={(e) => setForm((f) => ({ ...f, receipt_title_font_size: e.target.value }))}
+        />
+      </Field>
       <DocumentLogoSettingsFields
         form={form}
         setForm={setForm}
         variantKey="receipt"
-        description="Optional on narrow thermal printers; off by default. For a letterhead-style header, choose Left or Right and set General → Report and document header to Logo and company name. Top, Center, and Bottom stack the logo with the company details."
+        description="Optional on narrow thermal printers; off by default. Left and Right place the logo beside the company name only; branch and contact details stay below. Top, Center, and Bottom stack the logo and company name."
+      />
+      <Toggle
+        label="Show payment details on thermal receipts"
+        description="When off, hides payment methods, balance due, change/top-up, and payment instructions."
+        checked={form.show_receipt_payment_section !== false}
+        onChange={(v) => setForm((f) => ({ ...f, show_receipt_payment_section: v }))}
       />
       <Toggle
         label="Show payment instructions on thermal receipts"
         checked={form.show_receipt_payment_details}
         onChange={(v) => setForm((f) => ({ ...f, show_receipt_payment_details: v }))}
+      />
+      <Toggle
+        label="Show zero-value payment method rows"
+        description="When off, only payment methods used are printed. Any outstanding balance remains visible."
+        checked={form.receipt_show_all_payment_methods !== false}
+        onChange={(v) => setForm((f) => ({ ...f, receipt_show_all_payment_methods: v }))}
       />
       <PaymentInstructionsSharedSection
         form={form}
@@ -520,6 +544,14 @@ function A4InvoicesTab({ form, setForm }) {
           onChange={(e) => setForm((f) => ({ ...f, invoice_valid_days: e.target.value }))}
         />
       </Field>
+      <Toggle
+        label="Show extra details in invoice header"
+        checked={form.show_invoice_extra_header_details !== false}
+        onChange={(v) =>
+          setForm((f) => ({ ...f, show_invoice_extra_header_details: v }))
+        }
+        description="When off, hides customer KRA PIN, payment terms, location, and the valid-until row. Invoice number, customer, phone, and date remain."
+      />
       <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-500">
         Phone numbers match thermal receipts (company Tel 1 & Tel 2 from Admin → Company). Proforma and
         LPO can use different numbers on their tabs.

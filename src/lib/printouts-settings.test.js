@@ -66,4 +66,34 @@ describe("resolvePrintoutSections", () => {
       }).show_invoice_receipt_title,
     ).toBe(true);
   });
+
+  it("loads and persists thermal payment rows and title size settings", () => {
+    const form = printoutsSalesFormFromApi({
+      receipt_show_all_payment_methods: false,
+      receipt_title_font_size: 20,
+      show_receipt_payment_section: false,
+    });
+
+    expect(form.receipt_show_all_payment_methods).toBe(false);
+    expect(form.receipt_title_font_size).toBe("20");
+    expect(form.show_receipt_payment_section).toBe(false);
+
+    const payload = printoutsSalesPayloadFromForm(form);
+    expect(payload.receipt_print_show_all_payment_methods).toBe(false);
+    expect(payload.receipt_title_font_size).toBe(20);
+    expect(payload.show_receipt_payment_section).toBe(false);
+  });
+
+  it("keeps extra invoice header details enabled by default and persists the toggle", () => {
+    const form = printoutsSalesFormFromApi({});
+    expect(form.show_invoice_extra_header_details).toBe(true);
+
+    const storedForm = printoutsSalesFormFromApi({
+      show_invoice_extra_header_details: false,
+    });
+    expect(storedForm.show_invoice_extra_header_details).toBe(false);
+    expect(
+      printoutsSalesPayloadFromForm(storedForm).show_invoice_extra_header_details,
+    ).toBe(false);
+  });
 });
