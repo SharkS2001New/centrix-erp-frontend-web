@@ -97,6 +97,16 @@ export const EMPTY_PRODUCT_FORM = {
 
 export { parseImeiRows, parseReconciliationImeiRows };
 
+export function serializedOpeningStockFields(imeis, location, uom) {
+  const prefix = location === "shop" ? "shop" : "store";
+  const counts = stockHierarchyToForm(parseImeiRows(imeis).length, uom);
+  return {
+    [`${prefix}_stock_full`]: counts.full,
+    [`${prefix}_stock_middle`]: counts.middle,
+    [`${prefix}_stock_small`]: counts.small,
+  };
+}
+
 export function formatUomOption(uom) {
   const measure = uom.measure_name?.trim();
   const pack = uom.full_name || uom.uom_type || `Unit ${uom.id}`;
@@ -578,6 +588,7 @@ export const ProductFormFields = memo(function ProductFormFields({
   const serializedInventoryEnabled = Boolean(
     capabilities?.module_settings?.sales?.serialized_inventory_enabled,
   );
+  const openingStockLocations = availableStockLocations(capabilities);
   const multiBranch = isMultiBranchCatalog(capabilities);
   // Branch-limited users never choose scope; their products belong to their branch.
   const showCatalogScope = multiBranch && isOrgWide() && branches.length > 1;
@@ -1172,26 +1183,42 @@ export const ProductFormFields = memo(function ProductFormFields({
             productCode={mode === "edit" ? form.product_code : null}
             includeShelfLocation={includeShelfLocation}
             hotelCatalogue={hotelCatalogue}
-            availableLocations={availableStockLocations(capabilities)}
+            availableLocations={openingStockLocations}
           />
           {mode === "create" && form.track_imei ? (
             <div className="md:col-span-2 xl:col-span-3 grid gap-3 rounded-lg border border-blue-200 bg-blue-50/50 p-4">
               <p className="text-sm font-medium text-slate-800">Opening device IMEIs</p>
               <p className="text-xs text-slate-600">
                 Add one IMEI for each device, or import CSV / Excel with one IMEI per row.
-                The count must match the opening stock quantity at the selected branch.
+                Opening stock counts update automatically from each location&apos;s IMEI list.
               </p>
               <div className="grid gap-3 md:grid-cols-2">
                 <SerializedImeiInput
                   label="Shop device IMEIs"
                   value={form.opening_shop_imeis}
-                  onChange={(value) => onChange("opening_shop_imeis", value)}
+                  onChange={(value) => {
+                    onChange("opening_shop_imeis", value);
+                    for (const [field, count] of Object.entries(
+                      serializedOpeningStockFields(value, "shop", selectedUom),
+                    )) {
+                      onChange(field, count);
+                    }
+                  }}
                 />
-                <SerializedImeiInput
-                  label="Store / warehouse device IMEIs"
-                  value={form.opening_store_imeis}
-                  onChange={(value) => onChange("opening_store_imeis", value)}
-                />
+                {openingStockLocations.includes("store") ? (
+                  <SerializedImeiInput
+                    label="Store / warehouse device IMEIs"
+                    value={form.opening_store_imeis}
+                    onChange={(value) => {
+                      onChange("opening_store_imeis", value);
+                      for (const [field, count] of Object.entries(
+                        serializedOpeningStockFields(value, "store", selectedUom),
+                      )) {
+                        onChange(field, count);
+                      }
+                    }}
+                  />
+                ) : null}
               </div>
             </div>
           ) : null}

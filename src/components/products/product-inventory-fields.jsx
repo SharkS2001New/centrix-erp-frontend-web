@@ -8,6 +8,7 @@ import {
 } from "@/components/products/adjust-stock-guide-modal";
 import {
   fullPackageLabel,
+  uomIsFullPackageOnly,
   smallPackagingLabel,
   uomConversionSummary,
   uomHasFullPack,
@@ -252,7 +253,10 @@ export function resolveOpeningStockBranchId(form, user) {
 export function stockBaseFromForm(form, location, uom) {
   const loc = location === "shop" ? "shop" : "store";
   const stockUom = form.sell_by_amount ? uomForAmountStock(uom) : uom;
-  if (!stockUom || !uomHasFullPack(stockUom)) {
+  if (
+    !stockUom ||
+    (!uomHasFullPack(stockUom) && !uomIsFullPackageOnly(stockUom))
+  ) {
     return Number(form[`${loc}_stock_small`] ?? 0);
   }
   return stockTakeCountsToBase(

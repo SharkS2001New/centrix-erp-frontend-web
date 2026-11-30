@@ -262,7 +262,7 @@ export function ProductsNewScreen() {
       clearDraft();
       exitTo(`/products/${encodeURIComponent(code)}`);
     } catch (e) {
-      setFormError(e instanceof ApiError ? e.message : "Failed to save product");
+      setFormError(e instanceof Error ? e.message : "Failed to save product");
     } finally {
       setSaving(false);
     }

@@ -4,6 +4,7 @@ import {
   buildProductBody,
   parseImeiRows,
   productToForm,
+  serializedOpeningStockFields,
   validateRetailPackage,
 } from "@/components/products/product-form";
 import { stockBaseFromForm } from "@/components/products/product-inventory-fields";
@@ -15,8 +16,91 @@ const liquidUom = {
   small_packaging_label: "ml",
   uom_type: "bottle",
 };
+const pieceUom = {
+  id: 1,
+  conversion_factor: 1,
+  full_name: "Piece",
+  small_packaging_label: "pcs",
+  uom_type: "piece",
+};
+const fullOnlyPieceUom = {
+  ...pieceUom,
+  uses_small_packaging: false,
+};
 
 describe("product sell-by-amount configuration", () => {
+  it("derives shop and store opening quantities from their IMEI lists", () => {
+    const imeis = "356789012345678\n356789012345679";
+    const shopFields = serializedOpeningStockFields(imeis, "shop", pieceUom);
+    const storeFields = serializedOpeningStockFields(imeis, "store", pieceUom);
+
+    expect(shopFields).toEqual({
+      shop_stock_full: "0",
+      shop_stock_middle: "0",
+      shop_stock_small: "2",
+    });
+    expect(storeFields).toEqual({
+      store_stock_full: "0",
+      store_stock_middle: "0",
+      store_stock_small: "2",
+    });
+
+    const body = buildProductBody(
+      {
+        ...EMPTY_PRODUCT_FORM,
+        product_code: "PHONE-1",
+        product_name: "Phone",
+        subcategory_id: "1",
+        unit_id: "1",
+        unit_price: "500",
+        vat_id: "1",
+        track_imei: true,
+        manage_stock: true,
+        opening_shop_imeis: imeis,
+        opening_store_imeis: imeis,
+        ...shopFields,
+        ...storeFields,
+      },
+      pieceUom,
+      { openingStockBranchId: 3 },
+    );
+
+    expect(body.opening_stock.shop_quantity).toBe(2);
+    expect(body.opening_stock.store_quantity).toBe(2);
+  });
+
+  it("counts full-package-only piece stock as the serialized device quantity", () => {
+    const imeis = "356789012345678\n356789012345679";
+    const shopFields = serializedOpeningStockFields(imeis, "shop", fullOnlyPieceUom);
+
+    expect(shopFields).toEqual({
+      shop_stock_full: "2",
+      shop_stock_middle: "0",
+      shop_stock_small: "0",
+    });
+
+    const body = buildProductBody(
+      {
+        ...EMPTY_PRODUCT_FORM,
+        product_code: "PHONE-FULL-ONLY",
+        product_name: "Phone",
+        subcategory_id: "1",
+        unit_id: "1",
+        unit_price: "500",
+        vat_id: "1",
+        track_imei: true,
+        manage_stock: true,
+        opening_shop_imeis: imeis,
+        ...shopFields,
+      },
+      fullOnlyPieceUom,
+      { openingStockBranchId: 3 },
+    );
+
+    expect(body.opening_stock.shop_quantity).toBe(2);
+    expect(body.opening_stock.shop_units).toHaveLength(2);
+  });
+
   it("builds opening stock device rows without changing ordinary product bodies", () => {
     const form = {
       ...EMPTY_PRODUCT_FORM,

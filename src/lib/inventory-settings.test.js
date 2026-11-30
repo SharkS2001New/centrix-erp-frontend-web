@@ -44,6 +44,35 @@ describe("stock location settings", () => {
     });
   });
 
+  it("keeps small-shop organizations on Shop despite stale or conflicting stock settings", () => {
+    expect(
+      availableStockLocations({
+        deployment_profile: "small_shop",
+        module_settings: {
+          sales: {
+            allow_sell_from_shop: true,
+            allow_sell_from_store: true,
+            retail_shop_wholesale_store_stock: true,
+          },
+        },
+      }),
+    ).toEqual(["shop"]);
+  });
+
+  it("treats string false values as disabled location settings", () => {
+    expect(
+      availableStockLocations({
+        module_settings: {
+          sales: {
+            allow_sell_from_shop: "true",
+            allow_sell_from_store: "false",
+            retail_shop_wholesale_store_stock: "false",
+          },
+        },
+      }),
+    ).toEqual(["shop"]);
+  });
+
   it("limits store-only organizations to store", () => {
     const settings = { allow_sell_from_shop: false, allow_sell_from_store: true };
 

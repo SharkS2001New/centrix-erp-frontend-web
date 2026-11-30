@@ -11,21 +11,32 @@ function salesSettingsFrom(source) {
   return source;
 }
 
+function settingEnabled(value) {
+  if (typeof value === "string") {
+    return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
+  }
+  return value === true || value === 1;
+}
+
 export function isSerializedInventoryEnabled(source) {
   return Boolean(salesSettingsFrom(source)?.serialized_inventory_enabled);
 }
 
 export function availableStockLocations(source) {
+  if (String(source?.deployment_profile ?? "").trim().toLowerCase() === "small_shop") {
+    return ["shop"];
+  }
+
   const sales = salesSettingsFrom(source);
   if (!sales) return ["shop", "store"];
 
-  if (sales.retail_shop_wholesale_store_stock === true) return ["shop", "store"];
+  if (settingEnabled(sales.retail_shop_wholesale_store_stock)) return ["shop", "store"];
 
   const allowShop =
     Object.prototype.hasOwnProperty.call(sales, "allow_sell_from_shop")
-      ? Boolean(sales.allow_sell_from_shop)
+      ? settingEnabled(sales.allow_sell_from_shop)
       : true;
-  const allowStore = Boolean(sales.allow_sell_from_store);
+  const allowStore = settingEnabled(sales.allow_sell_from_store);
 
   if (allowShop && allowStore) return ["shop", "store"];
   if (allowStore) return ["store"];
