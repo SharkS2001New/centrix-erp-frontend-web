@@ -14,6 +14,7 @@ import {
   normalizePricingTiers,
   pricingTiersToApi,
   smallPackagingLabel,
+  uomIsFullPackageOnly,
   uomIsLiquidMeasure,
   uomHasFullPack,
 } from "@/lib/uom-packaging";
@@ -117,6 +118,20 @@ export function formatUomOption(uom) {
     return `${prefix}${pack} (1 = ${factor} ${small})`;
   }
   return `${prefix}${small}`;
+}
+
+export function availableProductUoms(
+  uoms,
+  { retailPricingEnabled, hotelCatalogue, existingUomId } = {},
+) {
+  if (retailPricingEnabled || hotelCatalogue) return uoms;
+
+  const fullPackageUoms = uoms.filter(uomIsFullPackageOnly);
+  const existingUom = uoms.find((uom) => String(uom.id) === String(existingUomId));
+  if (existingUom && !uomIsFullPackageOnly(existingUom)) {
+    fullPackageUoms.push(existingUom);
+  }
+  return fullPackageUoms;
 }
 
 export function subcategoryLabel(sub, categoryById) {
@@ -603,6 +618,15 @@ export const ProductFormFields = memo(function ProductFormFields({
     () => uoms.filter((u) => u.is_active !== false && u.is_active !== 0),
     [uoms],
   );
+  const productUoms = useMemo(
+    () =>
+      availableProductUoms(activeUoms, {
+        retailPricingEnabled,
+        hotelCatalogue,
+        existingUomId: mode === "edit" ? form.unit_id : null,
+      }),
+    [activeUoms, form.unit_id, hotelCatalogue, mode, retailPricingEnabled],
+  );
 
   const selectedUom = useMemo(
     () => activeUoms.find((u) => String(u.id) === String(form.unit_id)) ?? null,
@@ -627,7 +651,7 @@ export const ProductFormFields = memo(function ProductFormFields({
     if (hotelCatalogue) {
       const preferred = ["plate", "portion", "glass", "bottle", "piece", "cup", "shot"];
       for (const type of preferred) {
-        const match = activeUoms.find(
+        const match = productUoms.find(
           (u) =>
             Number(u.conversion_factor ?? 1) === 1 &&
             String(u.uom_type ?? "").toLowerCase() === type,
@@ -635,8 +659,8 @@ export const ProductFormFields = memo(function ProductFormFields({
         if (match) return match;
       }
     }
-    return activeUoms.find((u) => Number(u.conversion_factor ?? 1) === 1) ?? activeUoms[0] ?? null;
-  }, [activeUoms, hotelCatalogue]);
+    return productUoms.find((u) => Number(u.conversion_factor ?? 1) === 1) ?? productUoms[0] ?? null;
+  }, [hotelCatalogue, productUoms]);
 
   const subcategoryOptions = useMemo(
     () => [
@@ -663,12 +687,12 @@ export const ProductFormFields = memo(function ProductFormFields({
   const uomOptions = useMemo(
     () => [
       { value: "", label: "Select unit" },
-      ...activeUoms.map((u) => ({
+      ...productUoms.map((u) => ({
         value: String(u.id),
         label: formatUomOption(u),
       })),
     ],
-    [activeUoms],
+    [productUoms],
   );
 
   const vatOptions = useMemo(
@@ -815,6 +839,15 @@ export const ProductFormFields = memo(function ProductFormFields({
           loading={refsLoading && uomOptions.length === 0}
           inputClassName={inputClassName()}
         />
+        {!retailPricingEnabled && !hotelCatalogue ? (
+          <p className="mt-1 text-xs text-slate-500">
+            Retail is off, so products use full-package-only units. Existing products keep their
+            current unit unless you change it.
+            {mode === "create" && productUoms.length === 0
+              ? " Add a full-package-only unit in UOM settings first."
+              : ""}
+          </p>
+        ) : null}
         {suggestedUom && !form.unit_id ? (
           <button
             type="button"

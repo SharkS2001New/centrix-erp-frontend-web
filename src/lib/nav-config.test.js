@@ -16,6 +16,30 @@ describe("products navigation active state", () => {
     expect(isNavItemActive(catalogueItem, "/products/ABC123")).toBe(true);
   });
 
+  describe("retail package settings navigation", () => {
+    const item = navSections
+      .find((section) => section.id === "products")
+      .items.find((navItem) => navItem.href === "/retail-package-settings");
+
+    it("hides the link when retail pricing is disabled", () => {
+      expect(
+        isNavItemVisible(item, {
+          capabilities: { module_settings: { sales: { enable_retail_pricing: false } } },
+          hasPermission: () => true,
+        }),
+      ).toBe(false);
+    });
+
+    it("shows the link when retail pricing is enabled and permission is granted", () => {
+      expect(
+        isNavItemVisible(item, {
+          capabilities: { module_settings: { sales: { enable_retail_pricing: true } } },
+          hasPermission: () => true,
+        }),
+      ).toBe(true);
+    });
+  });
+
   describe("Backoffice till operations navigation", () => {
     const capabilities = {
       modules: { "sales.backend": true, "sales.pos": false },

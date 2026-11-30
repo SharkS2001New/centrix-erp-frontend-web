@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_PRODUCT_FORM,
+  availableProductUoms,
   buildProductBody,
   parseImeiRows,
   productToForm,
@@ -27,6 +28,45 @@ const fullOnlyPieceUom = {
   ...pieceUom,
   uses_small_packaging: false,
 };
+
+describe("product UOM options", () => {
+  it("restricts new products to full-package-only UOMs when retail is off", () => {
+    expect(
+      availableProductUoms([pieceUom, fullOnlyPieceUom, liquidUom], {
+        retailPricingEnabled: false,
+        hotelCatalogue: false,
+      }),
+    ).toEqual([fullOnlyPieceUom]);
+  });
+
+  it("preserves the current legacy UOM while hiding other non-full-package UOMs", () => {
+    expect(
+      availableProductUoms([pieceUom, fullOnlyPieceUom, liquidUom], {
+        retailPricingEnabled: false,
+        hotelCatalogue: false,
+        existingUomId: liquidUom.id,
+      }),
+    ).toEqual([fullOnlyPieceUom, liquidUom]);
+  });
+
+  it("does not apply the retail UOM restriction to hotel catalogues", () => {
+    expect(
+      availableProductUoms([pieceUom, fullOnlyPieceUom], {
+        retailPricingEnabled: false,
+        hotelCatalogue: true,
+      }),
+    ).toEqual([pieceUom, fullOnlyPieceUom]);
+  });
+
+  it("keeps all active UOM choices when retail pricing is enabled", () => {
+    expect(
+      availableProductUoms([pieceUom, fullOnlyPieceUom], {
+        retailPricingEnabled: true,
+        hotelCatalogue: false,
+      }),
+    ).toEqual([pieceUom, fullOnlyPieceUom]);
+  });
+});
 
 describe("product sell-by-amount configuration", () => {
   it("derives shop and store opening quantities from their IMEI lists", () => {

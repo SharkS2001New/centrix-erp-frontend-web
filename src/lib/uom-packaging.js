@@ -174,6 +174,38 @@ export function uomIsFullPackageOnly(uom) {
   return !uomUsesSmallPackaging(uom) && !uomHasMiddlePack(uom);
 }
 
+export function fullPackageOnlyUomImportRows(rows) {
+  return rows.map((row) => ({
+    ...row,
+    uses_small_packaging: false,
+    has_middle_pack: false,
+    small_packaging_label: String(row.full_name ?? row.small_packaging_label ?? "unit")
+      .trim()
+      .toLowerCase(),
+    middle_packaging_label: null,
+    middle_factor: null,
+    conversion_factor: 1,
+    is_base_unit: true,
+  }));
+}
+
+export function preservedUomUpdatePayload(uom, isActive) {
+  const conversionFactor = Number(uom.conversion_factor ?? 1);
+  return {
+    full_name: uom.full_name,
+    measure_name: uom.measure_name ?? null,
+    uses_small_packaging: uomUsesSmallPackaging(uom),
+    small_packaging_label:
+      uom.small_packaging_label ?? defaultSmallLabelForType(uom.uom_type),
+    middle_packaging_label: uom.middle_packaging_label ?? null,
+    middle_factor: uom.middle_factor ?? null,
+    uom_type: uom.uom_type,
+    conversion_factor: conversionFactor,
+    is_base_unit: uom.is_base_unit ?? conversionFactor === 1,
+    is_active: isActive,
+  };
+}
+
 export function uomUsesMiddleAsBase(uom) {
   return !uomUsesSmallPackaging(uom) && uomHasMiddlePack(uom);
 }

@@ -3,7 +3,18 @@ import { ITEMS_CURRENTLY_IN_STOCK_LABEL } from "@/lib/inventory-routes";
 import { canViewReport, ORDER_QUEUE_VIEW_PERMISSIONS, P } from "@/lib/permission-codes";
 import { hasOperationalModule, shouldHideOrgAdminFromPlatformSuperAdmin } from "@/lib/admin-scope";
 import { anyReportsModuleEnabled, isModuleEnabledForNav } from "@/lib/module-registry";
-import { shouldShowMobileLoadingSheets, shouldShowMobileFieldAttendance, shouldShowMobilePickingLists, shouldShowMobileTripCharts, shouldShowMobileFleetNav, isOrgMobileSalesEnabled, isVouchersEnabled, isRedeemablePointsEnabled, shouldShowLoadingListNav } from "@/lib/sales-settings";
+import {
+  mergeSalesSettings,
+  shouldShowMobileLoadingSheets,
+  shouldShowMobileFieldAttendance,
+  shouldShowMobilePickingLists,
+  shouldShowMobileTripCharts,
+  shouldShowMobileFleetNav,
+  isOrgMobileSalesEnabled,
+  isVouchersEnabled,
+  isRedeemablePointsEnabled,
+  shouldShowLoadingListNav,
+} from "@/lib/sales-settings";
 import { isMultiBranchCatalog } from "@/lib/catalog-scope";
 import { isSerializedInventoryEnabled } from "@/lib/inventory-settings";
 import { userHasMobileChannel } from "@/lib/mobile-order-scope";
@@ -61,7 +72,7 @@ function buildReportNavItems() {
   ];
 }
 
-/** @typedef {{ href: string, label: string, icon?: string, module?: string | null, moduleAny?: string[], permission?: string, permissionAny?: string[], exact?: boolean, excludePaths?: string[], ordersNav?: boolean, mobileOrdersNav?: boolean, requireTillFloat?: boolean, requireTillOperations?: boolean, requireAdmin?: boolean, requireOperationalModule?: boolean, superAdminOnly?: boolean, orgAdminOnly?: boolean, requireNativeAccounting?: boolean, requireExternalAccounting?: boolean, requireHrCashAdvances?: boolean, requireHrPayroll?: boolean, requireSalesVouchers?: boolean, requireRedeemablePoints?: boolean, requireKraDevice?: boolean, requirePlatformKra?: boolean, requirePlatformMpesa?: boolean, requirePlatformInvestors?: boolean, requireShopDebtors?: boolean, hideWhenRouteOnlyCustomers?: boolean, hideWhenCentrixPayments?: boolean, group?: string, reportKey?: string, requireLoadingListNav?: boolean, requireMobilePickingListNav?: boolean, requireMobileTripChartNav?: boolean, requireMobileFleetNav?: boolean, requireHospitalityService?: string }} NavItem */
+/** @typedef {{ href: string, label: string, icon?: string, module?: string | null, moduleAny?: string[], permission?: string, permissionAny?: string[], exact?: boolean, excludePaths?: string[], ordersNav?: boolean, mobileOrdersNav?: boolean, requireTillFloat?: boolean, requireTillOperations?: boolean, requireRetailPricing?: boolean, requireAdmin?: boolean, requireOperationalModule?: boolean, superAdminOnly?: boolean, orgAdminOnly?: boolean, requireNativeAccounting?: boolean, requireExternalAccounting?: boolean, requireHrCashAdvances?: boolean, requireHrPayroll?: boolean, requireSalesVouchers?: boolean, requireRedeemablePoints?: boolean, requireKraDevice?: boolean, requirePlatformKra?: boolean, requirePlatformMpesa?: boolean, requirePlatformInvestors?: boolean, requireShopDebtors?: boolean, hideWhenRouteOnlyCustomers?: boolean, hideWhenCentrixPayments?: boolean, group?: string, reportKey?: string, requireLoadingListNav?: boolean, requireMobilePickingListNav?: boolean, requireMobileTripChartNav?: boolean, requireMobileFleetNav?: boolean, requireHospitalityService?: string }} NavItem */
 
 /** @typedef {{ id: string, label?: string, icon?: string, module?: string | null, collapsible?: boolean, superAdminOnly?: boolean, variant?: "link", requireUserMobileChannel?: boolean, requireOrgMobileSales?: boolean, requireHospitalityIndustry?: boolean, items: NavItem[] }} NavSection */
 
@@ -148,6 +159,7 @@ const NAV_SECTION_DEFINITIONS = [
         label: "Retail packages",
         module: null,
         permission: P.catalogue.retail_packages.view,
+        requireRetailPricing: true,
       },
     ],
   },
@@ -1697,6 +1709,12 @@ export function isNavItemVisible(item, { isModuleEnabled, hasPermission, hasNavP
     return false;
   }
   if (!isSidebarFeatureEnabled(capabilities, item.sidebarFeatureKey ?? item.href)) return false;
+  if (
+    item.requireRetailPricing &&
+    !mergeSalesSettings(capabilities?.module_settings).enable_retail_pricing
+  ) {
+    return false;
+  }
   if (item.superAdminOnly && !superAdmin()) return false;
   if (
     item.platformPermission &&

@@ -7,8 +7,10 @@ import { useAuth } from "@/contexts/auth-context";
 import { useTabWorkspace } from "@/contexts/tab-workspace-context";
 import { useTabAwareDataLoad } from "@/contexts/tab-pane-activity-context";
 import { isHotelCatalogueContext } from "@/lib/catalog-mode";
+import { mergeSalesSettings } from "@/lib/sales-settings";
 import {
   defaultSmallLabelForType,
+  fullPackageOnlyUomImportRows,
   hospitalityUomTypeOptions,
   HOSPITALITY_UOM_QUICK_PRESETS,
   uomCategory,
@@ -20,6 +22,7 @@ import {
   uomStockReportExamples,
   uomUsesMiddleAsBase,
   uomUsesSmallPackaging,
+  preservedUomUpdatePayload,
   UOM_TYPE_FILTER_OPTIONS,
   UOM_TYPE_OPTIONS,
 } from "@/lib/uom-packaging";
@@ -161,6 +164,10 @@ export function UomsScreen() {
   const { user, capabilities } = useAuth();
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
+  const retailPricingEnabled = Boolean(
+    mergeSalesSettings(capabilities?.module_settings).enable_retail_pricing,
+  );
+  const retailUomLock = !hotelCatalogue && !retailPricingEnabled;
   const confirm = useConfirm();
   const [uoms, setUoms] = useState([]);
   const [productCountByUom, setProductCountByUom] = useState(() => new Map());
@@ -275,12 +282,22 @@ export function UomsScreen() {
   const hotelSimpleMode = hotelCatalogue && !form.hotel_advanced_case && !fullPackageOnly;
   const formFactor = fullPackageOnly ? 1 : uomConversionFactor(form.conversion_factor);
   const fullSectionNum = form.has_middle_pack ? 3 : 2;
+  const lockExistingUom = retailUomLock && drawerMode === "edit";
 
   function openCreateDrawer() {
     setDrawerMode("create");
     setEditingId(null);
     setForm({
       ...EMPTY_FORM,
+      ...(retailUomLock
+        ? {
+            uses_small_packaging: false,
+            has_middle_pack: false,
+            middle_packaging_label: "",
+            middle_factor: "",
+            conversion_factor: "1",
+          }
+        : {}),
       ...(hotelCatalogue
         ? {
             full_name: "Piece",
@@ -355,6 +372,12 @@ export function UomsScreen() {
     e.preventDefault();
     setFormError(null);
     setSaving(true);
+    const existingUom = lockExistingUom ? uomById.get(String(editingId)) : null;
+    if (lockExistingUom && !existingUom) {
+      setFormError("This unit could not be found. Refresh the list and try again.");
+      setSaving(false);
+      return;
+    }
     const hotelSimple = hotelCatalogue && !form.hotel_advanced_case && form.uses_small_packaging !== false;
     const smallBreakdownDisabledSave = form.uses_small_packaging === false;
     const hasMiddle = Boolean(form.has_middle_pack && form.middle_packaging_label.trim());
@@ -364,28 +387,30 @@ export function UomsScreen() {
       !hotelSimple &&
       hasMiddle;
     const name = form.full_name.trim() || form.small_packaging_label.trim();
-    const body = {
-      full_name: name,
-      measure_name: form.measure_name.trim() || null,
-      uses_small_packaging: !smallBreakdownDisabledSave,
-      small_packaging_label:
-        form.small_packaging_label.trim() ||
-        defaultSmallLabelForType(form.uom_type) ||
-        name.toLowerCase(),
-      middle_packaging_label: useMiddle ? form.middle_packaging_label.trim() : null,
-      middle_factor:
-        useMiddle
-          ? smallBreakdownDisabledSave
-            ? 1
-            : form.middle_factor !== ""
-              ? parseFloat(form.middle_factor)
-              : null
-          : null,
-      uom_type: form.uom_type.trim(),
-      conversion_factor: conversionFactor,
-      is_base_unit: conversionFactor === 1,
-      is_active: form.is_active,
-    };
+    const body = lockExistingUom && existingUom
+      ? preservedUomUpdatePayload(existingUom, form.is_active)
+      : {
+          full_name: name,
+          measure_name: form.measure_name.trim() || null,
+          uses_small_packaging: !smallBreakdownDisabledSave,
+          small_packaging_label:
+            form.small_packaging_label.trim() ||
+            defaultSmallLabelForType(form.uom_type) ||
+            name.toLowerCase(),
+          middle_packaging_label: useMiddle ? form.middle_packaging_label.trim() : null,
+          middle_factor:
+            useMiddle
+              ? smallBreakdownDisabledSave
+                ? 1
+                : form.middle_factor !== ""
+                  ? parseFloat(form.middle_factor)
+                  : null
+              : null,
+          uom_type: form.uom_type.trim(),
+          conversion_factor: conversionFactor,
+          is_base_unit: conversionFactor === 1,
+          is_active: form.is_active,
+        };
     try {
       if (drawerMode === "create") {
         await apiRequest("/uoms", { method: "POST", body });
@@ -522,28 +547,42 @@ export function UomsScreen() {
             description={
               hotelCatalogue
                 ? "Upload CSV or Excel with full_name, uom_type, and conversion_factor (usually 1 for serving units)."
+                : retailUomLock
+                  ? "Imports create full-package-only units. Packaging breakdown fields in the file are ignored."
                 : "Upload CSV or Excel with measure_name, full_name, conversion_factor, uom_type, and optional packaging labels."
             }
-            sampleHeaders={[
-              "measure_name",
-              "full_name",
-              "uses_small_packaging",
-              "small_packaging_label",
-              "middle_packaging_label",
-              "middle_factor",
-              "conversion_factor",
-              "uom_type",
-              "is_active",
-            ]}
+            sampleHeaders={
+              retailUomLock
+                ? ["measure_name", "full_name", "uom_type", "is_active"]
+                : [
+                    "measure_name",
+                    "full_name",
+                    "uses_small_packaging",
+                    "small_packaging_label",
+                    "middle_packaging_label",
+                    "middle_factor",
+                    "conversion_factor",
+                    "uom_type",
+                    "is_active",
+                  ]
+            }
             sampleRow={
-              hotelCatalogue
-                ? ["", "Plate", "true", "plate", "", "", "1", "plate", "true"]
-                : ["Piece", "Piece", "true", "piece", "", "", "1", "piece", "true"]
+              retailUomLock
+                ? ["", "Piece", "piece", "true"]
+                : hotelCatalogue
+                  ? ["", "Plate", "true", "plate", "", "", "1", "plate", "true"]
+                  : ["Piece", "Piece", "true", "piece", "", "", "1", "piece", "true"]
             }
             apiPath="/uoms/import-batch"
-            normalizeRows={(rows) =>
-              filterNonEmptyImportRows(rows, hotelCatalogue ? ["full_name"] : ["measure_name"])
-            }
+            normalizeRows={(rows) => {
+              const normalizedRows = filterNonEmptyImportRows(
+                rows,
+                hotelCatalogue || retailUomLock ? ["full_name"] : ["measure_name"],
+              );
+              return retailUomLock
+                ? fullPackageOnlyUomImportRows(normalizedRows)
+                : normalizedRows;
+            }}
             onImported={loadData}
             importPage="uoms"
           />
@@ -703,6 +742,13 @@ export function UomsScreen() {
             : "Save changes"
         }
       >
+        {retailUomLock ? (
+          <p className="mb-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+            {drawerMode === "create"
+              ? "Retail is off. New units are full-package-only."
+              : "Retail is off. This existing unit's package setup is preserved and will not be converted."}
+          </p>
+        ) : null}
         {hotelCatalogue && drawerMode === "create" ? (
           <div className="mb-3">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -723,7 +769,7 @@ export function UomsScreen() {
           </div>
         ) : null}
 
-        {!hotelSimpleMode ? (
+        {!lockExistingUom && !hotelSimpleMode ? (
           <Field label="Measure name (optional)">
             <input
               type="text"
@@ -739,7 +785,11 @@ export function UomsScreen() {
           </Field>
         ) : null}
 
-        {hotelSimpleMode ? (
+        {lockExistingUom ? (
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+            Existing package setup: <span className="font-medium">{uomHierarchyChain(uomFromForm(form))}</span>
+          </div>
+        ) : hotelSimpleMode ? (
           <>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Unit name" required>
@@ -791,20 +841,24 @@ export function UomsScreen() {
           </>
         ) : (
           <>
-        <Toggle
-          label={
-            hotelCatalogue
-              ? "Break into smaller sell units (bottles, portions, etc.)"
-              : "Use small unit breakdown (pieces, kg, litres, etc.)"
-          }
-          checked={form.uses_small_packaging !== false}
-          onChange={(v) => updateField("uses_small_packaging", v)}
-        />
-        <p className="-mt-2 text-[11px] leading-relaxed text-slate-500">
-          {hotelCatalogue
-            ? "Turn off for items sold only as a whole case on Hotel POS — e.g. a sealed crate with no single-bottle breakout."
-            : "Turn off when there is no smaller sellable unit. You can still enable a middle package for retail sales, such as Outers within Cartons."}
-        </p>
+        {!retailUomLock ? (
+          <>
+            <Toggle
+              label={
+                hotelCatalogue
+                  ? "Break into smaller sell units (bottles, portions, etc.)"
+                  : "Use small unit breakdown (pieces, kg, litres, etc.)"
+              }
+              checked={form.uses_small_packaging !== false}
+              onChange={(v) => updateField("uses_small_packaging", v)}
+            />
+            <p className="-mt-2 text-[11px] leading-relaxed text-slate-500">
+              {hotelCatalogue
+                ? "Turn off for items sold only as a whole case on Hotel POS — e.g. a sealed crate with no single-bottle breakout."
+                : "Turn off when there is no smaller sellable unit. You can still enable a middle package for retail sales, such as Outers within Cartons."}
+            </p>
+          </>
+        ) : null}
 
         {smallBreakdownDisabled ? (
           <>
@@ -837,7 +891,7 @@ export function UomsScreen() {
                 ? `Stock is counted and sold in ${form.full_name || "full packages"} only.`
                 : `Stock and retail are counted in ${form.middle_packaging_label || "the middle package"}; wholesale is counted in ${form.full_name || "the full package"}.`}
             </p>
-            {!hotelCatalogue ? (
+            {!hotelCatalogue && !retailUomLock ? (
               <>
                 <Toggle
                   label="Use middle package (e.g. outers within cartons)"
