@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
+import { downloadBlob } from "@/components/catalog/catalog-import-export-shared";
 import {
+  imeiCsvSample,
   parseImeiRows,
   parseReconciliationImeiRows,
   readSerializedImeiExcelFile,
@@ -63,6 +65,13 @@ export function SerializedStockReconciliation({ productCode, branches = [], onEn
     }
   }
 
+  function downloadSampleCsv() {
+    downloadBlob(
+      new Blob([imeiCsvSample("reconciliation")], { type: "text/csv;charset=utf-8" }),
+      "imei-reconciliation-sample.csv",
+    );
+  }
+
   async function reconcile(event) {
     event.preventDefault();
     setError("");
@@ -101,6 +110,9 @@ export function SerializedStockReconciliation({ productCode, branches = [], onEn
       </p>
       <p className="mt-1 text-xs text-slate-500">
         Branches: {branches.map((branch) => `${branch.branch_name ?? branch.name} (${branch.id})`).join(", ") || "use branch IDs from Branch settings"}.
+      </p>
+      <p className="mt-1 text-xs text-slate-500">
+        CSV columns: <code>branch_id,location,IMEI</code>. Use <code>shop</code> or <code>store</code>; replace the sample branch, location, and IMEI with your actual values.
       </p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-xs font-medium text-slate-700">
@@ -163,16 +175,26 @@ export function SerializedStockReconciliation({ productCode, branches = [], onEn
         >
           Add device
         </button>
-        <label className="cursor-pointer text-xs font-medium text-[#185FA5] hover:underline">
-          Import CSV / Excel
-          <input
-            type="file"
-            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            onChange={importFile}
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={downloadSampleCsv}
             disabled={saving}
-            className="sr-only"
-          />
-        </label>
+            className="text-xs font-medium text-slate-600 hover:underline disabled:opacity-50"
+          >
+            Download sample CSV
+          </button>
+          <label className="cursor-pointer text-xs font-medium text-[#185FA5] hover:underline">
+            Import CSV / Excel
+            <input
+              type="file"
+              accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              onChange={importFile}
+              disabled={saving}
+              className="sr-only"
+            />
+          </label>
+        </div>
       </div>
       <p className="mt-2 text-xs text-slate-500">
         {units.length} device{units.length === 1 ? "" : "s"} entered. CSV columns: branch_id, location, imei.

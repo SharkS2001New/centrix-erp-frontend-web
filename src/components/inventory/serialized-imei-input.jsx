@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from "react";
 import {
+  imeiCsvSample,
   parseImeiRows,
   readSerializedImeiExcelFile,
 } from "@/lib/serialized-imei-import";
+import { downloadBlob } from "@/components/catalog/catalog-import-export-shared";
 
 export function SerializedImeiInput({
   label = "Device IMEIs",
@@ -72,6 +74,13 @@ export function SerializedImeiInput({
     }
   }
 
+  function downloadSampleCsv() {
+    downloadBlob(
+      new Blob([imeiCsvSample()], { type: "text/csv;charset=utf-8" }),
+      "imei-import-sample.csv",
+    );
+  }
+
   return (
     <div className="space-y-2">
       <label className="block text-xs font-medium text-slate-700">{label}</label>
@@ -111,17 +120,30 @@ export function SerializedImeiInput({
         <p className="text-[11px] text-slate-500">
           {parsedValue.rows.length} device{parsedValue.rows.length === 1 ? "" : "s"} entered.
         </p>
-        <label className="cursor-pointer text-xs font-medium text-[#185FA5] hover:underline">
-          Import CSV / Excel
-          <input
-            type="file"
-            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            className="sr-only"
-            onChange={importFile}
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={downloadSampleCsv}
             disabled={disabled}
-          />
-        </label>
+            className="text-xs font-medium text-slate-600 hover:underline disabled:opacity-50"
+          >
+            Download sample CSV
+          </button>
+          <label className="cursor-pointer text-xs font-medium text-[#185FA5] hover:underline">
+            Import CSV / Excel
+            <input
+              type="file"
+              accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              className="sr-only"
+              onChange={importFile}
+              disabled={disabled}
+            />
+          </label>
+        </div>
       </div>
+      <p className="text-[11px] text-slate-500">
+        CSV needs an <code>IMEI</code> column and one 15-digit IMEI per row. Replace the sample value with a real device IMEI before importing.
+      </p>
       {parsedValue.rows.length > 0 ? (
         <ul className="max-h-36 space-y-1 overflow-y-auto rounded-md border border-slate-200 bg-white p-2">
           {parsedValue.rows.map(({ imei }) => (

@@ -8,6 +8,13 @@ function findColumn(headers, candidates) {
   return headers.find((header) => candidates.includes(normalizeHeader(header)));
 }
 
+export function imeiCsvSample(purpose = "receipt") {
+  if (purpose === "reconciliation") {
+    return "branch_id,location,IMEI\n1,shop,356789012345678\n";
+  }
+  return "IMEI\n356789012345678\n";
+}
+
 export function parseImeiRows(value) {
   const rows = String(value ?? "")
     .replace(/^\uFEFF/, "")
@@ -117,6 +124,9 @@ export function csvTextToRows(value) {
 }
 
 export function imeiSpreadsheetRowsToText(rows, purpose = "receipt") {
+  if (!rows.length) {
+    throw new Error("The spreadsheet needs an IMEI column and at least one device row.");
+  }
   const headers = Object.keys(rows[0] ?? {});
   const imeiColumn = findColumn(headers, ["imei", "primaryimei", "imei1"]);
   const imei2Column = findColumn(headers, ["imei2", "secondaryimei"]);

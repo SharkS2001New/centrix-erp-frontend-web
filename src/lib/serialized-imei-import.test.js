@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   csvTextToRows,
+  imeiCsvSample,
   imeiSpreadsheetRowsToText,
   parseImeiRows,
   parseReconciliationImeiRows,
@@ -8,6 +9,21 @@ import {
 } from "@/lib/serialized-imei-import";
 
 describe("IMEI spreadsheet import", () => {
+  it("provides CSV samples with the required IMEI headers", () => {
+    const receiptSample = imeiCsvSample();
+    expect(receiptSample).toBe("IMEI\n356789012345678\n");
+    expect(imeiSpreadsheetRowsToText(csvTextToRows(receiptSample))).toBe(
+      "356789012345678",
+    );
+
+    const reconciliationSample = imeiCsvSample("reconciliation");
+    expect(reconciliationSample).toBe("branch_id,location,IMEI\n1,shop,356789012345678\n");
+    expect(imeiSpreadsheetRowsToText(
+      csvTextToRows(reconciliationSample),
+      "reconciliation",
+    )).toBe("1,shop,356789012345678");
+  });
+
   it("accepts one unique primary IMEI per device", () => {
     expect(parseImeiRows("356789012345678\n356789012345679")).toEqual([
       { imei: "356789012345678" },
@@ -66,5 +82,7 @@ describe("IMEI spreadsheet import", () => {
   it("rejects workbooks without a primary IMEI column", () => {
     expect(() => imeiSpreadsheetRowsToText([{ serial: "356789012345678" }]))
       .toThrow("The spreadsheet must include an IMEI column.");
+    expect(() => imeiSpreadsheetRowsToText([]))
+      .toThrow("The spreadsheet needs an IMEI column and at least one device row.");
   });
 });
