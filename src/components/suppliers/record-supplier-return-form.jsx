@@ -43,6 +43,7 @@ import {
 import { parseReturnReason, resolveReturnReason } from "@/components/sales/customer-returns-shared";
 import { ReturnReasonFields, isReturnReasonValid } from "@/components/returns/return-reason-fields";
 import { defaultUomMeasureLevel } from "@/components/inventory/damage-measure-select";
+import { SerializedUnitPickerDialog } from "@/components/sales/serialized-unit-picker-dialog";
 
 const RETURN_MODES = {
   LPO: "lpo",
@@ -125,6 +126,7 @@ export function RecordSupplierReturnForm({
   const [loadingMeta, setLoadingMeta] = useState(true);
   const [loadingDocument, setLoadingDocument] = useState(Boolean(editDocumentId));
   const [editStatus, setEditStatus] = useState(null);
+  const [serialPickerLineKey, setSerialPickerLineKey] = useState(null);
 
   useEffect(() => {
     setAddDraft((current) =>
@@ -254,6 +256,9 @@ export function RecordSupplierReturnForm({
             reason: line.reason ?? "",
             uom_label: line.uom_label,
             packaging_label: line.package_type_label ?? line.uom_label,
+            track_imei: Boolean(line.track_imei),
+            conversion_factor: Number(line.conversion_factor ?? 1),
+            serial_units: line.serial_units ?? [],
           })),
         );
       })
@@ -446,16 +451,20 @@ export function RecordSupplierReturnForm({
       existing.add(product.product_code);
       const uom = product.uom ?? uomById.get(product.unit_id);
       const packageType = normalizeSupplierReturnPackageType(defaultUomMeasureLevel(uom));
+      const tracked = Boolean(product.track_imei);
       newLines.push({
         key: newLineKey(),
         product_code: product.product_code,
         product_name: product.product_name,
-        quantity: "1",
-        package_type: packageType,
+        quantity: tracked ? "0" : "1",
+        package_type: tracked ? "pieces" : packageType,
         stock_location: defaultLocation,
         uom_label: product.package_name ?? packageNameFromUom(uom),
         packaging_label: packagingLabelFromProduct(product, uomById),
         reason: reasonScope === REASON_SCOPE.PER_PRODUCT ? "" : "",
+        track_imei: tracked,
+        conversion_factor: Number(product.conversion_factor ?? uom?.conversion_factor ?? 1),
+        serial_units: [],
       });
     }
 
@@ -498,7 +507,7 @@ export function RecordSupplierReturnForm({
     const shopAvail = stockHint?.shop ?? 0;
     const storeAvail = stockHint?.store ?? 0;
 
-    if (mode === RETURN_MODES.MANUAL) {
+    if (mode === RETURN_MODES.MANUAL && !extras.track_imei) {
       const at =
         addDraft.stock_location === STOCK_LOCATION.SHOP ? shopAvail : storeAvail;
       if (qty > at + 0.0001) {
@@ -511,12 +520,13 @@ export function RecordSupplierReturnForm({
       key: newLineKey(),
       product_code,
       product_name,
-      quantity: String(qty),
-      package_type: addDraft.package_type,
+      quantity: extras.track_imei ? "0" : String(qty),
+      package_type: extras.track_imei ? "pieces" : addDraft.package_type,
       stock_location: addDraft.stock_location,
       uom_label,
       packaging_label,
       reason: lineReason,
+      serial_units: [],
       ...extras,
     };
   }
@@ -528,9 +538,10 @@ export function RecordSupplierReturnForm({
       reasonScope === REASON_SCOPE.PER_PRODUCT
         ? resolveReturnReason(addDraft.reasonPreset, addDraft.reasonOther)
         : orderReason;
+    const pendingTracked = Boolean(pendingManual?.track_imei ?? pendingLpoLine?.track_imei);
     setAddError(null);
     setFormError(null);
-    if (!qty || qty <= 0) {
+    if (!pendingTracked && (!qty || qty <= 0)) {
       setAddError("Enter a quantity to return before adding the line.");
       return;
     }
@@ -556,7 +567,12 @@ export function RecordSupplierReturnForm({
         product_name: pendingManual.product_name,
         uom_label: pendingManual.package_name ?? packageNameFromUom(pendingManual.uom),
         packaging_label: packagingLabelFromProduct(pendingManual, uomById),
-        extras: {},
+        extras: {
+          track_imei: Boolean(pendingManual.track_imei),
+          conversion_factor: Number(
+            pendingManual.conversion_factor ?? pendingManual.uom?.conversion_factor ?? 1,
+          ),
+        },
         lineReason: reasonScope === REASON_SCOPE.PER_PRODUCT ? lineReason : "",
       });
       if (!line) return;
@@ -564,7 +580,7 @@ export function RecordSupplierReturnForm({
       setPendingManual(null);
     } else if (pendingLpoLine) {
       const max = Number(pendingLpoLine.max_return_qty ?? 0);
-      if (qty > max + 0.0001) {
+      if (!pendingTracked && qty > max + 0.0001) {
         setAddError(`Quantity cannot exceed ${max} for this LPO line.`);
         return;
       }
@@ -580,6 +596,8 @@ export function RecordSupplierReturnForm({
           received_stock_location: pendingLpoLine.received_stock_location,
           received_location_options: pendingLpoLine.received_location_options,
           received_qty_by_location: pendingLpoLine.received_qty_by_location,
+          track_imei: Boolean(pendingLpoLine.track_imei),
+          conversion_factor: Number(pendingLpoLine.conversion_factor ?? 1),
         },
         lineReason: reasonScope === REASON_SCOPE.PER_PRODUCT ? lineReason : "",
       });
@@ -601,6 +619,25 @@ export function RecordSupplierReturnForm({
     setLines((prev) =>
       prev.map((l) => (l.key === key ? { ...l, ...patch } : l)),
     );
+  }
+
+  function setLineSerialUnits(line, serialUnits) {
+    const factor = Math.max(1, Number(line.conversion_factor ?? 1));
+    const quantity =
+      lpoNo
+        ? serialUnits.length / factor
+        : serialUnits.length;
+    updateLine(line.key, {
+      serial_units: serialUnits,
+      quantity: String(Number(quantity.toFixed(6))),
+    });
+  }
+
+  function addSerialUnitToLine(line, unit) {
+    const selected = line.serial_units ?? [];
+    if (selected.some((existing) => Number(existing.id) === Number(unit.id))) return;
+    setLineSerialUnits(line, [...selected, unit]);
+    setSerialPickerLineKey(null);
   }
 
   function removeLine(key) {
@@ -651,6 +688,13 @@ export function RecordSupplierReturnForm({
 
     for (const line of lines) {
       const qty = Number(line.quantity);
+      if (line.track_imei && (line.serial_units ?? []).length === 0) {
+        return {
+          ok: false,
+          formError: `${line.product_name}: select the exact IMEI device(s) being returned.`,
+          returnReasonError: null,
+        };
+      }
       if (!qty || qty <= 0) {
         return {
           ok: false,
@@ -686,6 +730,9 @@ export function RecordSupplierReturnForm({
 
   const canSubmit = useMemo(() => {
     if (!supplierId || !branchId || lines.length === 0) return false;
+    if (lines.some((line) => line.track_imei && (line.serial_units ?? []).length === 0)) {
+      return false;
+    }
     if (mode === RETURN_MODES.LPO && !lpoNo) return false;
     if (
       mode === RETURN_MODES.LPO &&
@@ -698,7 +745,11 @@ export function RecordSupplierReturnForm({
     if (reasonScope === REASON_SCOPE.ORDER) {
       return isReturnReasonValid(returnReasonPreset, returnReasonOther);
     }
-    return lines.every((line) => (line.reason ?? "").trim().length >= 3);
+    return lines.every(
+      (line) =>
+        (!line.track_imei || (line.serial_units ?? []).length > 0) &&
+        (line.reason ?? "").trim().length >= 3,
+    );
   }, [
     supplierId,
     branchId,
@@ -811,6 +862,7 @@ export function RecordSupplierReturnForm({
 
 
   function renderPendingAddBar({ title, subtitle }) {
+    const pendingTracked = Boolean(pendingManual?.track_imei ?? pendingLpoLine?.track_imei);
     const lpoLocMeta =
       mode === RETURN_MODES.LPO && pendingLpoLine
         ? lpoReceivedLocationMeta(pendingLpoLine, capabilities)
@@ -829,17 +881,25 @@ export function RecordSupplierReturnForm({
         <p className="theme-subtext mt-1 text-[11px]">
           Stock unit: <span className="font-medium text-[var(--theme-text)]">{pendingPackagingLabel}</span>
         </p>
+        {pendingTracked ? (
+          <p className="theme-subtext mt-3 rounded-lg border border-[var(--theme-border)] px-3 py-2 text-xs">
+            Add the line, then select the exact available IMEI device(s). The return quantity will
+            follow the selected devices.
+          </p>
+        ) : null}
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <Field label="Qty to return">
-            <input
-              type="number"
-              min="0"
-              step="any"
-              className={inputClassName()}
-              value={addDraft.quantity}
-              onChange={(e) => setAddDraft((d) => ({ ...d, quantity: e.target.value }))}
-            />
-          </Field>
+          {!pendingTracked ? (
+            <Field label="Qty to return">
+              <input
+                type="number"
+                min="0"
+                step="any"
+                className={inputClassName()}
+                value={addDraft.quantity}
+                onChange={(e) => setAddDraft((d) => ({ ...d, quantity: e.target.value }))}
+              />
+            </Field>
+          ) : null}
           <Field label="Return from">
             {lpoLocMeta?.locked ? (
               <p className="theme-input-readonly rounded-lg border px-3 py-2 text-sm">
@@ -856,14 +916,14 @@ export function RecordSupplierReturnForm({
               />
             )}
           </Field>
-          <div className="sm:col-span-2">
+          {!pendingTracked ? <div className="sm:col-span-2">
             <PackageTypeField
               idPrefix="pending-add"
               packagingLabel={pendingPackagingLabel}
               value={addDraft.package_type}
               onChange={(v) => setAddDraft((d) => ({ ...d, package_type: v }))}
             />
-          </div>
+          </div> : null}
           {reasonScope === REASON_SCOPE.PER_PRODUCT ? (
             <div className="sm:col-span-2">
               <ReturnReasonFields
@@ -894,7 +954,7 @@ export function RecordSupplierReturnForm({
             Received on this LPO — shop: {lpoLocMeta.shop}, store: {lpoLocMeta.store} (base units)
           </p>
         ) : null}
-        {mode === RETURN_MODES.LPO && pendingLpoStockPreview != null ? (
+        {mode === RETURN_MODES.LPO && !pendingTracked && pendingLpoStockPreview != null ? (
           <p className="theme-subtext mt-2 text-xs">
             {pendingLpoStockPreview.total > 0 ? (
               <>
@@ -1062,7 +1122,16 @@ export function RecordSupplierReturnForm({
               <Field label="Branch">
                 <SearchableSelect
                   value={branchId}
-                  onChange={(next) => setBranchId(next)}
+                  onChange={(next) => {
+                    setBranchId(next);
+                    setLines((current) =>
+                      current.map((line) =>
+                        line.track_imei
+                          ? { ...line, serial_units: [], quantity: "0" }
+                          : line,
+                      ),
+                    );
+                  }}
                   required
                   placeholder="Select branch"
                   options={[
@@ -1188,7 +1257,7 @@ export function RecordSupplierReturnForm({
                       disabled={!branchId}
                       compactHalfPage
                       clearOnSelect={false}
-                      hint="Tick products, then Add selected. Configure qty on each line in the table."
+                      hint="Tick products, then Add selected. Set quantities or select IMEI devices on each return line."
                     />
                   ) : showLpoProductPicker ? (
                     <div className="theme-table-shell overflow-hidden rounded-lg border">
@@ -1411,8 +1480,8 @@ export function RecordSupplierReturnForm({
 
                 {lines.length === 0 ? (
                   <p className="rounded-lg border border-dashed border-[var(--theme-border)] bg-[var(--theme-surface-muted)] px-4 py-8 text-center text-sm text-[var(--theme-text-muted)]">
-                    No items yet. Choose a product on the left, set qty to return and location,
-                    then click &quot;Add to return&quot;.
+                    No items yet. Choose a product on the left, set its quantity or select IMEI
+                    devices, then add it to the return.
                     {reasonScope === REASON_SCOPE.PER_PRODUCT
                       ? " Add a reason per product when using different reasons."
                       : null}
@@ -1423,7 +1492,9 @@ export function RecordSupplierReturnForm({
                       <ul className="divide-y divide-[var(--theme-border)]">
                         {lines.map((line) => {
                           const stockPreview =
-                            mode === RETURN_MODES.LPO && line.received_qty != null
+                            !line.track_imei &&
+                            mode === RETURN_MODES.LPO &&
+                            line.received_qty != null
                               ? lpoStockDeductQty(line, line.quantity)
                               : null;
                           return (
@@ -1437,6 +1508,13 @@ export function RecordSupplierReturnForm({
                                       {stockPreview > 0
                                         ? `${stockPreview} pack(s) from stock when approved`
                                         : "No stock deduction when approved"}
+                                    </p>
+                                  ) : null}
+                                  {line.track_imei ? (
+                                    <p className="theme-subtext mt-0.5 text-[11px]">
+                                      {(line.serial_units ?? []).length} IMEI device(s) selected ·
+                                      {" "}return quantity {line.quantity}
+                                      {lpoNo ? " package unit(s)" : " device(s)"}
                                     </p>
                                   ) : null}
                                   {line.max_return_qty != null ? (
@@ -1454,18 +1532,60 @@ export function RecordSupplierReturnForm({
                                 </button>
                               </div>
                               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                                <Field label="Qty to return">
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    step="any"
-                                    className={inputClassName()}
-                                    value={line.quantity}
-                                    onChange={(e) =>
-                                      updateLine(line.key, { quantity: e.target.value })
-                                    }
-                                  />
-                                </Field>
+                                {line.track_imei ? (
+                                  <div className="sm:col-span-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSerialPickerLineKey(line.key)}
+                                      className="theme-secondary-btn rounded-lg px-3 py-2 text-sm"
+                                    >
+                                      Select IMEI device(s)
+                                    </button>
+                                    {(line.serial_units ?? []).length > 0 ? (
+                                      <ul className="mt-2 flex flex-wrap gap-2">
+                                        {line.serial_units.map((unit) => (
+                                          <li
+                                            key={unit.id}
+                                            className="flex items-center gap-2 rounded-md border px-2 py-1 text-xs"
+                                          >
+                                            <span>
+                                              {unit.imei ? `IMEI ${unit.imei}` : `Device #${unit.id}`}
+                                            </span>
+                                            <button
+                                              type="button"
+                                              className="font-medium text-red-600"
+                                              aria-label={`Remove device ${unit.imei ?? unit.id}`}
+                                              onClick={() =>
+                                                setLineSerialUnits(
+                                                  line,
+                                                  line.serial_units.filter(
+                                                    (selected) =>
+                                                      Number(selected.id) !== Number(unit.id),
+                                                  ),
+                                                )
+                                              }
+                                            >
+                                              Remove
+                                            </button>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    ) : null}
+                                  </div>
+                                ) : (
+                                  <Field label="Qty to return">
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      step="any"
+                                      className={inputClassName()}
+                                      value={line.quantity}
+                                      onChange={(e) =>
+                                        updateLine(line.key, { quantity: e.target.value })
+                                      }
+                                    />
+                                  </Field>
+                                )}
                                 <Field label="Return from">
                                   {(() => {
                                     const lineLocMeta =
@@ -1488,15 +1608,18 @@ export function RecordSupplierReturnForm({
                                     return (
                                       <SearchableSelect
                                         value={line.stock_location}
-                                        onChange={(next) =>
-                                          updateLine(line.key, { stock_location: next })
-                                        }
+                                        onChange={(next) => updateLine(line.key, {
+                                          stock_location: next,
+                                          ...(line.track_imei
+                                            ? { serial_units: [], quantity: "0" }
+                                            : {}),
+                                        })}
                                         options={lineOptions}
                                       />
                                     );
                                   })()}
                                 </Field>
-                                <div className="sm:col-span-2">
+                                {!line.track_imei ? <div className="sm:col-span-2">
                                   <PackageTypeField
                                     idPrefix={`line-${line.key}`}
                                     packagingLabel={line.packaging_label || line.uom_label || "package"}
@@ -1505,7 +1628,7 @@ export function RecordSupplierReturnForm({
                                       updateLine(line.key, { package_type: v })
                                     }
                                   />
-                                </div>
+                                </div> : null}
                               </div>
                               {mode === RETURN_MODES.LPO && line.stock_location ? (
                                 <p className="theme-subtext mt-2 text-[11px]">
@@ -1534,6 +1657,20 @@ export function RecordSupplierReturnForm({
                     </div>
                   </div>
                 )}
+                {(() => {
+                  const line = lines.find((candidate) => candidate.key === serialPickerLineKey);
+                  return line ? (
+                    <SerializedUnitPickerDialog
+                      open
+                      product={{ product_code: line.product_code, product_name: line.product_name }}
+                      branchId={branchId}
+                      stockLocation={line.stock_location}
+                      excludeIds={(line.serial_units ?? []).map((unit) => unit.id)}
+                      onSelect={(unit) => addSerialUnitToLine(line, unit)}
+                      onCancel={() => setSerialPickerLineKey(null)}
+                    />
+                  ) : null;
+                })()}
               </div>
             </div>
           </form>

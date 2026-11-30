@@ -22,7 +22,7 @@ import {
   useInventoryCatalogMaps,
 } from "@/components/inventory/inventory-product-lines";
 import { SerializedImeiInput } from "@/components/inventory/serialized-imei-input";
-import { parseImeiRows } from "@/components/products/product-form";
+import { countImeiDevices, parseImeiRows } from "@/lib/serialized-imei-import";
 import {
   initStockTakeCounts,
   ReadonlyHierarchyQty,
@@ -236,6 +236,24 @@ export function InventoryReceiptsReceiveScreen() {
     return `${modeKey}:${lineKey}`;
   }
 
+  function updateLpoSerialInput(line, value) {
+    const lineKey = String(line.id);
+    setSerialInputs((prev) => ({
+      ...prev,
+      [serialKey("lpo", line.id)]: value,
+    }));
+    const lineUom = uomForLpoReceiveLine(line, uomById);
+    setReceiveCounts((prev) => ({
+      ...prev,
+      ...initStockTakeCounts(
+        lineKey,
+        countImeiDevices(value),
+        lineUom,
+        uomStockTakeLevels(lineUom),
+      ),
+    }));
+  }
+
   function isImeiTracked(line) {
     return Boolean(line?.track_imei || productByCode.get(line?.product_code)?.track_imei);
   }
@@ -405,6 +423,9 @@ export function InventoryReceiptsReceiveScreen() {
     }
     const lines = lpoData?.lines ?? [];
     const toPost = lines.filter((line) => {
+      if (isImeiTracked(line)) {
+        return String(serialInputs[serialKey("lpo", line.id)] ?? "").trim() !== "";
+      }
       const uom = uomForLpoReceiveLine(line, uomById);
       return receiveBaseForLine(String(line.id), uom, receiveCounts) > 0;
     });
@@ -416,18 +437,21 @@ export function InventoryReceiptsReceiveScreen() {
     try {
       receiptEntries = toPost.map((line) => {
         const uom = uomForLpoReceiveLine(line, uomById);
-        const receiveBase = receiveBaseForLine(String(line.id), uom, receiveCounts);
+        const serialUnits = isImeiTracked(line)
+          ? receiptSerialUnits(
+              serialKey("lpo", line.id),
+              countImeiDevices(serialInputs[serialKey("lpo", line.id)] ?? ""),
+              line.product_name,
+            )
+          : [];
+        const receiveBase = isImeiTracked(line)
+          ? serialUnits.length
+          : receiveBaseForLine(String(line.id), uom, receiveCounts);
         return {
           line,
           uom,
           receiveBase,
-          serialUnits: isImeiTracked(line)
-            ? receiptSerialUnits(
-                serialKey("lpo", line.id),
-                receiveBase,
-                line.product_name,
-              )
-            : [],
+          serialUnits,
         };
       });
       ensureUniqueReceiptImeis(receiptEntries);
@@ -780,11 +804,9 @@ export function InventoryReceiptsReceiveScreen() {
                         const lineUom = uomForLpoReceiveLine(line, uomById);
                         const lineKey = String(line.id);
                         const openRemainingBase = lpoLineOpenRemainingBase(line, lineUom);
-                        const receivingNowBase = receiveBaseForLine(
-                          lineKey,
-                          lineUom,
-                          receiveCounts,
-                        );
+                        const receivingNowBase = isImeiTracked(line)
+                          ? countImeiDevices(serialInputs[serialKey("lpo", line.id)] ?? "")
+                          : receiveBaseForLine(lineKey, lineUom, receiveCounts);
                         const adjustedRemainingBase = Math.max(
                           0,
                           openRemainingBase - receivingNowBase,
@@ -821,12 +843,7 @@ export function InventoryReceiptsReceiveScreen() {
                               {isImeiTracked(line) ? (
                                 <SerializedImeiInput
                                   value={serialInputs[serialKey("lpo", line.id)] ?? ""}
-                                  onChange={(value) =>
-                                    setSerialInputs((prev) => ({
-                                      ...prev,
-                                      [serialKey("lpo", line.id)]: value,
-                                    }))
-                                  }
+                                  onChange={(value) => updateLpoSerialInput(line, value)}
                                   disabled={!canReceive || saving}
                                 />
                               ) : null}
@@ -853,13 +870,21 @@ export function InventoryReceiptsReceiveScreen() {
                             <td className="px-3 py-2.5">
                               {canReceive ? (
                                 <div>
-                                  <StockTakeCountInputs
-                                    lineId={lineKey}
-                                    uom={lineUom}
-                                    counts={receiveCounts}
-                                    onChange={setLpoReceiveCount}
-                                    showPreview
-                                  />
+                                  {isImeiTracked(line) ? (
+                                    <ReadonlyHierarchyQty
+                                      baseQty={receivingNowBase}
+                                      uom={lineUom}
+                                      highlight={receivingNowBase > 0}
+                                    />
+                                  ) : (
+                                    <StockTakeCountInputs
+                                      lineId={lineKey}
+                                      uom={lineUom}
+                                      counts={receiveCounts}
+                                      onChange={setLpoReceiveCount}
+                                      showPreview
+                                    />
+                                  )}
                                   {sessionOfferBase > 0 ? (
                                     <p className="mt-1 text-right text-[11px] font-medium text-amber-700">
                                       +{" "}

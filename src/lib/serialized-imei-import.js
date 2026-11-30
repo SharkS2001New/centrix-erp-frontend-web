@@ -46,6 +46,14 @@ export function parseImeiRows(value) {
   return rows;
 }
 
+export function countImeiDevices(value) {
+  try {
+    return parseImeiRows(value).length;
+  } catch {
+    return 0;
+  }
+}
+
 export function parseReconciliationImeiRows(value) {
   const rows = String(value ?? "")
     .replace(/^\uFEFF/, "")

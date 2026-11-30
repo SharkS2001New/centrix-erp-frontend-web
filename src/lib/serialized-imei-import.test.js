@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   csvTextToRows,
+  countImeiDevices,
   imeiCsvSample,
   imeiSpreadsheetRowsToText,
   parseImeiRows,
@@ -33,6 +34,12 @@ describe("IMEI spreadsheet import", () => {
       .toThrow("The same IMEI appears more than once.");
     expect(() => parseImeiRows("356789012345678,867530900000001"))
       .toThrow("IMEI line 1 must contain one IMEI only.");
+  });
+
+  it("counts valid scanned or imported device IMEIs", () => {
+    expect(countImeiDevices("imei\n356789012345678\n356789012345679")).toBe(2);
+    expect(countImeiDevices("356789012345678\n356789012345678")).toBe(0);
+    expect(countImeiDevices("")).toBe(0);
   });
 
   it("imports a CSV file directly", async () => {

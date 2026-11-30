@@ -155,6 +155,9 @@ export function expandLinesForSubmit(lines, reasonScope, docNotes) {
         reason,
         stock_location: l.stock_location,
         quantity: qty,
+        ...(l.track_imei
+          ? { serial_unit_ids: (l.serial_units ?? []).map((unit) => Number(unit.id)) }
+          : {}),
       },
     ];
   });

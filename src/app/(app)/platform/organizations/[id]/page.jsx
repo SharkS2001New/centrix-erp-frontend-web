@@ -36,6 +36,9 @@ export default function ManageOrganizationPage() {
   const confirm = useConfirm();
   const [demoBusy, setDemoBusy] = useState(false);
   const [demoGeneratedAt, setDemoGeneratedAt] = useState(null);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetConfirmation, setResetConfirmation] = useState("");
+  const [confirmLiveReset, setConfirmLiveReset] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -50,6 +53,7 @@ export default function ManageOrganizationPage() {
   const [salesPlatform, setSalesPlatform] = useState(null);
   const [payrollPlatform, setPayrollPlatform] = useState(null);
   const [orgActive, setOrgActive] = useState(true);
+  const [orgLive, setOrgLive] = useState(false);
 
   const [orgName, setOrgName] = useState("");
   const [orgEmail, setOrgEmail] = useState("");
@@ -108,6 +112,7 @@ export default function ManageOrganizationPage() {
       setSalesPlatform(salesPlatformFromApi(orgRes.sales_platform));
       setPayrollPlatform(payrollPlatformFromApi(orgRes.payroll_platform));
       setOrgActive(org.is_active !== false);
+      setOrgLive(org.is_live === true);
       setOrgName(org.org_name ?? "");
       setOrgEmail(org.org_email ?? "");
       setPrimaryTel(org.primary_tel ?? "");
@@ -312,6 +317,63 @@ export default function ManageOrganizationPage() {
     }
   }
 
+  async function toggleLiveOrganization() {
+    if (!orgId || saving) return;
+    const nextIsLive = !orgLive;
+    const ok = await confirm({
+      title: nextIsLive ? "Mark as a live organization?" : "Mark as a non-live organization?",
+      message: nextIsLive
+        ? "Demo-data generation will be disabled for this organization. Its existing data will not change."
+        : "Demo-data generation will be enabled again for this organization.",
+      confirmLabel: nextIsLive ? "Mark as live" : "Mark as non-live",
+    });
+    if (!ok) return;
+    setSaving(true);
+    try {
+      const res = await apiRequest(`/admin/organizations/${orgId}`, {
+        method: "PATCH",
+        body: { is_live: nextIsLive },
+      });
+      setOrgLive(res.organization?.is_live === true);
+      setOrganization(res.organization ?? organization);
+      notifySuccess(nextIsLive ? "Organization marked as live." : "Organization marked as non-live.");
+    } catch (e) {
+      notifyError(e instanceof ApiError ? e.message : "Could not update live organization status.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function resetOrganization() {
+    if (!orgId || resetBusy) return;
+    if (resetConfirmation !== organization?.org_name) {
+      notifyError("Type the organization name exactly to confirm the reset.");
+      return;
+    }
+    if (orgLive && !confirmLiveReset) {
+      notifyError("Confirm that you understand this live organization will be reset.");
+      return;
+    }
+    setResetBusy(true);
+    try {
+      const res = await apiRequest(`/admin/organizations/${orgId}/reset`, {
+        method: "POST",
+        body: {
+          confirmation: resetConfirmation,
+          confirm_live: orgLive ? confirmLiveReset : false,
+        },
+      });
+      setResetConfirmation("");
+      setConfirmLiveReset(false);
+      setDemoGeneratedAt(null);
+      notifySuccess(res?.message ?? "Organization data was reset.");
+    } catch (e) {
+      notifyError(e instanceof ApiError ? e.message : "Could not reset organization data.");
+    } finally {
+      setResetBusy(false);
+    }
+  }
+
   return (
     <CatalogPageShell
       title={organization ? organization.org_name : "Organization"}
@@ -352,15 +414,38 @@ export default function ManageOrganizationPage() {
             {demoGeneratedAt ? (
               <p className="mt-2 text-xs text-slate-500">Last generated {demoGeneratedAt}</p>
             ) : null}
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <span
+                className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                  orgLive ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-700"
+                }`}
+              >
+                {orgLive ? "Live organization" : "Non-live organization"}
+              </span>
               <button
                 type="button"
-                onClick={() => void generateDemoData()}
-                disabled={demoBusy}
-                className="inline-flex items-center rounded-lg bg-[#185FA5] px-3 py-2 text-xs font-medium text-white hover:bg-[#134d88] disabled:opacity-50"
+                onClick={() => void toggleLiveOrganization()}
+                disabled={saving}
+                className="text-xs font-medium text-[#185FA5] underline underline-offset-2 disabled:opacity-50"
               >
-                {demoBusy ? "Working…" : "Generate demo data"}
+                {orgLive ? "Mark as non-live" : "Mark as live"}
               </button>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {!orgLive ? (
+                <button
+                  type="button"
+                  onClick={() => void generateDemoData()}
+                  disabled={demoBusy}
+                  className="inline-flex items-center rounded-lg bg-[#185FA5] px-3 py-2 text-xs font-medium text-white hover:bg-[#134d88] disabled:opacity-50"
+                >
+                  {demoBusy ? "Working…" : "Generate demo data"}
+                </button>
+              ) : (
+                <p className="self-center text-xs text-emerald-800">
+                  Demo-data generation is disabled while this organization is live.
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() => void removeDemoData()}
@@ -370,6 +455,47 @@ export default function ManageOrganizationPage() {
                 Remove demo data
               </button>
             </div>
+          </div>
+
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-950">
+            <p className="font-medium">Reset organization data</p>
+            <p className="mt-1 text-xs text-red-800">
+              Permanently removes this organization&apos;s master and operational records. The organization profile,
+              settings, users, roles, permissions, branches, locations, and subscription access are preserved.
+            </p>
+            <label className="mt-3 block text-xs font-medium text-red-900" htmlFor="reset-organization-confirmation">
+              Type <span className="font-bold">{organization?.org_name}</span> to confirm
+            </label>
+            <input
+              id="reset-organization-confirmation"
+              value={resetConfirmation}
+              onChange={(event) => setResetConfirmation(event.target.value)}
+              disabled={resetBusy}
+              autoComplete="off"
+              className="mt-1 w-full max-w-md rounded-lg border border-red-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-200 disabled:opacity-50"
+            />
+            {orgLive ? (
+              <label className="mt-3 flex items-start gap-2 text-xs text-red-900">
+                <input
+                  type="checkbox"
+                  checked={confirmLiveReset}
+                  onChange={(event) => setConfirmLiveReset(event.target.checked)}
+                  disabled={resetBusy}
+                  className="mt-0.5"
+                />
+                <span>
+                  I understand this is a live organization and its production data will be permanently deleted.
+                </span>
+              </label>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void resetOrganization()}
+              disabled={resetBusy || !resetConfirmation}
+              className="mt-3 inline-flex items-center rounded-lg bg-red-700 px-3 py-2 text-xs font-medium text-white hover:bg-red-800 disabled:opacity-50"
+            >
+              {resetBusy ? "Resetting…" : "Reset organization"}
+            </button>
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm text-slate-800">

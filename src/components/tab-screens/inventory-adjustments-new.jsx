@@ -1,11 +1,11 @@
 "use client";
 
 import { notifyError, notifySuccess } from "@/lib/notify";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { tabAddTitle, useTabFormExit } from "@/hooks/use-tab-form-exit";
 import { TabFormCancelButton } from "@/components/layout/tab-form-exit-button";
-import { apiRequest, ApiError } from "@/lib/api";
+import { apiRequest } from "@/lib/api";
 import { canDirectInventoryAction } from "@/lib/approval-permissions";
 import { useAuth } from "@/contexts/auth-context";
 import { useBranchScope } from "@/hooks/use-branch-scope";
@@ -28,6 +28,9 @@ import {
 import { InventoryPageShell } from "@/components/inventory/inventory-shared";
 import { productStockAtLocation } from "@/lib/pos-stock";
 import { availableStockLocations, defaultStockLocation } from "@/lib/inventory-settings";
+import { parseImeiRows } from "@/lib/serialized-imei-import";
+import { SerializedImeiInput } from "@/components/inventory/serialized-imei-input";
+import { SerializedUnitPickerDialog } from "@/components/sales/serialized-unit-picker-dialog";
 import {
   formatMixedStockDisplay,
   productSellsRetail,
@@ -50,6 +53,7 @@ function lineFromProduct(product, stockLocation = "shop") {
     unit_id: product.unit_id ?? null,
     sell_on_retail: sellOnRetail,
     sell_by_amount: sellByAmount,
+    track_imei: product.track_imei === true || product.track_imei === 1 || product.track_imei === "1",
     retail_package: product.retail_package ?? null,
     stock_location: stockLocation,
     direction: "increase",
@@ -110,6 +114,10 @@ export function InventoryAdjustmentsNewScreen() {
   const [uoms, setUoms] = useState([]);
   const [lines, setLines] = useState([]);
   const [adjustCounts, setAdjustCounts] = useState({});
+  const [serialInputs, setSerialInputs] = useState({});
+  const [selectedSerialUnits, setSelectedSerialUnits] = useState({});
+  const [serialDispositions, setSerialDispositions] = useState({});
+  const [selectionLine, setSelectionLine] = useState(null);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [presetLoaded, setPresetLoaded] = useState(false);
@@ -224,7 +232,34 @@ export function InventoryAdjustmentsNewScreen() {
   }
 
   function updateLine(index, patch) {
-    setLines((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+    setLines((prev) => {
+      const current = prev[index];
+      if (
+        Object.hasOwn(patch, "stock_location") &&
+        current?.stock_location !== patch.stock_location
+      ) {
+        setSelectedSerialUnits((units) => ({ ...units, [current.product_code]: [] }));
+        setSelectionLine(null);
+      }
+      return prev.map((row, i) => (i === index ? { ...row, ...patch } : row));
+    });
+  }
+
+  function updateLines(nextLines) {
+    setLines(nextLines);
+    const activeCodes = new Set(nextLines.map((line) => line.product_code));
+    setSerialInputs((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([code]) => activeCodes.has(code))),
+    );
+    setSelectedSerialUnits((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([code]) => activeCodes.has(code))),
+    );
+    setSerialDispositions((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([code]) => activeCodes.has(code))),
+    );
+    if (selectionLine && !activeCodes.has(selectionLine.product_code)) {
+      setSelectionLine(null);
+    }
   }
 
   async function submit(e) {
@@ -234,6 +269,11 @@ export function InventoryAdjustmentsNewScreen() {
       return;
     }
     const toPost = lines.filter((line) => {
+      if (line.track_imei) {
+        return line.direction === "increase"
+          ? Boolean(serialInputs[line.product_code]?.trim())
+          : (selectedSerialUnits[line.product_code]?.length ?? 0) > 0;
+      }
       const uom = adjustmentUomForLine(line, uomById);
       return line.product_code && adjustmentBaseForLine(line, uom, adjustCounts) > 0;
     });
@@ -242,15 +282,24 @@ export function InventoryAdjustmentsNewScreen() {
       return;
     }
 
-    setSaving(true);
     const noteText = notes.trim();
-    const useRequestFlow =
-      isStockAdjustmentApprovalEnabled(capabilities?.module_settings) &&
-      !canDirectInventoryAction({ hasPermission, capabilities });
+    const adjustments = [];
     try {
       for (const line of toPost) {
         const uom = adjustmentUomForLine(line, uomById);
-        const baseQty = adjustmentBaseForLine(line, uom, adjustCounts);
+        const serialRows = line.track_imei && line.direction === "increase"
+          ? parseImeiRows(serialInputs[line.product_code] ?? "")
+          : [];
+        if (line.track_imei && line.direction === "increase" && serialRows.length === 0) {
+          throw new Error(`Import at least one device IMEI for ${line.product_name ?? line.product_code}.`);
+        }
+        const selectedUnits = selectedSerialUnits[line.product_code] ?? [];
+        if (line.track_imei && line.direction === "decrease" && selectedUnits.length === 0) {
+          throw new Error(`Select available devices to remove for ${line.product_name ?? line.product_code}.`);
+        }
+        const baseQty = line.track_imei
+          ? line.direction === "increase" ? serialRows.length : selectedUnits.length
+          : adjustmentBaseForLine(line, uom, adjustCounts);
         const signedQty = line.direction === "decrease" ? -Math.abs(baseQty) : Math.abs(baseQty);
         const body = {
           branch_id: Number(branchId),
@@ -259,6 +308,27 @@ export function InventoryAdjustmentsNewScreen() {
           quantity_change: signedQty,
           notes: noteText || null,
         };
+        if (line.track_imei) {
+          if (line.direction === "increase") {
+            body.serial_units = serialRows;
+          } else {
+            body.serial_unit_ids = selectedUnits.map((unit) => Number(unit.id));
+            body.serial_disposition = serialDispositions[line.product_code] ?? "lost";
+          }
+        }
+        adjustments.push(body);
+      }
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : "Check the adjustment quantities.");
+      return;
+    }
+
+    setSaving(true);
+    const useRequestFlow =
+      isStockAdjustmentApprovalEnabled(capabilities?.module_settings) &&
+      !canDirectInventoryAction({ hasPermission, capabilities });
+    try {
+      for (const body of adjustments) {
         const res = await apiRequest(useRequestFlow ? "/inventory/adjust/request" : "/inventory/adjust", {
           method: "POST",
           body,
@@ -272,7 +342,7 @@ export function InventoryAdjustmentsNewScreen() {
       }
       exitTo("/inventory/adjustments");
     } catch (err) {
-      notifyError(err instanceof ApiError ? err.message : "Failed to save adjustment");
+      notifyError(err instanceof Error ? err.message : "Failed to save adjustment");
     } finally {
       setSaving(false);
     }
@@ -302,6 +372,10 @@ export function InventoryAdjustmentsNewScreen() {
                 setSelectedBranchId(value);
                 setLines([]);
                 setAdjustCounts({});
+                setSerialInputs({});
+                setSelectedSerialUnits({});
+                setSerialDispositions({});
+                setSelectionLine(null);
                 setPresetLoaded(false);
               }}
               required
@@ -329,7 +403,7 @@ export function InventoryAdjustmentsNewScreen() {
           <p className="text-sm text-amber-800">Select a branch before adding products.</p>
         ) : <InventoryProductLines
           lines={lines}
-          onChange={setLines}
+          onChange={updateLines}
           uomById={uomById}
           branchId={branchId}
           onAddProduct={addProduct}
@@ -364,14 +438,83 @@ export function InventoryAdjustmentsNewScreen() {
                   />
                 </td>
                 <td className="px-3 py-2">
-                  <StockTakeCountInputs
-                    lineId={line.product_code}
-                    uom={uom}
-                    levels={countLevels}
-                    counts={adjustCounts}
-                    onChange={setAdjustCount}
-                    showPreview
-                  />
+                  {line.track_imei ? (
+                    line.direction === "increase" ? (
+                      <SerializedImeiInput
+                        label="New device IMEIs"
+                        value={serialInputs[line.product_code] ?? ""}
+                        onChange={(value) =>
+                          setSerialInputs((prev) => ({ ...prev, [line.product_code]: value }))
+                        }
+                        disabled={saving}
+                      />
+                    ) : (
+                      <div className="space-y-2">
+                        <label className="block text-left text-xs font-medium text-slate-700">
+                          Device outcome
+                          <SearchableSelect
+                            className={`${inputClassName()} mt-1 text-xs`}
+                            value={serialDispositions[line.product_code] ?? "lost"}
+                            onChange={(value) =>
+                              setSerialDispositions((prev) => ({
+                                ...prev,
+                                [line.product_code]: value,
+                              }))
+                            }
+                            options={[
+                              { value: "lost", label: "Lost / missing" },
+                              { value: "damaged", label: "Damaged" },
+                            ]}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="rounded-md border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          onClick={() => setSelectionLine(line)}
+                          disabled={saving}
+                        >
+                          Select available devices ({selectedSerialUnits[line.product_code]?.length ?? 0})
+                        </button>
+                        {(selectedSerialUnits[line.product_code] ?? []).length > 0 ? (
+                          <ul className="space-y-1">
+                            {selectedSerialUnits[line.product_code].map((unit) => (
+                              <li key={unit.id} className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                                <span>{unit.imei}</span>
+                                <button
+                                  type="button"
+                                  className="text-slate-500 hover:text-red-700"
+                                  onClick={() =>
+                                    setSelectedSerialUnits((prev) => ({
+                                      ...prev,
+                                      [line.product_code]: prev[line.product_code].filter(
+                                        (selected) => selected.id !== unit.id,
+                                      ),
+                                    }))
+                                  }
+                                  aria-label={`Remove selected device ${unit.imei}`}
+                                >
+                                  Remove
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-[11px] text-slate-500">
+                            Choose the exact IMEI devices being removed or damaged.
+                          </p>
+                        )}
+                      </div>
+                    )
+                  ) : (
+                    <StockTakeCountInputs
+                      lineId={line.product_code}
+                      uom={uom}
+                      levels={countLevels}
+                      counts={adjustCounts}
+                      onChange={setAdjustCount}
+                      showPreview
+                    />
+                  )}
                   <p className="mt-1 text-right text-[10px] text-slate-500">
                     In stock: {stockLabel}
                   </p>
@@ -402,6 +545,21 @@ export function InventoryAdjustmentsNewScreen() {
           </PrimaryButton>
         </div>
       </form>
+      <SerializedUnitPickerDialog
+        open={Boolean(selectionLine)}
+        product={selectionLine}
+        branchId={branchId}
+        stockLocation={selectionLine?.stock_location ?? defaultLocation}
+        excludeIds={(selectedSerialUnits[selectionLine?.product_code] ?? []).map((unit) => unit.id)}
+        onSelect={(unit) => {
+          setSelectedSerialUnits((prev) => ({
+            ...prev,
+            [selectionLine.product_code]: [...(prev[selectionLine.product_code] ?? []), unit],
+          }));
+          setSelectionLine(null);
+        }}
+        onCancel={() => setSelectionLine(null)}
+      />
     </InventoryPageShell>
   );
 }

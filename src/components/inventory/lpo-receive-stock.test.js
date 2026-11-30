@@ -6,6 +6,7 @@ import {
   lpoSessionReceivedPackQty,
   lpoSessionReceiveAmount,
   offerAdjustedUnitCost,
+  packQtyFromReceiveBase,
   receiveBaseForLine,
   resolveLineUnitCost,
   uomForLpoReceiveLine,
@@ -31,6 +32,12 @@ describe("offerAdjustedUnitCost", () => {
         receivedPackQty: 10,
       }),
     ).toBeNull();
+  });
+});
+
+describe("packQtyFromReceiveBase", () => {
+  it("converts counted device units into the purchase-order package quantity", () => {
+    expect(packQtyFromReceiveBase(42, { conversion_factor: 12 })).toBe(3.5);
   });
 });
 

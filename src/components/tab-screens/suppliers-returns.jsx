@@ -312,11 +312,12 @@ function LineItemsTable({ row }) {
 
   return (
     <div className="theme-table-shell overflow-x-auto rounded-lg border border-[var(--theme-border)]">
-      <table className="theme-table w-full min-w-[560px] border-collapse text-xs">
+      <table className="theme-table w-full min-w-[680px] border-collapse text-xs">
         <thead>
           <tr className="theme-table-head-row text-left font-medium">
             <th className="px-3 py-2">Product</th>
             <th className="px-3 py-2 text-right">Qty to return</th>
+            <th className="px-3 py-2">IMEI device(s)</th>
             <th className="px-3 py-2">From</th>
             <th className="px-3 py-2">Package</th>
             {perProductReason ? <th className="px-3 py-2">Return reason</th> : null}
@@ -330,6 +331,15 @@ function LineItemsTable({ row }) {
                 <span className="theme-subtext block font-mono text-[10px]">{line.product_code}</span>
               </td>
               <td className="px-3 py-2 text-right font-medium">{formatReturnQty(line.quantity)}</td>
+              <td className="px-3 py-2 font-mono text-[10px]">
+                {(line.serial_units ?? []).length > 0
+                  ? line.serial_units
+                      .map((unit) =>
+                        [unit.imei, unit.imei_2].filter(Boolean).join(" / "),
+                      )
+                      .join(", ")
+                  : "—"}
+              </td>
               <td className="px-3 py-2 capitalize theme-text">
                 {formatStockLocationLabel(line.stock_location, line)}
               </td>

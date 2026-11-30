@@ -21,6 +21,7 @@ import {
   customerReturnLineUnitLabel,
   customerReturnSoldUnitPrice,
   emptyReturnLineFromSaleItem,
+  normalizeReturnImeiQuery,
   initReturnLineCounts,
   parseInvoiceNumber,
   salesReturnSearchParams,
@@ -174,7 +175,7 @@ export function CustomerReturnForm({
     return () => clearTimeout(timer);
   }, [invoiceQuery, returnSearchStatuses]);
 
-  const loadSale = useCallback(async (id, displayQuery) => {
+  const loadSale = useCallback(async (id, displayQuery, matchedImei = null) => {
     if (!id) return;
     setLoadingSale(true);
     setError(null);
@@ -210,6 +211,9 @@ export function CustomerReturnForm({
       } else {
         setInvoiceHint(`Loaded ${nextLines.length} item(s) from invoice.`);
       }
+      if (matchedImei) {
+        setInvoiceHint(`Found IMEI ${matchedImei} on invoice ${formatReceiptNumber(sale)}.`);
+      }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not load invoice");
       setLines([]);
@@ -227,17 +231,23 @@ export function CustomerReturnForm({
   const resolveAndLoadInvoice = useCallback(async () => {
     const q = invoiceQuery.trim();
     if (!q) return;
+    const imeiSearch = normalizeReturnImeiQuery(q);
 
     const exactOption = saleOptions.find(
-      (sale) => formatReceiptNumber(sale).toLowerCase() === q.toLowerCase(),
+      (sale) => imeiSearch
+        ? (sale.items ?? []).some((item) =>
+            [item.serial_unit?.imei, item.serial_unit?.imei_2]
+              .some((value) => normalizeReturnImeiQuery(value) === imeiSearch),
+          )
+        : formatReceiptNumber(sale).toLowerCase() === q.toLowerCase(),
     );
     if (exactOption) {
-      await loadSale(exactOption.id);
+      await loadSale(exactOption.id, undefined, imeiSearch);
       return;
     }
 
     const orderNum = parseInvoiceNumber(q);
-    if (orderNum != null) {
+    if (orderNum != null && !imeiSearch) {
       const match = saleOptions.find(
         (sale) => Number(sale.order_num) === orderNum || Number(sale.id) === orderNum,
       );
@@ -271,14 +281,23 @@ export function CustomerReturnForm({
         searchParams: salesReturnSearchParams(q, returnSearchStatuses),
       });
       const sales = res.data ?? [];
-      const match =
-        sales.find((sale) => formatReceiptNumber(sale).toLowerCase() === q.toLowerCase()) ??
-        (orderNum != null
-          ? sales.find(
-              (sale) => Number(sale.order_num) === orderNum || Number(sale.id) === orderNum,
-            )
-          : null) ??
-        (sales.length === 1 ? sales[0] : null);
+      const match = imeiSearch
+        ? sales.find((sale) =>
+            (sale.items ?? []).some((item) =>
+              [item.serial_unit?.imei, item.serial_unit?.imei_2]
+                .some((value) => normalizeReturnImeiQuery(value) === imeiSearch),
+            ),
+          ) ??
+          sales.find(
+            (sale) => Number(sale.order_num) === orderNum || Number(sale.id) === orderNum,
+          )
+        : sales.find((sale) => formatReceiptNumber(sale).toLowerCase() === q.toLowerCase()) ??
+          (orderNum != null
+            ? sales.find(
+                (sale) => Number(sale.order_num) === orderNum || Number(sale.id) === orderNum,
+              )
+            : null) ??
+          (sales.length === 1 ? sales[0] : null);
 
       if (!match) {
         setError("No matching invoice found. Check the number and try again.");
@@ -286,7 +305,7 @@ export function CustomerReturnForm({
         return;
       }
 
-      await loadSale(match.id);
+      await loadSale(match.id, undefined, imeiSearch);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not find invoice");
     } finally {
@@ -439,14 +458,14 @@ export function CustomerReturnForm({
         backHref={backHref}
         backLabel={backLabel}
         title={editing ? `Edit ${editing.return_no}` : "Create new return"}
-        subtitle="Enter an invoice number to load line items."
+        subtitle="Enter an invoice number or a 15-digit IMEI to load returnable items."
         titleClassName="text-xl font-semibold text-slate-900"
         subtitleClassName="text-sm text-slate-500"
         className="mb-4 flex items-start gap-3"
       />
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Invoice number">
+        <Field label="Invoice number or IMEI">
           <div className="flex gap-2">
             <input
               className={inputClassName()}
@@ -459,7 +478,7 @@ export function CustomerReturnForm({
                   resolveAndLoadInvoice();
                 }
               }}
-              placeholder="S0168, AR-168, or 168"
+              placeholder="S0168, AR-168, 168, or a 15-digit IMEI"
               list="return-sale-options"
             />
             <button
@@ -593,6 +612,12 @@ export function CustomerReturnForm({
                   <td className="px-3 py-3">
                     <p className="font-medium text-slate-900">{line.product_name}</p>
                     <p className="font-mono text-xs text-slate-400">{line.product_code}</p>
+                    {line.serial_unit?.imei ? (
+                      <p className="font-mono text-xs text-slate-500">
+                        IMEI: {line.serial_unit.imei}
+                        {line.serial_unit.imei_2 ? ` · IMEI 2: ${line.serial_unit.imei_2}` : ""}
+                      </p>
+                    ) : null}
                     <p className="text-xs text-slate-500">
                       Unit: {customerReturnLineUnitLabel(line, uomById)}
                     </p>

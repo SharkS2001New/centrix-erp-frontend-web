@@ -98,8 +98,13 @@ export async function printSupplierReturn(
     const qty = Number(line.quantity ?? 0);
     const unitCost = costByCode.get(String(line.product_code)) ?? 0;
     const amount = qty * unitCost;
+    const serialNumbers = (line.serial_units ?? [])
+      .map((unit) => [unit.imei, unit.imei_2].filter(Boolean).join(" / "))
+      .filter(Boolean)
+      .join(", ");
     return {
       description: line.product_name ?? line.product_code ?? "—",
+      serialNumbers: serialNumbers || "—",
       qty: formatDocQty(qty),
       unitCost: unitCost > 0 ? formatDocAmount(unitCost) : "—",
       amount: unitCost > 0 ? formatDocAmount(amount) : "—",
@@ -125,6 +130,7 @@ export async function printSupplierReturn(
   const itemsTable = buildDocItemsTable({
     columns: [
       { key: "description", label: "ITEMS" },
+      { key: "serialNumbers", label: "IMEI DEVICE(S)" },
       { key: "qty", label: "QUANTITY", align: "right" },
       { key: "unitCost", label: "COST PRICE", align: "right" },
       { key: "amount", label: "AMOUNT", align: "right" },

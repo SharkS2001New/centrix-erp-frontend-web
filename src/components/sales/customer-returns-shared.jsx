@@ -187,6 +187,11 @@ export function returnLineCountId(line) {
   return String(line.sale_item_id ?? line.product_code ?? "line");
 }
 
+export function normalizeReturnImeiQuery(value) {
+  const compact = String(value ?? "").trim().replace(/[\s-]+/g, "");
+  return /^\d{15}$/.test(compact) ? compact : null;
+}
+
 /** Packaging levels shown when entering a Centrix return qty.
  * Dual UOM products (bag + kg) always get pack and small inputs, including retail lines.
  * Credit is proportional to base qty — never pack qty × conversion factor × pack price. */
@@ -226,6 +231,7 @@ export function emptyReturnLineFromSaleItem(item) {
     uom: item.uom ?? item.product?.unit?.uom_type ?? null,
     sold_uom: item.sold_uom ?? item.uom ?? null,
     product: item.product ?? null,
+    serial_unit: item.serial_unit ?? null,
     quantity_sold: qty,
     already_returned: alreadyReturned,
     pending_return_qty: pendingReturnQty,
@@ -423,7 +429,8 @@ export function parseInvoiceNumber(query) {
  */
 export function salesReturnSearchParams(query, statusIn = []) {
   const q = String(query ?? "").trim();
-  const orderNum = parseInvoiceNumber(q);
+  const imei = normalizeReturnImeiQuery(q);
+  const orderNum = imei ? null : parseInvoiceNumber(q);
   const params = {
     per_page: 15,
     include_archived: 1,
@@ -441,6 +448,12 @@ export function salesReturnSearchParams(query, statusIn = []) {
     params.order_source = "mobile";
   }
   params.status_in = (statuses.length > 0 ? statuses : defaults).join(",");
+
+  if (imei) {
+    params.q = imei;
+    params.with_items = 1;
+    return params;
+  }
 
   if (orderNum != null) {
     // Prefer S-prefixed so the API uses exact order_num matching.

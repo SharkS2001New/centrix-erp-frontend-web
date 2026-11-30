@@ -17,7 +17,11 @@ import { formatPackagingLabel } from "@/components/lpo/lpo-product-utils";
 import { lpoRowDisplayNumber } from "@/components/lpo/lpo-shared";
 import { displayToBaseQty } from "@/lib/stock-uom";
 import { formatQty } from "@/components/inventory/inventory-shared";
-import { parseImeiRows } from "@/lib/serialized-imei-import";
+import { countImeiDevices, parseImeiRows } from "@/lib/serialized-imei-import";
+import {
+  packQtyFromReceiveBase,
+  resolveReceiveLineUom,
+} from "@/components/inventory/lpo-receive-stock";
 import { SerializedImeiInput } from "@/components/inventory/serialized-imei-input";
 import {
   availableStockLocations,
@@ -200,11 +204,15 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
     const toPost = lines.filter((line) =>
       line.manage_stock !== false &&
       line.manage_stock !== 0 &&
-      Number(receiveQty[line.id] ?? 0) > 0
+      (line.track_imei
+        ? String(serialRowsByLine[line.id] ?? "").trim() !== ""
+        : Number(receiveQty[line.id] ?? 0) > 0)
     );
     const unmanagedCount = lines.filter((line) =>
       (line.manage_stock === false || line.manage_stock === 0) &&
-      Number(receiveQty[line.id] ?? 0) > 0
+      (line.track_imei
+        ? String(serialRowsByLine[line.id] ?? "").trim() !== ""
+        : Number(receiveQty[line.id] ?? 0) > 0)
     ).length;
     if (unmanagedCount > 0) {
       setError("Stock is not managed for one or more selected products.");
@@ -219,17 +227,19 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
     const receiptEntries = [];
     try {
       for (const line of toPost) {
-        const packQty = Number(receiveQty[line.id]);
         const factor = Number(line.conversion_factor ?? 1);
-        const unitsReceived = displayToBaseQty(packQty, factor);
         const serialUnits = line.track_imei
           ? parseImeiRows(serialRowsByLine[line.id] ?? "")
           : [];
-        if (line.track_imei
-            && (Math.abs(unitsReceived - Math.round(unitsReceived)) > 0.0001
-              || serialUnits.length !== Math.round(unitsReceived))) {
-          throw new Error(`Enter one IMEI record for each whole ${line.product_name} device received.`);
+        if (line.track_imei && serialUnits.length === 0) {
+          throw new Error(`Scan or import at least one ${line.product_name} device IMEI.`);
         }
+        const unitsReceived = line.track_imei
+          ? serialUnits.length
+          : displayToBaseQty(Number(receiveQty[line.id]), factor);
+        const packQty = line.track_imei
+          ? packQtyFromReceiveBase(unitsReceived, resolveReceiveLineUom(line, uomById))
+          : Number(receiveQty[line.id]);
         receiptEntries.push({ line, packQty, unitsReceived, serialUnits });
       }
     } catch (validationError) {
@@ -274,7 +284,7 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
       setError("Select a branch before receiving stock.");
       return;
     }
-    if (!form.product_code || !receiveQty.manual) {
+    if (!form.product_code || (!manualProduct?.track_imei && !receiveQty.manual)) {
       setError("Select a product and enter quantity received.");
       return;
     }
@@ -282,12 +292,8 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
       setError("This product does not manage stock. Stock cannot be received.");
       return;
     }
-    const packQty = Number(receiveQty.manual);
-    if (packQty <= 0) {
-      setError("Enter a valid quantity.");
-      return;
-    }
-    const unitsReceived = displayToBaseQty(packQty, manualProduct?.factor ?? 1);
+    let packQty = Number(receiveQty.manual);
+    let unitsReceived = 0;
     let serialUnits = [];
     if (manualProduct?.track_imei) {
       try {
@@ -296,11 +302,18 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
         setError(parseError instanceof Error ? parseError.message : "Check the device IMEIs.");
         return;
       }
-      if (Math.abs(unitsReceived - Math.round(unitsReceived)) > 0.0001
-          || serialUnits.length !== Math.round(unitsReceived)) {
-        setError("Enter one IMEI record for each whole device received.");
+      unitsReceived = serialUnits.length;
+      packQty = unitsReceived;
+      if (unitsReceived <= 0) {
+        setError("Scan or import at least one device IMEI.");
         return;
       }
+    } else {
+      if (packQty <= 0) {
+        setError("Enter a valid quantity.");
+        return;
+      }
+      unitsReceived = displayToBaseQty(packQty, manualProduct?.factor ?? 1);
     }
     if (!hasRequiredLotMeta()) return;
 
@@ -460,15 +473,30 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
                           </span>
                         ) : (
                           <>
-                            <span className="text-xs text-slate-500">{line.package_name || "Qty"}</span>
+                            <span className="text-xs text-slate-500">
+                              {line.track_imei ? "Devices" : line.package_name || "Qty"}
+                            </span>
                             <input
                               type="number"
                               min="0"
-                              step="any"
+                              step={line.track_imei ? "1" : "any"}
                               className={`${inputClassName()} w-24 text-right`}
-                              value={receiveQty[line.id] ?? ""}
-                              onChange={(e) =>
-                                setReceiveQty((p) => ({ ...p, [line.id]: e.target.value }))
+                              value={
+                                line.track_imei
+                                  ? countImeiDevices(serialRowsByLine[line.id] ?? "")
+                                  : receiveQty[line.id] ?? ""
+                              }
+                              onChange={
+                                line.track_imei
+                                  ? undefined
+                                  : (e) =>
+                                      setReceiveQty((p) => ({ ...p, [line.id]: e.target.value }))
+                              }
+                              readOnly={Boolean(line.track_imei)}
+                              aria-label={
+                                line.track_imei
+                                  ? `Devices received for ${line.product_name}`
+                                  : `Quantity received for ${line.product_name}`
                               }
                             />
                           </>
@@ -557,21 +585,42 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
 
           {manualProduct?.uom ? (
             <p className="text-xs text-slate-500">
-              Unit: {formatPackagingLabel(manualProduct.uom)} — enter quantity in{" "}
-              {manualProduct.uom.full_name || manualProduct.uom.uom_type}
+              {manualProduct.track_imei
+                ? `Unit: ${formatPackagingLabel(manualProduct.uom)} — received device count is based on the IMEIs below.`
+                : `Unit: ${formatPackagingLabel(manualProduct.uom)} — enter quantity in ${manualProduct.uom.full_name || manualProduct.uom.uom_type}`}
             </p>
           ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={`Quantity received${manualProduct?.uom ? ` (${manualProduct.uom.full_name || manualProduct.uom.uom_type})` : ""}`}>
+            <Field
+              label={
+                manualProduct?.track_imei
+                  ? "Devices received"
+                  : `Quantity received${manualProduct?.uom ? ` (${manualProduct.uom.full_name || manualProduct.uom.uom_type})` : ""}`
+              }
+            >
               <input
                 type="number"
-                min="0.001"
-                step="any"
+                min={manualProduct?.track_imei ? "0" : "0.001"}
+                step={manualProduct?.track_imei ? "1" : "any"}
                 className={inputClassName()}
-                value={receiveQty.manual ?? ""}
-                onChange={(e) => setReceiveQty((p) => ({ ...p, manual: e.target.value }))}
-                required
+                value={
+                  manualProduct?.track_imei
+                    ? countImeiDevices(manualSerialText)
+                    : receiveQty.manual ?? ""
+                }
+                onChange={
+                  manualProduct?.track_imei
+                    ? undefined
+                    : (e) => setReceiveQty((p) => ({ ...p, manual: e.target.value }))
+                }
+                readOnly={Boolean(manualProduct?.track_imei)}
+                required={!manualProduct?.track_imei}
+                aria-label={
+                  manualProduct?.track_imei
+                    ? "Devices received"
+                    : "Quantity received"
+                }
               />
             </Field>
             <Field label="Cost price (optional)">

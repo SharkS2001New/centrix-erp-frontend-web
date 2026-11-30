@@ -103,7 +103,7 @@ export function SerializedUnitPickerDialog({
             Select device for {product?.product_name ?? product?.product_code}
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Choose one available IMEI. Each device is sold as its own order line.
+            Choose one available IMEI device. Reopen this picker to select additional devices.
           </p>
         </header>
         <div className="min-h-24 flex-1 overflow-y-auto p-3">
