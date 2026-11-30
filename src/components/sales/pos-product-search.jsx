@@ -107,9 +107,12 @@ export const PosProductSearch = forwardRef(function PosProductSearch(
   const classic = variant === "classic";
   const { capabilities } = useAuth();
   const touchSearchKeypad = isPosTouchSearchKeypadEnabled(capabilities);
+  const imeiOnlyMode = Boolean(
+    capabilities?.module_settings?.sales?.serialized_inventory_enabled,
+  );
   const enablePosCashRounding = Boolean(posSalesConfig?.enablePosCashRounding);
   const inputLocked = Boolean(disabled);
-  const picksLocked = Boolean(picksDisabled || disabled);
+  const picksLocked = Boolean(picksDisabled || disabled || imeiOnlyMode);
   const draftQueryRef = useRef(String(persistedDraftRef?.current ?? query ?? ""));
   const lastEmittedRef = useRef(draftQueryRef.current);
   const allowParentClearRef = useRef(false);
@@ -513,6 +516,13 @@ export const PosProductSearch = forwardRef(function PosProductSearch(
                 </tr>
               </thead>
               <tbody>
+                {imeiOnlyMode ? (
+                  <tr>
+                    <td colSpan={columnDefs.length} className="classic-pos-find-empty">
+                      Product matches are view-only in IMEI mode. Add devices from the standard POS by IMEI.
+                    </td>
+                  </tr>
+                ) : null}
                 {searching && !visibleResults.length ? (
                   <tr>
                     <td colSpan={columnDefs.length} className="classic-pos-find-empty">
@@ -655,6 +665,13 @@ export const PosProductSearch = forwardRef(function PosProductSearch(
               </tr>
             </thead>
             <tbody>
+              {imeiOnlyMode ? (
+                <tr>
+                  <td colSpan={modernColSpan} className="theme-subtext px-2 py-2 text-center">
+                    Product matches are view-only in IMEI mode. Add devices from the standard POS by IMEI.
+                  </td>
+                </tr>
+              ) : null}
               {searching && !visibleResults.length ? (
                 <tr>
                   <td colSpan={modernColSpan} className="theme-subtext px-2 py-4 text-center">

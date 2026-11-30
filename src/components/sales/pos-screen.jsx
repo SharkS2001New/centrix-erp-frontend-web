@@ -193,6 +193,7 @@ import { validatePosDirectCheckoutPayment } from "@/lib/pos-checkout-credit-sale
 import { customerPhoneFromRecord, isValidCustomerPhone } from "@/lib/customer-phone";
 import { PosPaymentPanel } from "./pos-payment-panel";
 import { PosProductSearch } from "./pos-product-search";
+import { ImeiOnlyPosSearch } from "./imei-only-pos-search";
 import { SerializedUnitPickerDialog } from "./serialized-unit-picker-dialog";
 import { ClassicPosStatusFooter } from "./classic-pos-status-footer";
 import { ClassicPosCartTable } from "./classic-pos-cart-table";
@@ -1481,6 +1482,9 @@ export function PosScreen({ standalone = false }) {
   const router = useRouter();
   const confirm = useConfirm();
   const { user, capabilities, organization, organizationLicense, hasPermission, isOrgAdmin, logout, refreshCapabilities } = useAuth();
+  const serializedInventoryEnabled = Boolean(
+    capabilities?.module_settings?.sales?.serialized_inventory_enabled,
+  );
   const {
     branches: branchScopeBranches,
     showBranchFilter,
@@ -2440,6 +2444,10 @@ export function PosScreen({ standalone = false }) {
   }, []);
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [serializedSearchResults, setSerializedSearchResults] = useState([]);
+  const [serializedSearching, setSerializedSearching] = useState(false);
+  const [serializedSearchError, setSerializedSearchError] = useState("");
+  const serializedSearchAddIdsRef = useRef(new Set());
   const [selectedProductCode, setSelectedProductCode] = useState(null);
   const [serializedUnitPicker, setSerializedUnitPicker] = useState(null);
   const serializedUnitPickerResolveRef = useRef(null);
@@ -6521,6 +6529,183 @@ export function PosScreen({ standalone = false }) {
     capabilities?.module_settings,
   ]);
 
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const query = String(searchQuery ?? "").trim();
+    const digits = query.replace(/\D/g, "");
+    if (!serializedInventoryEnabled || !standalone || digits.length < 4) {
+      setSerializedSearchResults([]);
+      setSerializedSearchError("");
+      setSerializedSearching(false);
+      return () => {
+        active = false;
+        controller.abort();
+      };
+    }
+
+    const timer = window.setTimeout(async () => {
+      const branchId = orderBranchIdValue ?? user?.branch_id ?? null;
+      if (!branchId) {
+        setSerializedSearchResults([]);
+        setSerializedSearchError("Select a branch to search available IMEI stock.");
+        setSerializedSearching(false);
+        return;
+      }
+
+      const locations = posSalesConfig.perLineStockRouting
+        ? ["shop", "store"]
+        : [posLineStockLocation(sellFromShop, posSalesConfig, false)];
+      setSerializedSearching(true);
+      setSerializedSearchError("");
+      try {
+        const pagesByLocation = await Promise.all(
+          locations.map(async (stockLocation) => {
+            const units = [];
+            let page = 1;
+            let lastPage = 1;
+            do {
+              const response = await apiRequest("/inventory/serialized-units", {
+                searchParams: {
+                  q: digits,
+                  branch_id: branchId,
+                  stock_location: stockLocation,
+                  status: "available",
+                  page,
+                  per_page: 200,
+                },
+                signal: controller.signal,
+                loading: false,
+                reportIssues: false,
+              });
+              const rows = Array.isArray(response?.data) ? response.data : [];
+              units.push(
+                ...rows.map((unit) => ({
+                  ...unit,
+                  stock_location: unit.stock_location ?? stockLocation,
+                })),
+              );
+              lastPage = Math.max(1, Number(response?.last_page ?? 1));
+              page += 1;
+            } while (page <= lastPage && active);
+            return units;
+          }),
+        );
+        if (!active) return;
+        const seen = new Set();
+        const results = pagesByLocation.flat().filter((unit) => {
+          const id = String(unit?.id ?? "");
+          if (!id || seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        });
+        setSerializedSearchResults(results);
+      } catch (error) {
+        if (!active || controller.signal.aborted) return;
+        setSerializedSearchResults([]);
+        setSerializedSearchError(
+          error instanceof Error ? error.message : "Could not search available IMEI stock.",
+        );
+      } finally {
+        if (active) setSerializedSearching(false);
+      }
+    }, 240);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    searchQuery,
+    serializedInventoryEnabled,
+    standalone,
+    orderBranchIdValue,
+    user?.branch_id,
+    posSalesConfig,
+    sellFromShop,
+  ]);
+
+  async function addSerializedUnitFromSearch(unit) {
+    if (!serializedInventoryEnabled || !standalone) {
+      setStatusMessage("IMEI-only selling is available in the standard POS.");
+      return;
+    }
+    const unitId = Number(unit?.id);
+    const productCode = String(unit?.product_code ?? "").trim();
+    if (!Number.isInteger(unitId) || unitId <= 0 || !productCode) {
+      setStatusMessage("The IMEI search result is invalid.");
+      return;
+    }
+    const lines = cartRef.current?.lines ?? cart?.lines ?? [];
+    if (
+      lines.some(
+        (line) =>
+          Number(line.serial_unit_id ?? line.serial_unit?.id) === unitId,
+      ) ||
+      serializedSearchAddIdsRef.current.has(unitId)
+    ) {
+      setStatusMessage("This IMEI device is already in the cart.");
+      return;
+    }
+    if (!assertRouteReadyForAdd()) return;
+
+    serializedSearchAddIdsRef.current.add(unitId);
+    try {
+      const product = await resolveProductByCode(productCode);
+      if (!product?.track_imei) {
+        setStatusMessage("The product for this IMEI is unavailable or not IMEI-tracked.");
+        return;
+      }
+      const stockLocation = String(unit.stock_location ?? "").toLowerCase();
+      if (stockLocation !== "shop" && stockLocation !== "store") {
+        setStatusMessage("The IMEI search result has an invalid stock location.");
+        return;
+      }
+      const stockAsRetail = posSalesConfig.perLineStockRouting
+        ? stockLocation === "shop"
+        : posLineRetailStockFlag(
+            posSalesConfig,
+            sellWholesaleRef.current,
+            false,
+            product,
+          );
+      const sellWholesaleOverride = posSalesConfig.perLineStockRouting
+        ? stockLocation !== "shop"
+        : null;
+      const computed = applyComputedPrice(
+        product,
+        "1",
+        0,
+        null,
+        posSalesConfig.perLineStockRouting ? stockAsRetail : null,
+        sellWholesaleOverride,
+      );
+      const added = await commitCartLine({
+        product,
+        computed,
+        incrementBaseQty: computed.baseQty,
+        lineRetailStockFlagOverride: posSalesConfig.perLineStockRouting
+          ? stockAsRetail
+          : null,
+        serialUnit: unit,
+        successMessage: `${posProductDisplayName(product)} added`,
+      });
+      if (added) {
+        updateSearchQuery("");
+        setSearchResults([]);
+        setSerializedSearchResults([]);
+        setSerializedSearchError("");
+      }
+    } catch (error) {
+      setStatusMessage(
+        error instanceof Error ? error.message : "Could not add the IMEI device.",
+      );
+    } finally {
+      serializedSearchAddIdsRef.current.delete(unitId);
+    }
+  }
+
   function retailLineFlagFor(product, entryQty, retailLine = null, sellWholesaleOverride = null) {
     if (retailLine != null) return retailLine;
     const sellMode = sellWholesaleOverride ?? sellWholesaleRef.current;
@@ -6843,6 +7028,14 @@ export function PosScreen({ standalone = false }) {
     /** Persist before setCart — classic qty Enter waits on IndexedDB / TemporaryCart. */
     skipOptimisticPaint = false,
   }) {
+    if (serializedInventoryEnabled && (!standalone || !serialUnit)) {
+      setStatusMessage(
+        standalone
+          ? "Search by IMEI to add devices to the sale."
+          : "IMEI-only selling is available in the standard POS.",
+      );
+      return false;
+    }
     const liveCart = cartRef.current ?? cart;
     if (!orderBranchIdValue && !liveCart?.branch_id) {
       return false;
@@ -8288,6 +8481,10 @@ export function PosScreen({ standalone = false }) {
 
   async function pickProduct(product, opts = {}) {
     if (!product) return;
+    if (serializedInventoryEnabled) {
+      setStatusMessage("Search by IMEI to add devices to the sale.");
+      return;
+    }
     if (paymentOpenRef.current || openCompletePaymentInFlightRef.current) {
       setStatusMessage("Cancel payment first, then add items.");
       return;
@@ -18651,26 +18848,41 @@ export function PosScreen({ standalone = false }) {
             ) : null}
             <div className="col-span-2 space-y-4">
               {classicLayout ? null : (
-                <PosProductSearch
-                  ref={productSearchRef}
-                  inputRef={searchInputRef}
-                  query={searchQuery}
-                  persistedDraftRef={searchQueryRef}
-                  onQueryChange={updateSearchQuery}
-                  results={searchResults}
-                  searching={searching}
-                  selectedCode={selectedProductCode}
-                  sellWholesale={sellWholesale}
-                  retailByCode={retailByCode}
-                  routeMarkupPerUnit={routeMarkupPerUnit}
-                  onSelect={pickProduct}
-                  onBarcodeEnter={handleBarcodeEnter}
-                  barcodeEnabled={enableBarcodeScanner}
-                  stockDisplayMode={stockDisplayMode}
-                  posSalesConfig={posSalesConfig}
-                  picksDisabled={posSearchSuspended}
-                  dropdownSuppressed={suppressProductSearchDropdown}
-                />
+                serializedInventoryEnabled ? (
+                  <ImeiOnlyPosSearch
+                    query={searchQuery}
+                    inputRef={searchInputRef}
+                    onQueryChange={updateSearchQuery}
+                    products={searchResults}
+                    serializedUnits={serializedSearchResults}
+                    productSearching={searching}
+                    serializedSearching={serializedSearching}
+                    serializedSearchError={serializedSearchError}
+                    onSerializedUnitSelect={addSerializedUnitFromSearch}
+                    canSellSerializedUnits={standalone}
+                  />
+                ) : (
+                  <PosProductSearch
+                    ref={productSearchRef}
+                    inputRef={searchInputRef}
+                    query={searchQuery}
+                    persistedDraftRef={searchQueryRef}
+                    onQueryChange={updateSearchQuery}
+                    results={searchResults}
+                    searching={searching}
+                    selectedCode={selectedProductCode}
+                    sellWholesale={sellWholesale}
+                    retailByCode={retailByCode}
+                    routeMarkupPerUnit={routeMarkupPerUnit}
+                    onSelect={pickProduct}
+                    onBarcodeEnter={handleBarcodeEnter}
+                    barcodeEnabled={enableBarcodeScanner}
+                    stockDisplayMode={stockDisplayMode}
+                    posSalesConfig={posSalesConfig}
+                    picksDisabled={posSearchSuspended}
+                    dropdownSuppressed={suppressProductSearchDropdown}
+                  />
+                )
               )}
               <div className="space-y-1">
                 <PosLabel>Description</PosLabel>
@@ -19280,52 +19492,64 @@ export function PosScreen({ standalone = false }) {
                   ).toLocaleString()
                 }
                 scanSearch={
-                  <PosProductSearch
-                    ref={productSearchRef}
-                    variant="classic"
-                    inputRef={searchInputRef}
-                    query={searchQuery}
-                    persistedDraftRef={searchQueryRef}
-                    onQueryChange={(value) => {
-                      const next = String(value ?? "");
-                      const parked = selectedProductRef.current;
-                      // Typing a different query clears the parked entry row. Do not
-                      // clear when the scan field still holds the parked product code
-                      // (focus/selection churn used to wipe selectedProduct before qty Enter).
-                      if (
-                        parked &&
-                        next.trim() !== "" &&
-                        next.trim().toLowerCase() !== String(parked.product_code ?? "").trim().toLowerCase()
-                      ) {
-                        setSelectedProduct(null);
-                        selectedProductRef.current = null;
-                        setSelectedProductCode(null);
-                        setLineForm((p) => ({
-                          ...p,
-                          product_code: "",
-                          description: "",
-                          package: "",
-                          unit_price: "",
-                        }));
-                      }
-                      updateSearchQuery(next);
-                    }}
-                    results={searchResults}
-                    searching={searching}
-                    selectedCode={selectedProductCode}
-                    sellWholesale={sellWholesale}
-                    retailByCode={retailByCode}
-                    routeMarkupPerUnit={routeMarkupPerUnit}
-                    sellFromShop={sellFromShop}
-                    onSelect={pickProduct}
-                    onBarcodeEnter={handleBarcodeEnter}
-                    onEscapeKey={replacingLineId ? cancelReplaceCartLine : null}
-                    barcodeEnabled={enableBarcodeScanner}
-                    stockDisplayMode={stockDisplayMode}
-                    posSalesConfig={posSalesConfig}
-                    picksDisabled={posSearchSuspended}
-                    dropdownSuppressed={suppressProductSearchDropdown}
-                  />
+                  serializedInventoryEnabled ? (
+                    <ImeiOnlyPosSearch
+                      query={searchQuery}
+                      inputRef={searchInputRef}
+                      onQueryChange={updateSearchQuery}
+                      products={searchResults}
+                      serializedUnits={serializedSearchResults}
+                      productSearching={searching}
+                      serializedSearching={serializedSearching}
+                      serializedSearchError={serializedSearchError}
+                      onSerializedUnitSelect={addSerializedUnitFromSearch}
+                      canSellSerializedUnits={standalone}
+                    />
+                  ) : (
+                    <PosProductSearch
+                      ref={productSearchRef}
+                      variant="classic"
+                      inputRef={searchInputRef}
+                      query={searchQuery}
+                      persistedDraftRef={searchQueryRef}
+                      onQueryChange={(value) => {
+                        const next = String(value ?? "");
+                        const parked = selectedProductRef.current;
+                        if (
+                          parked &&
+                          next.trim() !== "" &&
+                          next.trim().toLowerCase() !== String(parked.product_code ?? "").trim().toLowerCase()
+                        ) {
+                          setSelectedProduct(null);
+                          selectedProductRef.current = null;
+                          setSelectedProductCode(null);
+                          setLineForm((p) => ({
+                            ...p,
+                            product_code: "",
+                            description: "",
+                            package: "",
+                            unit_price: "",
+                          }));
+                        }
+                        updateSearchQuery(next);
+                      }}
+                      results={searchResults}
+                      searching={searching}
+                      selectedCode={selectedProductCode}
+                      sellWholesale={sellWholesale}
+                      retailByCode={retailByCode}
+                      routeMarkupPerUnit={routeMarkupPerUnit}
+                      sellFromShop={sellFromShop}
+                      onSelect={pickProduct}
+                      onBarcodeEnter={handleBarcodeEnter}
+                      onEscapeKey={replacingLineId ? cancelReplaceCartLine : null}
+                      barcodeEnabled={enableBarcodeScanner}
+                      stockDisplayMode={stockDisplayMode}
+                      posSalesConfig={posSalesConfig}
+                      picksDisabled={posSearchSuspended}
+                      dropdownSuppressed={suppressProductSearchDropdown}
+                    />
+                  )
                 }
                 qtyRef={qtyInputRef}
                 entryDescription={lineForm.description}

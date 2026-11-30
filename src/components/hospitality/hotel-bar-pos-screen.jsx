@@ -196,6 +196,7 @@ const HotelPosCatalogTile = memo(function HotelPosCatalogTile({
   product,
   isRoom,
   disabled,
+  addBlocked = false,
   offlineMode,
   onTap,
 }) {
@@ -256,7 +257,7 @@ const HotelPosCatalogTile = memo(function HotelPosCatalogTile({
             ) : null}
           </p>
           <span className="hotel-pos-add-chip rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide opacity-80 group-hover:opacity-100">
-            {isRoom ? "Book" : "Add"}
+            {isRoom ? "Book" : addBlocked ? "IMEI POS only" : "Add"}
           </span>
         </div>
       </div>
@@ -266,6 +267,9 @@ const HotelPosCatalogTile = memo(function HotelPosCatalogTile({
 
 export function HotelBarPosScreen() {
   const { capabilities, user, organization, hasPermission } = useAuth();
+  const serializedInventoryEnabled = Boolean(
+    capabilities?.module_settings?.sales?.serialized_inventory_enabled,
+  );
   const {
     branches: branchScopeBranches,
     showBranchFilter,
@@ -1319,6 +1323,10 @@ export function HotelBarPosScreen() {
       });
       return;
     }
+    if (serializedInventoryEnabled) {
+      notifyError("IMEI-only selling is handled in the standard POS.");
+      return;
+    }
 
     if (showTableField) {
       const tableId = selectedTableId || check?.floor_table_id;
@@ -2258,14 +2266,20 @@ export function HotelBarPosScreen() {
               </p>
             ) : (
               <>
+                {serializedInventoryEnabled ? (
+                  <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    Menu products are view-only when IMEI tracking is enabled. Add devices in the standard POS by IMEI.
+                  </p>
+                ) : null}
                 <div className="hotel-pos-catalog-grid grid gap-2 sm:gap-3" style={gridStyle}>
                   {products.map((product) => (
                     <HotelPosCatalogTile
-                        key={product.product_code || product.id}
+                      key={product.product_code || product.id}
                       product={product}
                       isRoom={Boolean(product.is_room || menuGroup === "rooms")}
-                        disabled={busy}
-                              offlineMode={offlineMode}
+                      disabled={busy || (serializedInventoryEnabled && !product.is_room)}
+                      addBlocked={serializedInventoryEnabled && !product.is_room}
+                      offlineMode={offlineMode}
                       onTap={onCatalogTap}
                     />
                   ))}
