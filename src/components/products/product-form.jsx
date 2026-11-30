@@ -36,6 +36,7 @@ import {
   CustomerFormPageShell,
 } from "@/components/customers/customer-form";
 import { useAuth } from "@/contexts/auth-context";
+import { mergeSalesSettings } from "@/lib/sales-settings";
 import { useGlobalBranchId } from "@/hooks/use-global-branch-id";
 import { useTabWorkspace } from "@/contexts/tab-workspace-context";
 import { isProductShelfLocationEnabled } from "@/lib/distribution-settings";
@@ -571,6 +572,9 @@ export const ProductFormFields = memo(function ProductFormFields({
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
+  const retailPricingEnabled = Boolean(
+    mergeSalesSettings(capabilities?.module_settings).enable_retail_pricing,
+  );
   const serializedInventoryEnabled = Boolean(
     capabilities?.module_settings?.sales?.serialized_inventory_enabled,
   );
@@ -787,7 +791,7 @@ export const ProductFormFields = memo(function ProductFormFields({
             if (!nextUom || !uomIsLiquidMeasure(nextUom)) {
               onChange("sell_by_amount", false);
             }
-            if (!hotelCatalogue && form.sell_on_retail) {
+            if (retailPricingEnabled && !hotelCatalogue && form.sell_on_retail) {
               if (!form.retail_pricing_tiers?.length) {
                 onChange("retail_pricing_tiers", [defaultRetailPricingTier(nextUom)]);
               }
@@ -831,23 +835,25 @@ export const ProductFormFields = memo(function ProductFormFields({
 
       {!hotelCatalogue ? (
         <div className="md:col-span-2 xl:col-span-3 grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-          <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              checked={form.sell_on_retail}
-              onChange={(e) => {
-                const checked = e.target.checked;
-                onChange("sell_on_retail", checked);
-                if (!checked) onChange("sell_by_amount", false);
-                if (checked) onChange("retail_pricing_tiers", [defaultRetailPricingTiers(selectedUom)]);
-              }}
-              className="mt-0.5 rounded border-slate-300"
-            />
-            <span>
-              <span className="block font-medium">Sell on retail</span>
-              <span className="mt-0.5 block text-xs text-slate-500">Enable retail sales for this product.</span>
-            </span>
-          </label>
+          {retailPricingEnabled ? (
+            <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={form.sell_on_retail}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  onChange("sell_on_retail", checked);
+                  if (!checked) onChange("sell_by_amount", false);
+                  if (checked) onChange("retail_pricing_tiers", [defaultRetailPricingTiers(selectedUom)]);
+                }}
+                className="mt-0.5 rounded border-slate-300"
+              />
+              <span>
+                <span className="block font-medium">Sell on retail</span>
+                <span className="mt-0.5 block text-xs text-slate-500">Enable retail sales for this product.</span>
+              </span>
+            </label>
+          ) : null}
           {amountSalesAvailable ? (
             <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
               <input
@@ -1085,7 +1091,7 @@ export const ProductFormFields = memo(function ProductFormFields({
 
       {!hotelCatalogue ? (
         <div className="md:col-span-2 xl:col-span-3">
-          {form.sell_on_retail && !form.sell_by_amount ? (
+          {retailPricingEnabled && form.sell_on_retail && !form.sell_by_amount ? (
             <RetailPackageFields
               form={form}
               onChange={onChange}

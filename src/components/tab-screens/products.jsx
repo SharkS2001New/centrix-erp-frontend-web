@@ -82,6 +82,7 @@ import { productExportColumnsFromVisibleIds } from "@/lib/catalog-list-export-co
 import { availableStockLocations } from "@/lib/inventory-settings";
 import { ProductNameCell } from "@/components/products/product-name-cell";
 import { productSellByAmountPriceLabel } from "@/lib/sell-by-amount";
+import { mergeSalesSettings } from "@/lib/sales-settings";
 
 const COLUMN_STORAGE_KEY = "centrix-erp-products-visible-columns";
 const SORT_STORAGE_KEY = "centrix-erp-products-sort";
@@ -296,6 +297,9 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const router = useAppRouter();
   const confirm = useConfirm();
   const { capabilities, user, isOrgWide } = useAuth();
+  const retailPricingEnabled = Boolean(
+    mergeSalesSettings(capabilities?.module_settings).enable_retail_pricing,
+  );
   const globalBranchId = useGlobalBranchId();
   const { showBranchFilter } = useBranchScope();
   const { workspaceId } = useTabWorkspace();
@@ -477,6 +481,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
         .filter((id) => {
           if (id === "shop") return availableLocations.includes("shop");
           if (id === "store") return availableLocations.includes("store");
+          if (id === "pricing" && !retailPricingEnabled && !hotelCatalogue) return false;
           return true;
         })
         .map((id) => {
@@ -494,30 +499,35 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
           return col;
         })
         .filter(Boolean),
-    [availableLocations, visibleColumnIds, hotelCatalogue, stockLabels],
+    [availableLocations, visibleColumnIds, hotelCatalogue, retailPricingEnabled, stockLabels],
   );
   const exportColumns = useMemo(
     () =>
       productExportColumnsFromVisibleIds(
         visibleColumnIds.filter((id) =>
-          id === "shop" || id === "store" ? availableLocations.includes(id) : true,
+          id === "shop" || id === "store"
+            ? availableLocations.includes(id)
+            : id === "pricing" && !retailPricingEnabled && !hotelCatalogue
+              ? false
+              : true,
         ),
         { hotelCatalogue },
       ),
-    [availableLocations, visibleColumnIds, hotelCatalogue],
+    [availableLocations, visibleColumnIds, hotelCatalogue, retailPricingEnabled],
   );
   const pickerColumns = useMemo(
     () =>
       PRODUCT_COLUMNS.map((col) => {
         if (col.id === "shop" && !availableLocations.includes("shop")) return null;
         if (col.id === "store" && !availableLocations.includes("store")) return null;
+        if (col.id === "pricing" && !retailPricingEnabled && !hotelCatalogue) return null;
         if (!hotelCatalogue) return col;
         if (col.id === "pricing") return { ...col, label: "Menu channels" };
         if (col.id === "shop") return { ...col, label: stockLabels.shop };
         if (col.id === "store") return { ...col, label: stockLabels.store };
         return col;
       }).filter(Boolean),
-    [availableLocations, hotelCatalogue, stockLabels],
+    [availableLocations, hotelCatalogue, retailPricingEnabled, stockLabels],
   );
 
   const tableColCount = 1 + visibleColumns.length;
