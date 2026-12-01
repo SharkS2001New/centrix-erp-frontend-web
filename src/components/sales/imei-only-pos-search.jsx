@@ -51,9 +51,9 @@ export function ImeiOnlyPosSearch({
             </p>
           ) : null}
           {serializedUnits.length > 0 ? (
-            <section aria-label="Sellable devices by IMEI">
+            <section aria-label="Available devices by IMEI">
               <h3 className="border-b border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">
-                Sellable devices by IMEI
+                Available devices by IMEI
               </h3>
               <ul className="divide-y divide-slate-100">
                 {serializedUnits.map((unit) => (
