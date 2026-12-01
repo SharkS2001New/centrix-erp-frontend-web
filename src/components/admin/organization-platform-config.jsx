@@ -454,6 +454,7 @@ export function defaultSalesPlatformState(deploymentProfile = "wholesale_retail"
     enable_mobile_orders_payments_card: false,
     enable_mobile_orders_expenses_card: false,
     sales_rep_stock_enabled: false,
+    sales_rep_stock_only_assigned_products: false,
     serialized_inventory_enabled: false,
     show_product_code_on_receipt: false,
     enable_centrix_as_mobile: true,
@@ -564,6 +565,7 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
     enable_mobile_orders_payments_card: Boolean(apiPayload.enable_mobile_orders_payments_card),
     enable_mobile_orders_expenses_card: Boolean(apiPayload.enable_mobile_orders_expenses_card),
     sales_rep_stock_enabled: Boolean(apiPayload.sales_rep_stock_enabled),
+    sales_rep_stock_only_assigned_products: Boolean(apiPayload.sales_rep_stock_only_assigned_products),
     serialized_inventory_enabled: Boolean(apiPayload.serialized_inventory_enabled),
     show_product_code_on_receipt: Boolean(apiPayload.show_product_code_on_receipt),
     enable_product_mixtures: Boolean(apiPayload.enable_product_mixtures),
@@ -923,6 +925,14 @@ export function OrganizationPlatformSalesSettings({
             checked={Boolean(salesPlatform?.sales_rep_stock_enabled)}
             onChange={(v) => patch({ sales_rep_stock_enabled: v })}
           />
+          {salesPlatform?.sales_rep_stock_enabled ? (
+            <Toggle
+              label="Only show products assigned to sales reps"
+              description="Sales reps will only see products with a current stock allocation to them. Organization admins keep access to the full product catalogue."
+              checked={Boolean(salesPlatform?.sales_rep_stock_only_assigned_products)}
+              onChange={(v) => patch({ sales_rep_stock_only_assigned_products: v })}
+            />
+          ) : null}
           <Toggle
             label="Enable IMEI-tracked inventory"
             description="Allows this organization to register and sell individual devices by IMEI. Independent of sales-rep stock distribution; ordinary products remain quantity-based. This cannot be turned off while any product is IMEI-tracked."

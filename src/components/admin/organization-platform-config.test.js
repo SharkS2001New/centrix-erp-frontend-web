@@ -128,7 +128,7 @@ describe("OrganizationModuleToggles", () => {
   });
 
   it("shows the platform-controlled sales-rep stock distribution setting", () => {
-    const markup = renderToStaticMarkup(
+    const disabledMarkup = renderToStaticMarkup(
       createElement(OrganizationPlatformSalesSettings, {
         enabledModules: { sales: true },
         deploymentProfile: "small_shop",
@@ -136,9 +136,18 @@ describe("OrganizationModuleToggles", () => {
         onChange: () => {},
       }),
     );
+    const enabledMarkup = renderToStaticMarkup(
+      createElement(OrganizationPlatformSalesSettings, {
+        enabledModules: { sales: true },
+        deploymentProfile: "small_shop",
+        salesPlatform: { sales_rep_stock_enabled: true },
+        onChange: () => {},
+      }),
+    );
 
-    expect(markup).toContain("Distribute stock to sales reps");
-    expect(markup).toContain("unallocated branch stock");
+    expect(disabledMarkup).toContain("Distribute stock to sales reps");
+    expect(disabledMarkup).not.toContain("Only show products assigned to sales reps");
+    expect(enabledMarkup).toContain("Only show products assigned to sales reps");
   });
 
   it("shows the independent Platform-controlled IMEI inventory setting", () => {
@@ -223,6 +232,28 @@ describe("defaultSalesPlatformState", () => {
     expect(salesPlatformFromApi({ sales_rep_stock_enabled: true }).sales_rep_stock_enabled).toBe(
       true,
     );
+  });
+
+  it("defaults assigned-product visibility off and reads the platform setting", () => {
+    expect(defaultSalesPlatformState("small_shop").sales_rep_stock_only_assigned_products).toBe(
+      false,
+    );
+    expect(salesPlatformFromApi({}).sales_rep_stock_only_assigned_products).toBe(false);
+    expect(
+      salesPlatformFromApi({ sales_rep_stock_only_assigned_products: true })
+        .sales_rep_stock_only_assigned_products,
+    ).toBe(true);
+  });
+
+  it("defaults assigned-product visibility off and reads the platform setting", () => {
+    expect(defaultSalesPlatformState("small_shop").sales_rep_stock_only_assigned_products).toBe(
+      false,
+    );
+    expect(salesPlatformFromApi({}).sales_rep_stock_only_assigned_products).toBe(false);
+    expect(
+      salesPlatformFromApi({ sales_rep_stock_only_assigned_products: true })
+        .sales_rep_stock_only_assigned_products,
+    ).toBe(true);
   });
 
   it("keeps IMEI-tracked inventory disabled unless enabled by platform admin", () => {
