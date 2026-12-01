@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "@/lib/api";
+import { notifyError, notifySuccess } from "@/lib/notify";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   groupSerializedUnitsByAssignedUser,
@@ -11,15 +12,27 @@ import {
 
 const SERIALIZED_UNITS_PER_PAGE = 100;
 
-function SerializedUnitList({ units }) {
+function SerializedUnitList({ units, canManage, selectedUnitIds, onSelectionChange, disabled }) {
   return (
     <ul className="divide-y divide-slate-100">
       {units.map((unit) => (
-        <li key={unit.id ?? `${unit.stock_location}-${unit.imei}`} className="flex flex-wrap gap-x-3 py-2">
+        <li key={unit.id ?? `${unit.stock_location}-${unit.imei}`} className="flex flex-wrap items-center gap-x-3 py-2">
+          {canManage ? (
+            <input
+              type="checkbox"
+              aria-label={`Select IMEI ${unit.imei}`}
+              checked={selectedUnitIds.includes(Number(unit.id))}
+              onChange={(event) => onSelectionChange(Number(unit.id), event.target.checked)}
+              disabled={
+                disabled ||
+                (selectedUnitIds.length >= 500 && !selectedUnitIds.includes(Number(unit.id)))
+              }
+            />
+          ) : null}
           <span className="font-mono font-medium text-slate-800">{unit.imei || "IMEI unavailable"}</span>
           {unit.imei_2 ? <span className="font-mono text-slate-500">IMEI 2: {unit.imei_2}</span> : null}
-          {unit.stock_location ? (
-            <span className="text-slate-500">{unit.stock_location === "shop" ? "Shop" : "Store"}</span>
+          {unit.stock_location === "store" ? (
+            <span className="text-slate-500">Store</span>
           ) : null}
         </li>
       ))}
@@ -33,6 +46,7 @@ export function SerializedStockImeiExpansion({
   branchId,
   stockLocations,
   isAdmin,
+  canManage,
 }) {
   const locationsKey = JSON.stringify(stockLocations ?? []);
   const locations = useMemo(() => JSON.parse(locationsKey), [locationsKey]);
@@ -46,6 +60,8 @@ export function SerializedStockImeiExpansion({
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState("");
+  const [selectedUnitIds, setSelectedUnitIds] = useState([]);
+  const [releasing, setReleasing] = useState(false);
   const debouncedSearchTerm = useDebouncedValue(searchTerm);
   const searchDigits = normalizeImeiSearch(debouncedSearchTerm);
   const searchTooShort = hasInsufficientImeiSearchDigits(debouncedSearchTerm);
@@ -61,6 +77,7 @@ export function SerializedStockImeiExpansion({
       if (reset) {
         cursor.current = { locationIndex: 0, page: 1 };
         hasMoreRef.current = false;
+        setSelectedUnitIds([]);
         setUnits([]);
         setHasMore(false);
         setLoading(true);
@@ -134,6 +151,7 @@ export function SerializedStockImeiExpansion({
       busy.current = false;
       cursor.current = { locationIndex: 0, page: 1 };
       hasMoreRef.current = false;
+      setSelectedUnitIds([]);
       setUnits([]);
       setHasMore(false);
       setLoading(false);
@@ -151,24 +169,65 @@ export function SerializedStockImeiExpansion({
 
   const groups = useMemo(() => groupSerializedUnitsByAssignedUser(units), [units]);
 
+  async function releaseSelectedUnits() {
+    if (!selectedUnitIds.length || releasing) return;
+    setReleasing(true);
+    try {
+      await apiRequest("/sales/rep-stock-allocations/serialized-release", {
+        method: "POST",
+        body: { unit_ids: selectedUnitIds },
+        loading: false,
+      });
+      setSelectedUnitIds([]);
+      notifySuccess("Selected devices returned to branch stock.");
+      await loadPage(true);
+    } catch (releaseError) {
+      notifyError(releaseError instanceof Error ? releaseError.message : "Could not release devices");
+    } finally {
+      setReleasing(false);
+    }
+  }
+
+  function updateSelection(unitId, selected) {
+    setSelectedUnitIds((current) => {
+      if (!selected) return current.filter((id) => id !== unitId);
+      return current.includes(unitId) ? current : [...current, unitId];
+    });
+  }
+
   if (!locations.length) {
     return <p className="text-sm text-slate-500">No stock locations are enabled.</p>;
   }
 
   return (
     <section aria-label={`Allocated IMEIs for ${productName}`}>
-      <label className="mb-3 block max-w-xl text-xs font-medium text-slate-600">
-        Search allocated devices by IMEI
+      <label className="mb-3 flex w-full max-w-2xl flex-col gap-1.5 text-xs font-medium text-slate-600 sm:flex-row sm:items-center sm:gap-3">
+        <span className="shrink-0">Search allocated devices by IMEI</span>
         <input
           type="search"
           value={searchTerm}
           onChange={(event) => setSearchTerm(event.target.value)}
           placeholder="Enter at least 4 IMEI digits"
-          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900 placeholder:text-slate-400 focus:border-[#185FA5] focus:outline-none focus:ring-2 focus:ring-blue-100"
+          className="w-full min-w-0 rounded-md border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900 placeholder:text-slate-400 focus:border-[#185FA5] focus:outline-none focus:ring-2 focus:ring-blue-100 sm:flex-1"
         />
       </label>
       {searchInputTooShort ? (
         <p className="mb-3 text-xs text-slate-500">Enter at least 4 digits to search by IMEI.</p>
+      ) : null}
+      {canManage ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-slate-600">
+            {selectedUnitIds.length.toLocaleString()} device(s) selected · up to 500 at a time
+          </p>
+          <button
+            type="button"
+            onClick={() => void releaseSelectedUnits()}
+            disabled={releasing || selectedUnitIds.length === 0}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-white disabled:opacity-50"
+          >
+            {releasing ? "Releasing…" : "Release selected to branch"}
+          </button>
+        </div>
       ) : null}
 
       {loading && units.length === 0 ? (
@@ -185,11 +244,25 @@ export function SerializedStockImeiExpansion({
               <h4 className="mb-1 text-sm font-semibold text-slate-700">
                 {group.name} <span className="font-normal text-slate-500">({group.units.length})</span>
               </h4>
-              <SerializedUnitList units={group.units} />
+              <SerializedUnitList
+                units={group.units}
+                canManage={canManage}
+                selectedUnitIds={selectedUnitIds}
+                onSelectionChange={updateSelection}
+                disabled={releasing}
+              />
             </section>
           ))
         : units.length
-          ? <SerializedUnitList units={units} />
+          ? (
+            <SerializedUnitList
+              units={units}
+              canManage={canManage}
+              selectedUnitIds={selectedUnitIds}
+              onSelectionChange={updateSelection}
+              disabled={releasing}
+            />
+          )
           : null}
 
       {error ? (

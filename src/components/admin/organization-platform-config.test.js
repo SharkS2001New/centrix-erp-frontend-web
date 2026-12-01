@@ -147,6 +147,8 @@ describe("OrganizationModuleToggles", () => {
 
     expect(disabledMarkup).toContain("Distribute stock to sales reps");
     expect(disabledMarkup).not.toContain("Only show products assigned to sales reps");
+    expect(disabledMarkup).not.toContain("Allow selling rep-assigned devices on behalf");
+    expect(enabledMarkup).toContain("Allow selling rep-assigned devices on behalf");
     expect(enabledMarkup).toContain("Only show products assigned to sales reps");
   });
 
@@ -232,6 +234,17 @@ describe("defaultSalesPlatformState", () => {
     expect(salesPlatformFromApi({ sales_rep_stock_enabled: true }).sales_rep_stock_enabled).toBe(
       true,
     );
+  });
+
+  it("defaults on-behalf selling to automatic and preserves an explicit platform opt-out", () => {
+    expect(defaultSalesPlatformState("small_shop").sales_rep_stock_on_behalf_enabled).toBe(null);
+    expect(
+      salesPlatformFromApi({ sales_rep_stock_enabled: true }).sales_rep_stock_on_behalf_enabled,
+    ).toBe(null);
+    expect(
+      salesPlatformFromApi({ sales_rep_stock_on_behalf_enabled: false })
+        .sales_rep_stock_on_behalf_enabled,
+    ).toBe(false);
   });
 
   it("defaults assigned-product visibility off and reads the platform setting", () => {

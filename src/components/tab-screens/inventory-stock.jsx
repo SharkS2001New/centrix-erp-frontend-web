@@ -46,6 +46,7 @@ import {
   priceListToCsv,
 } from "@/lib/retail-pricing";
 import { formatMixedStockDisplay } from "@/lib/stock-uom";
+import { stockQuantityForDisplay } from "@/lib/inventory-stock-display";
 import {
   ITEMS_CURRENTLY_IN_STOCK_HREF,
   ITEMS_CURRENTLY_IN_STOCK_LABEL,
@@ -140,12 +141,20 @@ function enrichStockRow(row) {
   };
 }
 
-function stockRowToExport(row) {
+function stockRowToExport(row, includeRepStock = false) {
   return {
     product_name: row.product_name,
     product_code: row.product_code,
-    shop: formatMixedStockDisplay(row.shop_quantity, row.uom ?? row.factor, row.uomName).text,
-    store: formatMixedStockDisplay(row.store_quantity, row.uom ?? row.factor, row.uomName).text,
+    shop: formatMixedStockDisplay(
+      stockQuantityForDisplay(row, "shop", includeRepStock),
+      row.uom ?? row.factor,
+      row.uomName,
+    ).text,
+    store: formatMixedStockDisplay(
+      stockQuantityForDisplay(row, "store", includeRepStock),
+      row.uom ?? row.factor,
+      row.uomName,
+    ).text,
     shop_value: formatInventoryKes(row.shopValue),
     store_value: formatInventoryKes(row.storeValue),
     profit_margin: row.profitMargin != null ? `${row.profitMargin}%` : "—",
@@ -502,13 +511,31 @@ export function InventoryStockScreen() {
         if (col.id === "store" || col.id === "store_value") return availableLocationSet.has("store");
         return true;
       }).map((col) => {
-        if (col.id === "shop") return { ...col, label: stockLabels.shop };
-        if (col.id === "store") return { ...col, label: stockLabels.store };
+        if (col.id === "shop") {
+          return {
+            ...col,
+            label: repStockEnabled
+              ? hotelCatalogue
+                ? "Outlet total"
+                : "Shop total"
+              : stockLabels.shop,
+          };
+        }
+        if (col.id === "store") {
+          return {
+            ...col,
+            label: repStockEnabled
+              ? hotelCatalogue
+                ? "Storeroom total"
+                : "Store total"
+              : stockLabels.store,
+          };
+        }
         if (col.id === "shop_value") return { ...col, label: stockLabels.shopCost };
         if (col.id === "store_value") return { ...col, label: stockLabels.storeCost };
         return col;
       }),
-    [availableLocationSet, stockLabels],
+    [availableLocationSet, hotelCatalogue, repStockEnabled, stockLabels],
   );
   const visibleColumns = labeledColumns.filter((c) => visibleColumnIds.includes(c.id));
   const exportColumns = useMemo(
@@ -517,14 +544,36 @@ export function InventoryStockScreen() {
         .map((col) => {
           const def = STOCK_EXPORT_COLUMN_DEFS[col.id];
           if (!def) return null;
-          if (col.id === "shop") return { ...def, label: hotelCatalogue ? "Outlet available" : def.label };
-          if (col.id === "store") return { ...def, label: hotelCatalogue ? "Storeroom available" : def.label };
+          if (col.id === "shop") {
+            return {
+              ...def,
+              label: repStockEnabled
+                ? hotelCatalogue
+                  ? "Outlet total"
+                  : "Shop total"
+                : hotelCatalogue
+                  ? "Outlet available"
+                  : def.label,
+            };
+          }
+          if (col.id === "store") {
+            return {
+              ...def,
+              label: repStockEnabled
+                ? hotelCatalogue
+                  ? "Storeroom total"
+                  : "Store total"
+                : hotelCatalogue
+                  ? "Storeroom available"
+                  : def.label,
+            };
+          }
           if (col.id === "shop_value") return { ...def, label: stockLabels.shopCost };
           if (col.id === "store_value") return { ...def, label: stockLabels.storeCost };
           return def;
         })
         .filter(Boolean),
-    [visibleColumns, hotelCatalogue, stockLabels],
+    [visibleColumns, hotelCatalogue, repStockEnabled, stockLabels],
   );
 
   const fetchStockExportRows = useCallback(async () => {
@@ -540,7 +589,9 @@ export function InventoryStockScreen() {
       perPage: 200,
       message: "Loading stock for export…",
     });
-    return (allRows ?? []).map((row) => stockRowToExport(enrichStockRow(row)));
+    return (allRows ?? []).map((row) =>
+      stockRowToExport(enrichStockRow(row), repStockEnabled),
+    );
   }, [branchId, debouncedSearch, subcategoryFilter, locationFilter, singleLocation, repStockEnabled]);
   const pageRowIds = useMemo(() => pageSlice.map((row) => row.product_code), [pageSlice]);
   const allOnPageSelected = isAllOnPageSelected(pageRowIds);
@@ -578,20 +629,6 @@ export function InventoryStockScreen() {
             >
               {row.product_name}
             </Link>
-            {repStockEnabled && row.track_imei ? (
-              <button
-                type="button"
-                aria-expanded={expandedImeiProductCode === row.product_code}
-                aria-label={`${expandedImeiProductCode === row.product_code ? "Hide" : "Show"} allocated IMEIs for ${row.product_name}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  toggleImeiExpansion(row.product_code);
-                }}
-                className="text-xs font-medium text-[#185FA5] hover:underline"
-              >
-                {expandedImeiProductCode === row.product_code ? "Hide allocated IMEIs" : "Show allocated IMEIs"}
-              </button>
-            ) : null}
             {repStockEnabled ? (
               <div className="mt-1 w-full min-w-[16rem] rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs">
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2 font-semibold text-slate-700">
@@ -627,14 +664,32 @@ export function InventoryStockScreen() {
                 </div>
               </div>
             ) : null}
-            {canManageRepStock ? (
-              <button
-                type="button"
-                onClick={() => setAllocationProduct(row)}
-                className="mt-1 rounded-md border border-[#185FA5] px-2 py-1 text-xs font-medium text-[#185FA5] hover:bg-blue-50"
-              >
-                Allocate stock to sales rep
-              </button>
+            {(repStockEnabled && row.track_imei) || canManageRepStock ? (
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                {repStockEnabled && row.track_imei ? (
+                  <button
+                    type="button"
+                    aria-expanded={expandedImeiProductCode === row.product_code}
+                    aria-label={`${expandedImeiProductCode === row.product_code ? "Hide" : "Show"} allocated IMEIs for ${row.product_name}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleImeiExpansion(row.product_code);
+                    }}
+                    className="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-[#185FA5] hover:bg-blue-50"
+                  >
+                    {expandedImeiProductCode === row.product_code ? "Hide allocated IMEIs" : "Show allocated IMEIs"}
+                  </button>
+                ) : null}
+                {canManageRepStock ? (
+                  <button
+                    type="button"
+                    onClick={() => setAllocationProduct(row)}
+                    className="rounded-md border border-[#185FA5] px-2 py-1 text-xs font-medium text-[#185FA5] hover:bg-blue-50"
+                  >
+                    Allocate stock to sales rep
+                  </button>
+                ) : null}
+              </div>
             ) : null}
           </div>
         );
@@ -647,14 +702,22 @@ export function InventoryStockScreen() {
         );
       case "shop":
         return (
-          <span title={`${row.shop_quantity} base pieces`}>
-            {formatMixedStockDisplay(row.shop_quantity, row.uom ?? row.factor, row.uomName).text}
+          <span title={`${stockQuantityForDisplay(row, "shop", repStockEnabled)} base pieces`}>
+            {formatMixedStockDisplay(
+              stockQuantityForDisplay(row, "shop", repStockEnabled),
+              row.uom ?? row.factor,
+              row.uomName,
+            ).text}
           </span>
         );
       case "store":
         return (
-          <span title={`${row.store_quantity} base pieces`}>
-            {formatMixedStockDisplay(row.store_quantity, row.uom ?? row.factor, row.uomName).text}
+          <span title={`${stockQuantityForDisplay(row, "store", repStockEnabled)} base pieces`}>
+            {formatMixedStockDisplay(
+              stockQuantityForDisplay(row, "store", repStockEnabled),
+              row.uom ?? row.factor,
+              row.uomName,
+            ).text}
           </span>
         );
       case "shop_value":
@@ -817,8 +880,9 @@ export function InventoryStockScreen() {
     >
       {repStockEnabled ? (
         <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
-          To allocate stock, select <strong>Allocate stock to sales rep</strong> beneath a
-          product name. Allocations use the selected branch; if your organization has one
+          To allocate stock, select <strong>Allocate stock to sales rep</strong> beside the
+          product&apos;s IMEI list (or beneath its stock summary). Allocations use the selected
+          branch; if your organization has one
           branch, it is selected automatically. Organization admins with Inventory Manage
           permission can allocate stock.
         </p>
@@ -1017,6 +1081,7 @@ export function InventoryStockScreen() {
                                   branchId={branchId}
                                   stockLocations={serializedStockLocations}
                                   isAdmin={isOrgAdmin}
+                                  canManage={canManageRepStock}
                                 />
                               </td>
                             </tr>

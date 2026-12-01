@@ -35,6 +35,7 @@ const LABEL_OVERRIDES = {
   "kra-unfiscalized-sales": "Unfiscalized sales",
   "vat-collected": "VAT collected",
   "audit-trail": "Audit trail",
+  "sales-rep-stock-movements": "Sales rep stock transfers",
 };
 
 export function lookupReportLabel(key) {

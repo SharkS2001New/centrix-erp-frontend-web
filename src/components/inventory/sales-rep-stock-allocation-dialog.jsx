@@ -5,15 +5,6 @@ import { apiFetchBlob, apiRequest } from "@/lib/api";
 import { fetchUsersCached } from "@/lib/reference-data-cache";
 import { notifyError, notifySuccess } from "@/lib/notify";
 
-function filterUnitsByImei(units, value) {
-  const search = String(value ?? "").replace(/\D/g, "");
-  if (!String(value ?? "").trim()) return units;
-  if (!search) return [];
-  return units.filter((unit) =>
-    `${unit.imei ?? ""} ${unit.imei_2 ?? ""}`.replace(/\D/g, "").includes(search),
-  );
-}
-
 export function SalesRepStockAllocationDialog({
   branchId,
   organizationId,
@@ -30,23 +21,8 @@ export function SalesRepStockAllocationDialog({
   const [transferFromUserId, setTransferFromUserId] = useState("");
   const [transferToUserId, setTransferToUserId] = useState("");
   const [transferQuantity, setTransferQuantity] = useState("");
-  const [allocatedUnits, setAllocatedUnits] = useState([]);
-  const [selectedReleaseUnitIds, setSelectedReleaseUnitIds] = useState([]);
-  const [unitSearch, setUnitSearch] = useState("");
-  const [unitPage, setUnitPage] = useState(1);
-  const [unitLastPage, setUnitLastPage] = useState(1);
-  const [allocatedTotal, setAllocatedTotal] = useState(0);
-  const [loadingUnits, setLoadingUnits] = useState(false);
   const [downloadingAllocationId, setDownloadingAllocationId] = useState(null);
-  const [activeTab, setActiveTab] = useState("transfers");
-  const [movements, setMovements] = useState([]);
-  const [movementPage, setMovementPage] = useState(1);
-  const [movementLastPage, setMovementLastPage] = useState(1);
-  const [movementTotal, setMovementTotal] = useState(0);
-  const [movementDateFrom, setMovementDateFrom] = useState("");
-  const [movementDateTo, setMovementDateTo] = useState("");
   const [loading, setLoading] = useState(true);
-  const [loadingMovements, setLoadingMovements] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const availableUsers = useMemo(
@@ -60,10 +36,6 @@ export function SalesRepStockAllocationDialog({
           (user.branch_id == null || String(user.branch_id) === String(branchId)),
       ),
     [branchId, users],
-  );
-  const visibleAllocatedUnits = useMemo(
-    () => filterUnitsByImei(allocatedUnits, unitSearch),
-    [allocatedUnits, unitSearch],
   );
   const isTrackedProduct = Boolean(product.track_imei || allocations.some((allocation) => allocation.track_imei));
 
@@ -113,69 +85,6 @@ export function SalesRepStockAllocationDialog({
     void load();
   }, [load]);
 
-  const loadSerializedUnits = useCallback(async (page = 1, search = "") => {
-    if (!product.track_imei && !allocations.some((allocation) => allocation.track_imei)) return;
-    setLoadingUnits(true);
-    try {
-      const digits = String(search ?? "").replace(/\D/g, "");
-      const response = await apiRequest("/inventory/serialized-units", {
-        searchParams: {
-          branch_id: branchId,
-          product_code: product.product_code,
-          stock_location: location,
-          status: "allocated",
-          q: digits.length >= 4 ? digits : undefined,
-          page,
-          per_page: 50,
-        },
-        loading: false,
-      });
-      setAllocatedUnits(response?.data ?? []);
-      setUnitPage(Number(response?.current_page ?? page));
-      setUnitLastPage(Number(response?.last_page ?? 1));
-      setAllocatedTotal(Number(response?.total ?? 0));
-    } catch (error) {
-      notifyError(error instanceof Error ? error.message : "Could not load serialized devices");
-    } finally {
-      setLoadingUnits(false);
-    }
-  }, [allocations, branchId, location, product.product_code, product.track_imei]);
-
-  useEffect(() => {
-    void loadSerializedUnits(1, "");
-  }, [loadSerializedUnits]);
-
-  const loadMovements = useCallback(async (page = 1) => {
-    setLoadingMovements(true);
-    try {
-      const response = await apiRequest("/sales/rep-stock-allocations/movements", {
-        searchParams: {
-          branch_id: branchId,
-          product_code: product.product_code,
-          date_from: movementDateFrom || undefined,
-          date_to: movementDateTo || undefined,
-          page,
-          per_page: 25,
-        },
-        loading: false,
-      });
-      setMovements(response?.data ?? []);
-      setMovementPage(Number(response?.current_page ?? page));
-      setMovementLastPage(Number(response?.last_page ?? 1));
-      setMovementTotal(Number(response?.total ?? 0));
-    } catch (error) {
-      notifyError(error instanceof Error ? error.message : "Could not load rep stock transfer history");
-    } finally {
-      setLoadingMovements(false);
-    }
-  }, [branchId, movementDateFrom, movementDateTo, product.product_code]);
-
-  useEffect(() => {
-    if (activeTab === "history") {
-      void loadMovements(1);
-    }
-  }, [activeTab, loadMovements]);
-
   async function allocate(event) {
     event.preventDefault();
     const amount = Number(quantity);
@@ -200,13 +109,10 @@ export function SalesRepStockAllocationDialog({
         loading: false,
       });
       setQuantity("");
-      setUnitSearch("");
-      setSelectedReleaseUnitIds([]);
       notifySuccess(isTrackedProduct || Number(response?.allocated_count) > 0
         ? "Devices transferred to sales rep."
         : "Stock transferred to sales rep.");
       await load();
-      if (activeTab === "history") await loadMovements(1);
       onChanged?.();
     } catch (error) {
       notifyError(error instanceof Error ? error.message : "Could not allocate stock");
@@ -251,8 +157,6 @@ export function SalesRepStockAllocationDialog({
         ? `${Number(response?.transferred_count ?? amount)} device(s) transferred between reps.`
         : "Stock transferred between sales reps.");
       await load();
-      if (isTrackedProduct) await loadSerializedUnits(1, unitSearch);
-      if (activeTab === "history") await loadMovements(1);
       onChanged?.();
     } catch (error) {
       notifyError(error instanceof Error ? error.message : "Could not transfer stock between reps");
@@ -275,7 +179,6 @@ export function SalesRepStockAllocationDialog({
       );
       notifySuccess("Remaining allocation returned to branch stock.");
       await load();
-      if (activeTab === "history") await loadMovements(1);
       onChanged?.();
     } catch (error) {
       notifyError(error instanceof Error ? error.message : "Could not release allocation");
@@ -307,30 +210,6 @@ export function SalesRepStockAllocationDialog({
     }
   }
 
-  async function releaseSelectedUnits() {
-    if (!selectedReleaseUnitIds.length) {
-      notifyError("Select one or more allocated devices to release.");
-      return;
-    }
-    setSaving(true);
-    try {
-      await apiRequest("/sales/rep-stock-allocations/serialized-release", {
-        method: "POST",
-        body: { unit_ids: selectedReleaseUnitIds },
-        loading: false,
-      });
-      setSelectedReleaseUnitIds([]);
-      notifySuccess("Selected devices returned to branch stock.");
-      await load();
-      await loadSerializedUnits(1, unitSearch);
-      onChanged?.();
-    } catch (error) {
-      notifyError(error instanceof Error ? error.message : "Could not release devices");
-    } finally {
-      setSaving(false);
-    }
-  }
-
   return (
     <div
       className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4"
@@ -356,29 +235,6 @@ export function SalesRepStockAllocationDialog({
           </button>
         </div>
 
-        <div className="mb-4 flex gap-2 border-b">
-          <button
-            type="button"
-            onClick={() => setActiveTab("transfers")}
-            className={`border-b-2 px-3 py-2 text-sm font-medium ${
-              activeTab === "transfers" ? "border-[#185FA5] text-[#185FA5]" : "border-transparent text-slate-500"
-            }`}
-          >
-            Transfer stock
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("history")}
-            className={`border-b-2 px-3 py-2 text-sm font-medium ${
-              activeTab === "history" ? "border-[#185FA5] text-[#185FA5]" : "border-transparent text-slate-500"
-            }`}
-          >
-            Transfer history
-          </button>
-        </div>
-
-        {activeTab === "transfers" ? (
-          <>
         <form onSubmit={allocate} className="mb-6 grid gap-3 rounded-xl border bg-slate-50 p-4 sm:grid-cols-4">
           <label className="text-xs font-medium text-slate-600">
             Sales rep
@@ -430,8 +286,7 @@ export function SalesRepStockAllocationDialog({
           ) : null}
           <button
             type="submit"
-            disabled={loading || saving || availableUsers.length === 0 || !locations.length
-              || (isTrackedProduct && loadingUnits)}
+            disabled={loading || saving || availableUsers.length === 0 || !locations.length}
             className="self-end rounded-lg bg-[#185FA5] px-3 py-2 text-sm font-medium text-white hover:bg-[#0C447C] disabled:opacity-50"
           >
             {saving ? "Saving…" : "Transfer to rep"}
@@ -508,102 +363,6 @@ export function SalesRepStockAllocationDialog({
           </button>
         </form>
 
-        {isTrackedProduct ? (
-          <section className="my-4 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-800">Devices currently with reps</h3>
-                <p className="text-xs text-slate-500">
-                  Search the allocated list, select returned devices, or download a rep&apos;s complete IMEI list below.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void releaseSelectedUnits()}
-                disabled={saving || !selectedReleaseUnitIds.length}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium disabled:opacity-50"
-              >
-                {saving ? "Saving…" : "Release selected"}
-              </button>
-            </div>
-            <form
-              className="mb-3 flex gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const digits = unitSearch.replace(/\D/g, "");
-                if (unitSearch.trim() && digits.length < 4) {
-                  notifyError("Enter at least four IMEI digits to search allocated devices.");
-                  return;
-                }
-                setSelectedReleaseUnitIds([]);
-                void loadSerializedUnits(1, unitSearch);
-              }}
-            >
-              <input
-                type="search"
-                value={unitSearch}
-                onChange={(event) => setUnitSearch(event.target.value)}
-                placeholder="Search allocated IMEI (at least 4 digits)"
-                className="min-w-0 flex-1 rounded-lg border bg-white px-2.5 py-2 text-sm"
-                disabled={saving || loadingUnits}
-              />
-              <button
-                type="submit"
-                disabled={saving || loadingUnits}
-                className="rounded-lg border bg-white px-3 py-2 text-xs font-medium disabled:opacity-50"
-              >
-                Search
-              </button>
-            </form>
-            <p className="mb-2 text-xs text-slate-600">
-              {loadingUnits ? "Loading allocated devices…" : `${allocatedTotal.toLocaleString()} allocated device(s)`}
-            </p>
-            {visibleAllocatedUnits.length === 0 ? (
-              <p className="text-xs text-slate-500">No devices are currently allocated at this location.</p>
-            ) : (
-              <div className="grid max-h-48 gap-1 overflow-y-auto sm:grid-cols-2">
-                {visibleAllocatedUnits.map((unit) => (
-                  <label key={unit.id} className="flex items-center gap-2 rounded px-2 py-1 text-xs hover:bg-white">
-                    <input
-                      type="checkbox"
-                      checked={selectedReleaseUnitIds.includes(Number(unit.id))}
-                      onChange={(event) => setSelectedReleaseUnitIds((current) =>
-                        event.target.checked
-                          ? [...current, Number(unit.id)]
-                          : current.filter((id) => id !== Number(unit.id)),
-                      )}
-                      disabled={saving}
-                    />
-                    <span className="font-mono">{unit.imei}{unit.imei_2 ? ` / ${unit.imei_2}` : ""}</span>
-                    <span className="text-slate-500">· {unit.assigned_user?.name ?? unit.assigned_user?.username ?? "Rep"}</span>
-                  </label>
-                ))}
-              </div>
-            )}
-            {allocatedTotal > 0 ? (
-              <div className="mt-3 flex items-center justify-between text-xs text-slate-600">
-                <button
-                  type="button"
-                  onClick={() => void loadSerializedUnits(unitPage - 1, unitSearch)}
-                  disabled={loadingUnits || unitPage <= 1}
-                  className="rounded-lg border bg-white px-3 py-1.5 disabled:opacity-50"
-                >
-                  Previous
-                </button>
-                <span>Page {unitPage} of {unitLastPage}</span>
-                <button
-                  type="button"
-                  onClick={() => void loadSerializedUnits(unitPage + 1, unitSearch)}
-                  disabled={loadingUnits || unitPage >= unitLastPage}
-                  className="rounded-lg border bg-white px-3 py-1.5 disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </div>
-            ) : null}
-          </section>
-        ) : null}
-
         <div className="overflow-x-auto rounded-xl border">
           <table className="w-full min-w-[520px] text-sm">
             <thead>
@@ -636,7 +395,7 @@ export function SalesRepStockAllocationDialog({
                       >
                         Return remainder
                       </button> : (
-                        <div className="flex justify-end gap-2">
+                        <div className="flex justify-end">
                           <button
                             type="button"
                             onClick={() => void downloadAllocationCsv(allocation)}
@@ -645,7 +404,6 @@ export function SalesRepStockAllocationDialog({
                           >
                             {downloadingAllocationId === allocation.id ? "Preparing…" : "Download IMEIs"}
                           </button>
-                          <span className="self-center text-xs text-slate-500">Release devices above</span>
                         </div>
                       )}
                     </td>
@@ -655,107 +413,6 @@ export function SalesRepStockAllocationDialog({
             </tbody>
           </table>
         </div>
-          </>
-        ) : (
-          <section aria-label="Sales rep stock transfer history">
-            <div className="mb-4 flex flex-wrap items-end gap-3">
-              <label className="text-xs font-medium text-slate-600">
-                From
-                <input
-                  type="date"
-                  value={movementDateFrom}
-                  onChange={(event) => setMovementDateFrom(event.target.value)}
-                  className="mt-1 block rounded-lg border bg-white px-2.5 py-2 text-sm"
-                  disabled={loadingMovements}
-                />
-              </label>
-              <label className="text-xs font-medium text-slate-600">
-                To
-                <input
-                  type="date"
-                  value={movementDateTo}
-                  onChange={(event) => setMovementDateTo(event.target.value)}
-                  className="mt-1 block rounded-lg border bg-white px-2.5 py-2 text-sm"
-                  disabled={loadingMovements}
-                />
-              </label>
-              <p className="pb-2 text-xs text-slate-500">
-                {movementTotal.toLocaleString()} stock movements
-              </p>
-            </div>
-            <div className="overflow-x-auto rounded-xl border">
-              <table className="w-full min-w-[780px] text-sm">
-                <thead>
-                  <tr className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-                    <th className="px-3 py-2">Date</th>
-                    <th className="px-3 py-2">Activity</th>
-                    <th className="px-3 py-2">Branch</th>
-                    <th className="px-3 py-2">Sales rep</th>
-                    <th className="px-3 py-2">Location</th>
-                    <th className="px-3 py-2">Recorded by</th>
-                    <th className="px-3 py-2 text-right">Quantity change</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loadingMovements ? (
-                    <tr><td colSpan={7} className="px-3 py-5 text-center text-slate-500">Loading transfer history…</td></tr>
-                  ) : movements.length === 0 ? (
-                    <tr><td colSpan={7} className="px-3 py-5 text-center text-slate-500">No stock movements found for this period.</td></tr>
-                  ) : movements.map((movement) => {
-                    const quantityChange = Number(movement.quantity_change ?? 0);
-                    const activity = {
-                      allocation: "Transferred to rep",
-                      release: "Returned to branch",
-                      sale_debit: movement.sale_id ? `Sale #${movement.sale_id}` : "Sale",
-                      sale_reversal: "Sale reversed",
-                    }[movement.movement_type] ?? movement.movement_type;
-
-                    return (
-                      <tr key={movement.id} className="border-t">
-                        <td className="whitespace-nowrap px-3 py-2">
-                          {movement.created_at ? new Date(movement.created_at).toLocaleString() : "—"}
-                        </td>
-                        <td className="px-3 py-2">{activity}</td>
-                        <td className="px-3 py-2">
-                          {movement.branch_name || `Branch ${movement.branch_id}`}
-                        </td>
-                        <td className="px-3 py-2">
-                          {movement.rep_name || movement.rep_username || `User ${movement.user_id}`}
-                        </td>
-                        <td className="px-3 py-2 capitalize">{movement.stock_location}</td>
-                        <td className="px-3 py-2">
-                          {movement.created_by_name || movement.created_by_username || "System"}
-                        </td>
-                        <td className={`px-3 py-2 text-right tabular-nums ${quantityChange >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
-                          {quantityChange > 0 ? "+" : ""}{quantityChange.toLocaleString(undefined, { maximumFractionDigits: 3 })}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <div className="mt-3 flex items-center justify-between text-sm text-slate-600">
-              <button
-                type="button"
-                onClick={() => void loadMovements(movementPage - 1)}
-                disabled={loadingMovements || movementPage <= 1}
-                className="rounded-lg border px-3 py-1.5 disabled:opacity-50"
-              >
-                Newer
-              </button>
-              <span>Page {movementPage} of {movementLastPage}</span>
-              <button
-                type="button"
-                onClick={() => void loadMovements(movementPage + 1)}
-                disabled={loadingMovements || movementPage >= movementLastPage}
-                className="rounded-lg border px-3 py-1.5 disabled:opacity-50"
-              >
-                Older
-              </button>
-            </div>
-          </section>
-        )}
       </div>
     </div>
   );

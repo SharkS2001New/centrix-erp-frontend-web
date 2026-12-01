@@ -455,6 +455,7 @@ export function defaultSalesPlatformState(deploymentProfile = "wholesale_retail"
     enable_mobile_orders_expenses_card: false,
     sales_rep_stock_enabled: false,
     sales_rep_stock_only_assigned_products: false,
+    sales_rep_stock_on_behalf_enabled: null,
     serialized_inventory_enabled: false,
     show_product_code_on_receipt: false,
     enable_centrix_as_mobile: true,
@@ -566,6 +567,11 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
     enable_mobile_orders_expenses_card: Boolean(apiPayload.enable_mobile_orders_expenses_card),
     sales_rep_stock_enabled: Boolean(apiPayload.sales_rep_stock_enabled),
     sales_rep_stock_only_assigned_products: Boolean(apiPayload.sales_rep_stock_only_assigned_products),
+    sales_rep_stock_on_behalf_enabled:
+      apiPayload.sales_rep_stock_on_behalf_enabled === null ||
+      apiPayload.sales_rep_stock_on_behalf_enabled === undefined
+        ? null
+        : Boolean(apiPayload.sales_rep_stock_on_behalf_enabled),
     serialized_inventory_enabled: Boolean(apiPayload.serialized_inventory_enabled),
     show_product_code_on_receipt: Boolean(apiPayload.show_product_code_on_receipt),
     enable_product_mixtures: Boolean(apiPayload.enable_product_mixtures),
@@ -926,12 +932,20 @@ export function OrganizationPlatformSalesSettings({
             onChange={(v) => patch({ sales_rep_stock_enabled: v })}
           />
           {salesPlatform?.sales_rep_stock_enabled ? (
-            <Toggle
-              label="Only show products assigned to sales reps"
-              description="Sales reps will only see products with a current stock allocation to them. Organization admins keep access to the full product catalogue."
-              checked={Boolean(salesPlatform?.sales_rep_stock_only_assigned_products)}
-              onChange={(v) => patch({ sales_rep_stock_only_assigned_products: v })}
-            />
+            <>
+              <Toggle
+                label="Allow selling rep-assigned devices on behalf"
+                description="Enabled automatically with stock distribution. Admins and users with Sales → Manage can sell an allocated IMEI device for its assigned rep; turn this off to require the assigned rep to make the sale."
+                checked={salesPlatform?.sales_rep_stock_on_behalf_enabled !== false}
+                onChange={(v) => patch({ sales_rep_stock_on_behalf_enabled: v })}
+              />
+              <Toggle
+                label="Only show products assigned to sales reps"
+                description="Sales reps will only see products with a current stock allocation to them. Organization admins keep access to the full product catalogue."
+                checked={Boolean(salesPlatform?.sales_rep_stock_only_assigned_products)}
+                onChange={(v) => patch({ sales_rep_stock_only_assigned_products: v })}
+              />
+            </>
           ) : null}
           <Toggle
             label="Enable IMEI-tracked inventory"

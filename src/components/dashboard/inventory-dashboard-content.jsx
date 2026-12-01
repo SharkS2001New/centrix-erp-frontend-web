@@ -42,6 +42,11 @@ const INVENTORY_LINKS = [
   { href: "/inventory/adjustments", title: "Stock adjustments", desc: "Increase or decrease shop/store stock" },
   { href: "/inventory/transactions", title: "Movements", desc: "Transfers, adjustments, issues" },
   { href: "/inventory/transfers/new", title: "Transfer stock", desc: "Move stock between locations" },
+  {
+    href: "/reports/sales-rep-stock-movements",
+    title: "Sales rep stock transfers",
+    desc: "Search IMEI-level rep allocation and transfer history",
+  },
   { href: "/inventory/damages", title: "Damages", desc: "Write-offs and damaged stock" },
   { href: "/inventory/stock-take", title: "Stock take", desc: "Physical count and reconciliation" },
   { href: "/reports/low-stock", title: "Low stock report", desc: "Items at or below reorder" },
@@ -190,6 +195,10 @@ export function InventoryDashboardContent() {
   });
   const inventoryLinks = INVENTORY_LINKS
     .filter((link) => !(serializedInventoryEnabled && link.href === "/inventory/stock-take"))
+    .filter((link) =>
+      link.href !== "/reports/sales-rep-stock-movements" ||
+      Boolean(capabilities?.module_settings?.sales?.sales_rep_stock_enabled),
+    )
     .map((link) =>
     singleLocation && link.href === "/inventory/adjustments"
       ? { ...link, desc: `Increase or decrease ${singleLocation} stock` }

@@ -51,9 +51,9 @@ export function ImeiOnlyPosSearch({
             </p>
           ) : null}
           {serializedUnits.length > 0 ? (
-            <section aria-label="Available devices by IMEI">
+            <section aria-label="Sellable devices by IMEI">
               <h3 className="border-b border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">
-                Available devices by IMEI
+                Sellable devices by IMEI
               </h3>
               <ul className="divide-y divide-slate-100">
                 {serializedUnits.map((unit) => (
@@ -76,6 +76,9 @@ export function ImeiOnlyPosSearch({
                         </span>
                         <span className="block text-[10px] text-slate-500">
                           {unit.stock_location ?? ""}
+                          {unit.assigned_user?.name
+                            ? ` · Assigned to ${unit.assigned_user.name}`
+                            : ""}
                         </span>
                       </span>
                       <span aria-hidden="true" className="shrink-0 text-xs font-semibold text-[var(--theme-accent-text)]">
@@ -115,7 +118,7 @@ export function ImeiOnlyPosSearch({
           {!searching && !hasResults && !serializedSearchError ? (
             <p className="theme-subtext px-3 py-4 text-center text-xs">
               {canSellSerializedUnits
-                ? "No matching products or available IMEI devices found."
+                ? "No matching products or sellable IMEI devices found."
                 : "Product matches are view-only. IMEI device sales must use the standard POS."}
             </p>
           ) : null}

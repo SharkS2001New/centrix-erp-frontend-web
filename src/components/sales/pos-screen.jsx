@@ -6548,7 +6548,7 @@ export function PosScreen({ standalone = false }) {
       const branchId = orderBranchIdValue ?? user?.branch_id ?? null;
       if (!branchId) {
         setSerializedSearchResults([]);
-        setSerializedSearchError("Select a branch to search available IMEI stock.");
+        setSerializedSearchError("Select a branch to search sellable IMEI stock.");
         setSerializedSearching(false);
         return;
       }
@@ -6570,7 +6570,6 @@ export function PosScreen({ standalone = false }) {
                   q: digits,
                   branch_id: branchId,
                   stock_location: stockLocation,
-                  status: "available",
                   page,
                   per_page: 200,
                 },
@@ -6604,7 +6603,7 @@ export function PosScreen({ standalone = false }) {
         if (!active || controller.signal.aborted) return;
         setSerializedSearchResults([]);
         setSerializedSearchError(
-          error instanceof Error ? error.message : "Could not search available IMEI stock.",
+          error instanceof Error ? error.message : "Could not search sellable IMEI stock.",
         );
       } finally {
         if (active) setSerializedSearching(false);

@@ -17,6 +17,7 @@ import {
 import { lookupReportLabel } from "@/lib/reports/report-nav";
 import { StructuredReportScreen } from "@/components/reports/structured-report-screen";
 import { GenericReportScreen } from "@/components/reports/generic-report-screen";
+import { SalesRepStockTransfersReportScreen } from "@/components/reports/sales-rep-stock-transfers-report";
 import { apiRequest } from "@/lib/api";
 import { AppRouteLoading } from "@/components/shared/app-route-loading";
 import { useTabTitle } from "@/contexts/tab-workspace-context";
@@ -127,6 +128,10 @@ function ReportViewerPageContent() {
         <p className="text-sm text-slate-500">Loading report…</p>
       </div>
     );
+  }
+
+  if (reportKey === "sales-rep-stock-movements") {
+    return <SalesRepStockTransfersReportScreen />;
   }
 
   if (redirectsOutsideReports) {

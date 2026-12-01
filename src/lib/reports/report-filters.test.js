@@ -52,4 +52,21 @@ describe("sales rep stock movement report filters", () => {
       q: "Flour",
     });
   });
+
+  describe("sales rep stock balance report filters", () => {
+    it("uses branch, location, and search filters without date parameters", () => {
+      expect(
+        buildReportQueryParams("sales-rep-stock-balances", {
+          fromDate: "2026-11-01",
+          toDate: "2026-11-27",
+          branchId: "4",
+          extraValues: { stock_location: "shop", q: "8888" },
+        }),
+      ).toEqual({
+        branch_id: "4",
+        stock_location: "shop",
+        q: "8888",
+      });
+    });
+  });
 });

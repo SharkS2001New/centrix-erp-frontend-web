@@ -229,7 +229,7 @@ export function InventoryTransfersScreen() {
               permission={P.reports.stock_transfers.view}
               showIcon={false}
             >
-              Sales rep transfer report
+              Sales rep stock transfers
             </PrimaryLink>
           ) : null}
           {showInterBranch ? (

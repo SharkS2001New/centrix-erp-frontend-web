@@ -6,6 +6,7 @@ import { getReportsDefaultDateRangeDays } from "@/lib/sales-settings";
 export const REPORTS_WITHOUT_DATE_FILTER = new Set([
   "price-list",
   "low-stock",
+  "sales-rep-stock-balances",
   "headcount",
   "items-currently-in-stock",
   "staff-turnover",
@@ -333,7 +334,11 @@ export const REPORT_EXTRA_FILTERS = {
     { id: "q", label: "Search", type: "text", placeholder: "Product name or code…" },
   ],
   "sales-rep-stock-movements": [
-    { id: "q", label: "Search", type: "text", placeholder: "Product, sales rep, or branch…" },
+    { id: "q", label: "Search", type: "text", placeholder: "IMEI, product, or sales rep…" },
+  ],
+  "sales-rep-stock-balances": [
+    { id: "stock_location", label: "Location", type: "select", optionsKey: "stockLocations" },
+    { id: "q", label: "Search", type: "text", placeholder: "Sales rep, product, or allocated IMEI…" },
   ],
   "stock-receipts": [
     { id: "product_code", label: "Product", type: "select", optionsKey: "products" },
