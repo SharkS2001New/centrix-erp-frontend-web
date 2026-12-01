@@ -65,6 +65,7 @@ export const EMPTY_PRINTOUTS_FORM = {
   print_footer_payroll_receipt: "",
   order_document_type: "receipt",
   show_invoice_receipt_title: false,
+  receipt_title_alignment: "center",
   receipt_show_all_payment_methods: true,
   receipt_title_font_size: "14",
   receipt_copies: "1",
@@ -300,6 +301,7 @@ export function printoutsSalesFormFromApi(res) {
   return {
     order_document_type: sales.order_document_type,
     show_invoice_receipt_title: sales.show_invoice_receipt_title,
+    receipt_title_alignment: sales.receipt_title_alignment,
     receipt_show_all_payment_methods:
       sales.receipt_print_show_all_payment_methods ??
       (sales.receipt_show_all_payment_methods !== false),
@@ -432,6 +434,11 @@ export function printoutsSalesPayloadFromForm(form) {
       ? form.order_document_type
       : "receipt",
     show_invoice_receipt_title: Boolean(form.show_invoice_receipt_title),
+    receipt_title_alignment: ["left", "center", "right"].includes(
+      String(form.receipt_title_alignment ?? "").trim().toLowerCase(),
+    )
+      ? String(form.receipt_title_alignment).trim().toLowerCase()
+      : "center",
     receipt_print_show_all_payment_methods: form.receipt_show_all_payment_methods !== false,
     receipt_title_font_size: normalizeOrgPrintFontSizePx(form.receipt_title_font_size),
     receipt_copies: Number(form.receipt_copies) || 1,

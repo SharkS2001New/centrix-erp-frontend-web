@@ -31,6 +31,40 @@ const unpaidMobileSale = {
 };
 
 describe("sale receipt payment rows", () => {
+  it("uses the configured thermal receipt title alignment", () => {
+    const html = buildSaleReceiptHtml(unpaidMobileSale, {
+      salesSettings: {
+        show_invoice_receipt_title: true,
+        receipt_title_alignment: "right",
+      },
+    });
+
+    expect(html).toMatch(/\.receipt-document-title \{[^}]*text-align: right/);
+    expect(html).toContain('<div class="receipt-document-title">');
+  });
+
+  it("hides A4 invoice VAT details without changing its grand total", () => {
+    const html = buildSaleInvoiceHtml(unpaidMobileSale, {
+      seller: { name: "Test Shop", vat_regno: "VAT-123" },
+      salesSettings: { show_invoice_vat_details: false },
+    });
+
+    expect(html).not.toContain("V.A.T Charged:");
+    expect(html).not.toContain("VAT Reg: VAT-123");
+    expect(html).toContain("Grand Total:");
+  });
+
+  it("hides VAT details on thermal receipts when disabled", () => {
+    const html = buildSaleReceiptHtml(unpaidMobileSale, {
+      salesSettings: { show_invoice_vat_details: false },
+    });
+
+    expect(html).not.toContain("VAT RATE");
+    expect(html).not.toContain("VAT AMT");
+    expect(html).not.toContain("Prices inclusive of VAT where applicable");
+    expect(html).toContain("Total");
+  });
+
   it("zeros stale cash and shows balance due for fully unpaid orders", () => {
     const tenders = resolveSaleReceiptTenders(unpaidMobileSale, 22535);
     expect(tenders.cashAmount).toBe(0);

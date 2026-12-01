@@ -400,6 +400,10 @@ export function buildSaleReceiptHtml(
       moduleSettings?.show_invoice_receipt_title,
   );
   const vatAmount = Number(sale.total_vat ?? 0);
+  const showVatDetails =
+    (salesSettings?.show_invoice_vat_details ??
+      moduleSettings?.sales?.show_invoice_vat_details ??
+      moduleSettings?.show_invoice_vat_details) !== false;
   const receiptTenders = resolveSaleReceiptTenders(sale, orderTotal);
 
   const itemRows = buildSaleDocumentLineRows(items, {
@@ -440,6 +444,19 @@ export function buildSaleReceiptHtml(
   const receiptTitleFontSize = normalizeOrgPrintFontSizePx(
     salesSettings?.receipt_title_font_size,
   );
+  const requestedTitleAlignment = String(
+    salesSettings?.receipt_title_alignment ??
+      moduleSettings?.sales?.receipt_title_alignment ??
+      moduleSettings?.receipt_title_alignment ??
+      "center",
+  )
+    .trim()
+    .toLowerCase();
+  const receiptTitleAlignment = ["left", "center", "right"].includes(
+    requestedTitleAlignment,
+  )
+    ? requestedTitleAlignment
+    : "center";
   const logoPosition = receiptBranding?.logoLayout?.position;
   const hasHorizontalLogo =
     (logoPosition === "left" || logoPosition === "right") &&
@@ -517,6 +534,7 @@ export function buildSaleReceiptHtml(
   }, salesSettings);
 
   const vatHtml = (() => {
+    if (!showVatDetails) return "";
     const groups = buildThermalVatChargeGroups(items, { totalVat: vatAmount });
     const rows = [
       `<tr><td class="amount-label">VAT RATE</td><td class="amount-label vat-charged-label">VAT AMT</td></tr>`,
@@ -544,7 +562,7 @@ export function buildSaleReceiptHtml(
       thermalLogoDims,
       templateCss: orgDocumentTemplateCss(salesSettings?.receipt_document_template, { layout: "thermal" }),
     })}
-    .receipt-document-title { width: fit-content; max-width: 100%; text-align: center; font-size: ${receiptTitleFontSize}px; font-weight: var(--print-w-header, 700); letter-spacing: .04em; margin: 0 auto 6px; }
+    .receipt-document-title { width: 100%; max-width: 100%; text-align: ${receiptTitleAlignment}; font-size: ${receiptTitleFontSize}px; font-weight: var(--print-w-header, 700); letter-spacing: .04em; margin: 0 0 6px; }
     .table .product-code { display: block; font-size: 0.9em; line-height: 1.15; font-weight: 400; word-break: break-all; overflow-wrap: anywhere; }
   </style>
 </head>

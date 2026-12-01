@@ -12,6 +12,20 @@ import { notifyError, notifySuccess } from "@/lib/notify";
 const alertInputClass =
   "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100";
 
+function emailRecipientsToText(recipients) {
+  if (Array.isArray(recipients)) return recipients.join(", ");
+  return String(recipients ?? "");
+}
+
+function emailRecipientsFromText(text) {
+  return [...new Set(
+    String(text ?? "")
+      .split(/[\s,;]+/)
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  )];
+}
+
 export function PlatformAlertNotificationsPanel() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -19,7 +33,7 @@ export function PlatformAlertNotificationsPanel() {
   const [delivery, setDelivery] = useState(null);
   const [form, setForm] = useState({
     email_digest_enabled: true,
-    digest_email: "",
+    digest_emails_text: "",
     instant_email_enabled: false,
     whatsapp_instant_enabled: false,
     whatsapp_number: "",
@@ -29,7 +43,7 @@ export function PlatformAlertNotificationsPanel() {
     const settings = res.settings ?? res.data?.settings ?? {};
     setForm({
       email_digest_enabled: settings.email_digest_enabled !== false,
-      digest_email: settings.digest_email ?? "",
+      digest_emails_text: emailRecipientsToText(settings.digest_emails ?? settings.digest_email),
       instant_email_enabled: Boolean(settings.instant_email_enabled),
       whatsapp_instant_enabled: Boolean(settings.whatsapp_instant_enabled),
       whatsapp_number: settings.whatsapp_number ?? "",
@@ -61,7 +75,7 @@ export function PlatformAlertNotificationsPanel() {
         method: "PUT",
         body: {
           email_digest_enabled: Boolean(form.email_digest_enabled),
-          digest_email: form.digest_email.trim() || null,
+          digest_emails: emailRecipientsFromText(form.digest_emails_text),
           instant_email_enabled: Boolean(form.instant_email_enabled),
           whatsapp_instant_enabled: Boolean(form.whatsapp_instant_enabled),
           whatsapp_number: form.whatsapp_number.trim() || null,
@@ -107,6 +121,9 @@ export function PlatformAlertNotificationsPanel() {
 
   const fromAddress = delivery?.from_address || "";
   const smtpReady = Boolean(delivery?.ready);
+  const configuredRecipients = delivery?.to_emails?.join(", ")
+    || delivery?.to_email
+    || emailRecipientsFromText(form.digest_emails_text).join(", ");
 
   return (
     <section className="theme-panel rounded-xl border p-4 shadow-sm">
@@ -144,7 +161,7 @@ export function PlatformAlertNotificationsPanel() {
               </>
             ) : null}
             . Recipients:{" "}
-            <span className="font-mono">{delivery?.to_email || form.digest_email || "not set"}</span>.
+            <span className="font-mono">{configuredRecipients || "not set"}</span>.
           </p>
         ) : (
           <p>
@@ -174,15 +191,18 @@ export function PlatformAlertNotificationsPanel() {
             <span>Send daily digest of all open / acknowledged issues</span>
           </label>
           <label className="block text-sm">
-            <span className="mb-1 block text-xs font-medium text-slate-600">Digest email</span>
-            <input
-              type="email"
+            <span className="mb-1 block text-xs font-medium text-slate-600">Digest email addresses</span>
+            <textarea
               className={alertInputClass}
-              value={form.digest_email}
-              onChange={(e) => setForm((f) => ({ ...f, digest_email: e.target.value }))}
-              placeholder="ops@yourcompany.com"
+              rows={3}
+              value={form.digest_emails_text}
+              onChange={(e) => setForm((f) => ({ ...f, digest_emails_text: e.target.value }))}
+              placeholder={"ops@yourcompany.com\nadmin@yourcompany.com"}
               disabled={loading || saving}
             />
+            <span className="mt-1 block text-xs text-slate-500">
+              Separate addresses with commas, semicolons, spaces, or new lines (up to 50).
+            </span>
           </label>
           <label className="flex items-start gap-2 text-sm">
             <input
@@ -192,7 +212,7 @@ export function PlatformAlertNotificationsPanel() {
               onChange={(e) => setForm((f) => ({ ...f, instant_email_enabled: e.target.checked }))}
               disabled={loading || saving}
             />
-            <span>Also email instantly for high-priority / new / user reports (same address)</span>
+            <span>Also email instantly for high-priority / new / user reports (same addresses)</span>
           </label>
         </div>
 

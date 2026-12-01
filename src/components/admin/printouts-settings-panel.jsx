@@ -429,6 +429,19 @@ function ThermalReceiptsTab({ form, setForm, hasMobileSales, organization = null
           onChange={(e) => setForm((f) => ({ ...f, receipt_title_font_size: e.target.value }))}
         />
       </Field>
+      <Field label="Invoice receipt title alignment">
+        <SearchableSelect
+          className={inputClassName()}
+          value={form.receipt_title_alignment}
+          nativeEvent
+          onChange={(e) => setForm((f) => ({ ...f, receipt_title_alignment: e.target.value }))}
+          options={[
+            { value: "left", label: "Left" },
+            { value: "center", label: "Center" },
+            { value: "right", label: "Right" },
+          ]}
+        />
+      </Field>
       <DocumentLogoSettingsFields
         form={form}
         setForm={setForm}
@@ -551,6 +564,12 @@ function A4InvoicesTab({ form, setForm }) {
           setForm((f) => ({ ...f, show_invoice_extra_header_details: v }))
         }
         description="When off, hides customer KRA PIN, payment terms, location, and the valid-until row. Invoice number, customer, phone, and date remain."
+      />
+      <Toggle
+        label="Show VAT details on invoices and thermal receipts"
+        checked={form.show_invoice_vat_details !== false}
+        onChange={(v) => setForm((f) => ({ ...f, show_invoice_vat_details: v }))}
+        description="When off, hides VAT details on A4 sales invoices and thermal receipts. Tax calculation and invoice totals are unchanged."
       />
       <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-500">
         Phone numbers match thermal receipts (company Tel 1 & Tel 2 from Admin → Company). Proforma and

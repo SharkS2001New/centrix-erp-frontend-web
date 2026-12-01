@@ -43,6 +43,10 @@ function lineFromProduct(product) {
   const uom = product.uom;
   return {
     ...lineFromEnrichedProduct(product),
+    track_imei:
+      product.track_imei === true ||
+      product.track_imei === 1 ||
+      product.track_imei === "1",
     uom,
     quantity: "1",
     package_type: defaultUomMeasureLevel(uom),
@@ -65,7 +69,9 @@ export function InventoryTransfersNewScreen() {
   const [selectedBranchId, setSelectedBranchId] = useState("");
   const [uoms, setUoms] = useState([]);
   const [salesReps, setSalesReps] = useState([]);
+  const [stockOwner, setStockOwner] = useState("branch");
   const [selectedSalesRepId, setSelectedSalesRepId] = useState("");
+  const [selectedSourceSalesRepId, setSelectedSourceSalesRepId] = useState("");
   const [loadingSalesReps, setLoadingSalesReps] = useState(false);
   const [lines, setLines] = useState([]);
   const [fromLocation, setFromLocation] = useState(() => defaultStockLocation(capabilities, "store"));
@@ -118,6 +124,11 @@ export function InventoryTransfersNewScreen() {
             ? current
             : String(eligible[0]?.id ?? ""),
         );
+        setSelectedSourceSalesRepId((current) =>
+          eligible.some((rep) => String(rep.id) === current)
+            ? current
+            : String(eligible[1]?.id ?? eligible[0]?.id ?? ""),
+        );
         setLoadingSalesReps(false);
       })
       .catch((error) => {
@@ -137,14 +148,16 @@ export function InventoryTransfersNewScreen() {
 
   const { uomById } = useInventoryCatalogMaps(uoms);
   const toOptions = useMemo(
-    () =>
-      transferToOptionsFor(fromLocation, availableLocations, {
-        includeSalesRep: canTransferToRep,
-      }),
-    [availableLocations, canTransferToRep, fromLocation],
+    () => stockOwner === "rep"
+      ? [{ value: "sales_rep", label: "Sales rep" }]
+      : transferToOptionsFor(fromLocation, availableLocations, {
+          includeSalesRep: canTransferToRep,
+        }),
+    [availableLocations, canTransferToRep, fromLocation, stockOwner],
   );
   const isStoreToShop = isStoreToShopTransfer(fromLocation, toLocation);
   const isRepTransfer = isSalesRepTransferTarget(toLocation);
+  const isRepToRepTransfer = stockOwner === "rep" && isRepTransfer;
   const isPurposeTransfer = !isLocationTransferTarget(toLocation) && !isRepTransfer;
   const showReasonField = !isStoreToShop && !isRepTransfer;
   const reasonRequired = isPurposeTransfer;
@@ -200,6 +213,18 @@ export function InventoryTransfersNewScreen() {
     );
   }
 
+  function handleStockOwnerChange(owner) {
+    setStockOwner(owner);
+    if (owner === "rep") {
+      setToLocation("sales_rep");
+      return;
+    }
+    const options = transferToOptionsFor(fromLocation, availableLocations, {
+      includeSalesRep: canTransferToRep,
+    });
+    setToLocation(options[0]?.value ?? "shop");
+  }
+
   async function submit(e) {
     e.preventDefault();
     if (!branchId) {
@@ -216,7 +241,15 @@ export function InventoryTransfersNewScreen() {
       return;
     }
     if (isRepTransfer && !selectedSalesRepId) {
-      notifyError("Select an active sales rep before transferring stock.");
+      notifyError("Select an active destination sales rep before transferring stock.");
+      return;
+    }
+    if (
+      isRepToRepTransfer &&
+      (!selectedSourceSalesRepId ||
+        selectedSourceSalesRepId === selectedSalesRepId)
+    ) {
+      notifyError("Select two different sales reps for this transfer.");
       return;
     }
 
@@ -232,13 +265,22 @@ export function InventoryTransfersNewScreen() {
           quantity,
         };
         if (isRepTransfer) {
-          await apiRequest("/sales/rep-stock-allocations", {
+          await apiRequest(isRepToRepTransfer
+            ? "/sales/rep-stock-allocations/transfer"
+            : "/sales/rep-stock-allocations", {
             method: "POST",
-            body: {
-              ...body,
-              user_id: Number(selectedSalesRepId),
-              stock_location: fromLocation,
-            },
+            body: isRepToRepTransfer
+              ? {
+                  ...body,
+                  from_user_id: Number(selectedSourceSalesRepId),
+                  to_user_id: Number(selectedSalesRepId),
+                  stock_location: fromLocation,
+                }
+              : {
+                  ...body,
+                  user_id: Number(selectedSalesRepId),
+                  stock_location: fromLocation,
+                },
           });
         } else {
           const transferBody = {
@@ -264,7 +306,11 @@ export function InventoryTransfersNewScreen() {
         return;
       }
       notifySuccess(
-        isRepTransfer
+        isRepToRepTransfer
+          ? toPost.length === 1
+            ? "Stock transferred between sales reps."
+            : `${toPost.length} transfers completed between sales reps.`
+          : isRepTransfer
           ? toPost.length === 1
             ? "Stock transferred to sales rep."
             : `${toPost.length} stock transfers to sales rep completed.`
@@ -284,7 +330,9 @@ export function InventoryTransfersNewScreen() {
     <InventoryPageShell
       title="Transfer stock"
       subtitle={
-        availableLocations.length === 1
+        isRepToRepTransfer
+          ? "Transfer stock between sales reps within the same branch"
+          : availableLocations.length === 1
           ? `Move stock from ${availableLocations[0]} for internal use, donations, and similar purposes`
           : "Move stock between shop and store, issue stock for internal use, or allocate stock to a sales rep"
       }
@@ -316,8 +364,21 @@ export function InventoryTransfersNewScreen() {
             />
           </Field>
         ) : null}
+        {canTransferToRep ? (
+          <Field label="Stock held by">
+            <SearchableSelect
+              className={inputClassName()}
+              value={stockOwner}
+              onChange={handleStockOwnerChange}
+              options={[
+                { value: "branch", label: "Branch stock" },
+                { value: "rep", label: "Sales rep stock" },
+              ]}
+            />
+          </Field>
+        ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="From">
+          <Field label="Stock location">
             <SearchableSelect
               className={inputClassName()}
               value={fromLocation}
@@ -336,7 +397,7 @@ export function InventoryTransfersNewScreen() {
         </div>
 
         {isRepTransfer ? (
-          <Field label="Sales rep" required>
+          <Field label={isRepToRepTransfer ? "To sales rep" : "Sales rep"} required>
             <SearchableSelect
               className={inputClassName()}
               value={selectedSalesRepId}
@@ -365,10 +426,31 @@ export function InventoryTransfersNewScreen() {
             ) : null}
           </Field>
         ) : null}
+        {isRepToRepTransfer ? (
+          <Field label="From sales rep" required>
+            <SearchableSelect
+              className={inputClassName()}
+              value={selectedSourceSalesRepId}
+              onChange={setSelectedSourceSalesRepId}
+              required
+              placeholder={salesReps.length ? "Select source sales rep" : "No active sales reps"}
+              options={[
+                { value: "", label: "Select source sales rep" },
+                ...salesReps.map((rep) => ({
+                  value: String(rep.id),
+                  label: rep.full_name || rep.name || rep.username || `User ${rep.id}`,
+                })),
+              ]}
+              disabled={saving || loadingSalesReps || !salesReps.length}
+            />
+          </Field>
+        ) : null}
 
         {isRepTransfer ? (
           <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
-            Stock will be allocated from {fromLocation === "store" ? "store" : "shop"} stock to the selected rep’s balance.
+            {isRepToRepTransfer
+              ? `Stock will move from the selected source rep’s ${fromLocation} balance to the destination rep.`
+              : `Stock will be allocated from ${fromLocation === "store" ? "store" : "shop"} stock to the selected rep’s balance.`}
           </p>
         ) : null}
 

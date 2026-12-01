@@ -1,7 +1,7 @@
 "use client";
 
 import { notifyError, notifySuccess } from "@/lib/notify";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { apiRequest } from "@/lib/api";
 import { buildPageParams, parsePaginator } from "@/lib/paginated-api";
@@ -58,6 +58,7 @@ import {
 } from "@/components/catalog/table-row-selection";
 import { useListRefreshUi } from "@/lib/list-refresh-ui";
 import { SalesRepStockAllocationDialog } from "@/components/inventory/sales-rep-stock-allocation-dialog";
+import { SerializedStockImeiExpansion } from "@/components/inventory/serialized-stock-imei-expansion";
 
 const COLUMN_STORAGE_KEY = "centrix-erp-inventory-stock-columns";
 
@@ -116,6 +117,7 @@ function enrichStockRow(row) {
   return {
     product_code: row.product_code,
     product_name: row.product_name,
+    track_imei: row.track_imei === true || row.track_imei === 1 || row.track_imei === "1",
     shop_quantity: shopQty,
     store_quantity: storeQty,
     rep_allocated_shop: Number(row.rep_allocated_shop ?? 0),
@@ -184,6 +186,7 @@ export function InventoryStockScreen() {
   const availableLocationSet = useMemo(() => new Set(availableLocations), [availableLocations]);
   const singleLocation = availableLocations.length === 1 ? availableLocations[0] : null;
   const repStockEnabled = Boolean(capabilities?.module_settings?.sales?.sales_rep_stock_enabled);
+  const isOrgAdmin = Boolean(user?.is_admin);
   const canManageRepStock =
     repStockEnabled && Boolean(user?.is_admin) && hasPermission("inventory.manage");
   const locationOptions = hotelCatalogue
@@ -221,11 +224,16 @@ export function InventoryStockScreen() {
   const [visibleColumnIds, setVisibleColumnIds] = useState(defaultVisibleColumnIds);
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [allocationProduct, setAllocationProduct] = useState(null);
+  const [expandedImeiProductCode, setExpandedImeiProductCode] = useState(null);
 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search);
   const [subcategoryFilter, setSubcategoryFilter] = useState("all");
   const [locationFilter, setLocationFilter] = useState("all");
+  const serializedStockLocations = useMemo(() => {
+    const locations = locationFilter === "all" ? availableLocations : [locationFilter];
+    return [...new Set(locations)].filter((location) => availableLocationSet.has(location));
+  }, [availableLocationSet, availableLocations, locationFilter]);
   const [page, setPage] = useState(1);
   const { pageSize, setPageSize } = useListPageSize(15);
   const {
@@ -449,7 +457,12 @@ export function InventoryStockScreen() {
 
   useEffect(() => {
     setPage(1);
+    setExpandedImeiProductCode(null);
   }, [debouncedSearch, subcategoryFilter, locationFilter, branchId]);
+
+  function toggleImeiExpansion(productCode) {
+    setExpandedImeiProductCode((current) => (current === productCode ? null : productCode));
+  }
 
   function handlePageSizeChange(size) {
     setPageSize(size);
@@ -565,6 +578,20 @@ export function InventoryStockScreen() {
             >
               {row.product_name}
             </Link>
+            {repStockEnabled && row.track_imei ? (
+              <button
+                type="button"
+                aria-expanded={expandedImeiProductCode === row.product_code}
+                aria-label={`${expandedImeiProductCode === row.product_code ? "Hide" : "Show"} allocated IMEIs for ${row.product_name}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  toggleImeiExpansion(row.product_code);
+                }}
+                className="text-xs font-medium text-[#185FA5] hover:underline"
+              >
+                {expandedImeiProductCode === row.product_code ? "Hide allocated IMEIs" : "Show allocated IMEIs"}
+              </button>
+            ) : null}
             {repStockEnabled ? (
               <div className="mt-1 w-full min-w-[16rem] rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs">
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2 font-semibold text-slate-700">
@@ -951,23 +978,52 @@ export function InventoryStockScreen() {
                       </td>
                     </tr>
                   ) : (
-                    pageSlice.map((row) => (
-                      <tr key={row.product_code} className="border-b border-slate-100">
-                        <TableRowSelectCell
-                          checked={selectedIds.has(String(row.product_code))}
-                          onChange={() => toggleOne(row.product_code)}
-                          label={`Select ${row.product_name}`}
-                        />
-                        {visibleColumns.map((col) => (
-                          <td
-                            key={col.id}
-                            className={`px-4 py-3 tabular-nums ${col.align === "right" ? "text-right" : ""}`}
+                    pageSlice.map((row) => {
+                      const canExpandImei = repStockEnabled && row.track_imei;
+                      const isExpanded = expandedImeiProductCode === row.product_code;
+                      return (
+                        <Fragment key={row.product_code}>
+                          <tr
+                            onClick={(event) => {
+                              if (!canExpandImei) return;
+                              if (event.target?.closest?.("a, button, input, select, textarea, label")) return;
+                              toggleImeiExpansion(row.product_code);
+                            }}
+                            className={`border-b border-slate-100 ${canExpandImei ? "cursor-pointer hover:bg-blue-50/50" : ""}`}
                           >
-                            {renderCell(row, col.id)}
-                          </td>
-                        ))}
-                      </tr>
-                    ))
+                            <TableRowSelectCell
+                              checked={selectedIds.has(String(row.product_code))}
+                              onChange={() => toggleOne(row.product_code)}
+                              label={`Select ${row.product_name}`}
+                            />
+                            {visibleColumns.map((col) => (
+                              <td
+                                key={col.id}
+                                className={`px-4 py-3 tabular-nums ${col.align === "right" ? "text-right" : ""}`}
+                              >
+                                {renderCell(row, col.id)}
+                              </td>
+                            ))}
+                          </tr>
+                          {isExpanded && canExpandImei ? (
+                            <tr>
+                              <td
+                                colSpan={visibleColumns.length + 1}
+                                className="border-b border-slate-200 bg-slate-50 px-6 py-4"
+                              >
+                                <SerializedStockImeiExpansion
+                                  productCode={row.product_code}
+                                  productName={row.product_name}
+                                  branchId={branchId}
+                                  stockLocations={serializedStockLocations}
+                                  isAdmin={isOrgAdmin}
+                                />
+                              </td>
+                            </tr>
+                          ) : null}
+                        </Fragment>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

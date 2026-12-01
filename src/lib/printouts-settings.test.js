@@ -84,6 +84,22 @@ describe("resolvePrintoutSections", () => {
     expect(payload.show_receipt_payment_section).toBe(false);
   });
 
+  it("loads and persists receipt title alignment and A4 invoice VAT visibility", () => {
+    expect(printoutsSalesFormFromApi({}).show_invoice_vat_details).toBe(true);
+
+    const storedForm = printoutsSalesFormFromApi({
+      receipt_title_alignment: "right",
+      show_invoice_vat_details: false,
+    });
+
+    expect(storedForm.receipt_title_alignment).toBe("right");
+    expect(storedForm.show_invoice_vat_details).toBe(false);
+
+    const payload = printoutsSalesPayloadFromForm(storedForm);
+    expect(payload.receipt_title_alignment).toBe("right");
+    expect(payload.show_invoice_vat_details).toBe(false);
+  });
+
   it("keeps extra invoice header details enabled by default and persists the toggle", () => {
     const form = printoutsSalesFormFromApi({});
     expect(form.show_invoice_extra_header_details).toBe(true);

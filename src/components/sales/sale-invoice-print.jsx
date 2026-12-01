@@ -251,6 +251,10 @@ function buildClassicTaxInvoiceHtml(sale, options) {
   });
 
   const totalVat = Number(sale.total_vat ?? 0);
+  const showInvoiceVatDetails =
+    (salesSettings?.show_invoice_vat_details ??
+      moduleSettings?.sales?.show_invoice_vat_details ??
+      moduleSettings?.show_invoice_vat_details) !== false;
   const orderTotal = Number(sale.order_total ?? 0);
   const documentTitle = saleReceiptDocumentTitle(sale, orderTotal);
   const showInvoiceReceiptTitle = Boolean(
@@ -455,7 +459,7 @@ function buildClassicTaxInvoiceHtml(sale, options) {
           ${seller.email ? `<div>Email: ${escapeHtml(seller.email)}</div>` : ""}
           ${storePhones ? `<div>Tel: ${escapeHtml(storePhones)}</div>` : ""}
           ${seller.tax_pin ? `<div>PIN NO: ${escapeHtml(seller.tax_pin)}</div>` : ""}
-          ${seller.vat_regno ? `<div>VAT Reg: ${escapeHtml(seller.vat_regno)}</div>` : ""}
+          ${showInvoiceVatDetails && seller.vat_regno ? `<div>VAT Reg: ${escapeHtml(seller.vat_regno)}</div>` : ""}
         </div>
       </div>
 
@@ -476,7 +480,7 @@ function buildClassicTaxInvoiceHtml(sale, options) {
         <div class="totals-box">
           <p><strong>Total Amount:</strong> ${escapeHtml(formatPrintAmount(orderTotal))}</p>
           ${totalDiscount > 0.0001 ? `<p><strong>Total Discount:</strong> ${escapeHtml(formatPrintAmount(totalDiscount))}</p>` : ""}
-          <p><strong>V.A.T Charged:</strong> ${escapeHtml(formatPrintAmount(totalVat))}</p>
+          ${showInvoiceVatDetails ? `<p><strong>V.A.T Charged:</strong> ${escapeHtml(formatPrintAmount(totalVat))}</p>` : ""}
           ${balanceDue > 0.009 ? `<p><strong>Amount Paid:</strong> ${escapeHtml(formatPrintAmount(amountPaid))}</p><p><strong>Balance Due:</strong> ${escapeHtml(formatPrintAmount(balanceDue))}</p>` : ""}
           <p class="grand"><strong>Grand Total:</strong> ${escapeHtml(formatPrintAmount(orderTotal))}</p>
           <p><strong>Payment:</strong> ${escapeHtml(paymentLine)}</p>

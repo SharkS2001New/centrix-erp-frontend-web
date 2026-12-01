@@ -27,6 +27,9 @@ export function SalesRepStockAllocationDialog({
   const [userId, setUserId] = useState("");
   const [location, setLocation] = useState(locations[0] ?? "shop");
   const [quantity, setQuantity] = useState("");
+  const [transferFromUserId, setTransferFromUserId] = useState("");
+  const [transferToUserId, setTransferToUserId] = useState("");
+  const [transferQuantity, setTransferQuantity] = useState("");
   const [allocatedUnits, setAllocatedUnits] = useState([]);
   const [selectedReleaseUnitIds, setSelectedReleaseUnitIds] = useState([]);
   const [unitSearch, setUnitSearch] = useState("");
@@ -52,6 +55,8 @@ export function SalesRepStockAllocationDialog({
         (user) =>
           user.is_admin !== true &&
           Number(user.is_admin ?? 0) !== 1 &&
+          user.is_active !== false &&
+          Number(user.is_active ?? 1) !== 0 &&
           (user.branch_id == null || String(user.branch_id) === String(branchId)),
       ),
     [branchId, users],
@@ -82,9 +87,21 @@ export function SalesRepStockAllocationDialog({
           Number(user.is_admin ?? 0) !== 1 &&
           (user.branch_id == null || String(user.branch_id) === String(branchId)),
       );
+      const firstRepId = String(eligibleUsers[0]?.id ?? "");
+      const secondRepId = String(eligibleUsers[1]?.id ?? firstRepId);
       setAllocations(allocationResponse?.data ?? []);
       setUsers(userRows ?? []);
       setUserId((current) => current || String(eligibleUsers[0]?.id ?? ""));
+      setTransferFromUserId((current) =>
+        eligibleUsers.some((user) => String(user.id) === current)
+          ? current
+          : firstRepId,
+      );
+      setTransferToUserId((current) =>
+        eligibleUsers.some((user) => String(user.id) === current)
+          ? current
+          : secondRepId,
+      );
     } catch (error) {
       notifyError(error instanceof Error ? error.message : "Could not load rep stock allocations");
     } finally {
@@ -193,6 +210,52 @@ export function SalesRepStockAllocationDialog({
       onChanged?.();
     } catch (error) {
       notifyError(error instanceof Error ? error.message : "Could not allocate stock");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function transferBetweenReps(event) {
+    event.preventDefault();
+    const amount = Number(transferQuantity);
+    if (
+      !transferFromUserId ||
+      !transferToUserId ||
+      transferFromUserId === transferToUserId ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      (isTrackedProduct && !Number.isInteger(amount))
+    ) {
+      notifyError(isTrackedProduct
+        ? "Choose two different sales reps and a whole number of devices greater than zero."
+        : "Choose two different sales reps and a quantity greater than zero.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const response = await apiRequest("/sales/rep-stock-allocations/transfer", {
+        method: "POST",
+        body: {
+          branch_id: Number(branchId),
+          from_user_id: Number(transferFromUserId),
+          to_user_id: Number(transferToUserId),
+          product_code: product.product_code,
+          stock_location: location,
+          quantity: amount,
+        },
+        loading: false,
+      });
+      setTransferQuantity("");
+      notifySuccess(isTrackedProduct
+        ? `${Number(response?.transferred_count ?? amount)} device(s) transferred between reps.`
+        : "Stock transferred between sales reps.");
+      await load();
+      if (isTrackedProduct) await loadSerializedUnits(1, unitSearch);
+      if (activeTab === "history") await loadMovements(1);
+      onChanged?.();
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : "Could not transfer stock between reps");
     } finally {
       setSaving(false);
     }
@@ -372,6 +435,76 @@ export function SalesRepStockAllocationDialog({
             className="self-end rounded-lg bg-[#185FA5] px-3 py-2 text-sm font-medium text-white hover:bg-[#0C447C] disabled:opacity-50"
           >
             {saving ? "Saving…" : "Transfer to rep"}
+          </button>
+        </form>
+
+        <form
+          onSubmit={transferBetweenReps}
+          className="mb-6 grid gap-3 rounded-xl border border-blue-200 bg-blue-50/50 p-4 sm:grid-cols-4"
+        >
+          <label className="text-xs font-medium text-slate-600">
+            From sales rep
+            <select
+              value={transferFromUserId}
+              onChange={(event) => setTransferFromUserId(event.target.value)}
+              className="mt-1 w-full rounded-lg border bg-white px-2.5 py-2 text-sm"
+              disabled={loading || saving || availableUsers.length === 0}
+              required
+            >
+              <option value="">Select source rep</option>
+              {availableUsers.map((user) => (
+                <option key={user.id} value={user.id}>
+                  {user.full_name || user.name || user.username}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-slate-600">
+            To sales rep
+            <select
+              value={transferToUserId}
+              onChange={(event) => setTransferToUserId(event.target.value)}
+              className="mt-1 w-full rounded-lg border bg-white px-2.5 py-2 text-sm"
+              disabled={loading || saving || availableUsers.length === 0}
+              required
+            >
+              <option value="">Select destination rep</option>
+              {availableUsers.map((user) => (
+                <option key={user.id} value={user.id}>
+                  {user.full_name || user.name || user.username}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-slate-600">
+            {isTrackedProduct ? "Number of devices" : "Quantity"}
+            <input
+              type="number"
+              min={isTrackedProduct ? "1" : "0.001"}
+              step={isTrackedProduct ? "1" : "0.001"}
+              value={transferQuantity}
+              onChange={(event) => setTransferQuantity(event.target.value)}
+              className="mt-1 w-full rounded-lg border bg-white px-2.5 py-2 text-sm"
+              disabled={saving}
+              required
+            />
+          </label>
+          {isTrackedProduct ? (
+            <p className="self-end pb-2 text-xs text-slate-500 sm:col-span-2">
+              Available devices are moved from the source rep; each IMEI stays linked to its device.
+            </p>
+          ) : null}
+          <button
+            type="submit"
+            disabled={
+              loading ||
+              saving ||
+              availableUsers.length < 2 ||
+              transferFromUserId === transferToUserId
+            }
+            className="self-end rounded-lg border border-blue-300 bg-white px-3 py-2 text-sm font-medium text-blue-900 hover:bg-blue-100 disabled:opacity-50"
+          >
+            {saving ? "Saving…" : "Transfer between reps"}
           </button>
         </form>
 

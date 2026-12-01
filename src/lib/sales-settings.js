@@ -644,6 +644,7 @@ export const EMPTY_SALES_ORGANIZATION_FORM = {
   require_backoffice_till_float: false,
   order_document_type: "receipt",
   show_invoice_receipt_title: false,
+  receipt_title_alignment: "center",
   receipt_show_all_payment_methods: true,
   receipt_print_show_all_payment_methods: null,
   receipt_title_font_size: "14",
@@ -755,6 +756,11 @@ export function salesOrganizationFormFromApi(res) {
       ? sales.order_document_type
       : "receipt",
     show_invoice_receipt_title: sales.show_invoice_receipt_title === true,
+    receipt_title_alignment: ["left", "center", "right"].includes(
+      String(sales.receipt_title_alignment ?? "").trim().toLowerCase(),
+    )
+      ? String(sales.receipt_title_alignment).trim().toLowerCase()
+      : "center",
     receipt_show_all_payment_methods: sales.receipt_show_all_payment_methods !== false,
     receipt_print_show_all_payment_methods: sales.receipt_print_show_all_payment_methods ?? null,
     receipt_title_font_size: String(normalizeOrgPrintFontSizePx(sales.receipt_title_font_size)),
@@ -877,6 +883,7 @@ export function salesOrganizationPayloadFromForm(form, capabilities = null) {
   const {
     order_document_type: _orderDocumentType,
     show_invoice_receipt_title: _showInvoiceReceiptTitle,
+    receipt_title_alignment: _receiptTitleAlignment,
     receipt_show_all_payment_methods: _receiptShowAllPaymentMethods,
     receipt_print_show_all_payment_methods: _receiptPrintShowAllPaymentMethods,
     receipt_title_font_size: _receiptTitleFontSize,
