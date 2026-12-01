@@ -55,7 +55,7 @@ export function uid(prefix) {
 }
 
 export function businessLabel() {
-  return "Centrix SPA, Salon & Kinyozi";
+  return "Centrix SPA & Kinyozi";
 }
 
 export function featuresFor(type) {
