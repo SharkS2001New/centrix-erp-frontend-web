@@ -449,6 +449,12 @@ function ThermalReceiptsTab({ form, setForm, hasMobileSales, organization = null
         description="Optional on narrow thermal printers; off by default. Left and Right place the logo beside the company name only; branch and contact details stay below. Top, Center, and Bottom stack the logo and company name."
       />
       <Toggle
+        label="Show VAT details on invoices and thermal receipts"
+        checked={form.show_invoice_vat_details !== false}
+        onChange={(v) => setForm((f) => ({ ...f, show_invoice_vat_details: v }))}
+        description="When off, hides VAT details on A4 sales invoices and thermal receipts. Tax calculation and invoice totals are unchanged."
+      />
+      <Toggle
         label="Show payment details on thermal receipts"
         description="When off, hides payment methods, balance due, change/top-up, and payment instructions."
         checked={form.show_receipt_payment_section !== false}
