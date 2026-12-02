@@ -191,7 +191,7 @@ export function OrganizationTenantProfile({
     : [
         { id: "commerce", label: "Retail & Distribution", description: "Shops, wholesale, and logistics." },
         { id: "hospitality", label: "Hotel & Hospitality", description: "Hotels, bars, and restaurants." },
-        { id: "spa", label: "SPA & Kinyozi", description: "Salons, spas, and barbershops." },
+        { id: "spa", label: "SPA & Kinyozi", description: "Salons, nail art shops, spas, and barbershops." },
         { id: "driving", label: "Driving School", description: "Students, lessons, instructors, and vehicles." },
       ];
 
@@ -338,7 +338,7 @@ export function OrganizationTenantProfile({
               {industry === "hospitality"
                 ? "Hotel & Hospitality setup. Applications tab shows Hotel POS and Hotel Backoffice only."
                 : industry === "spa"
-                ? "SPA & Kinyozi setup. Retail and hotel tills stay off."
+                ? "SPA, salon, nail art, and kinyozi setup. Retail and hotel tills stay off."
                 : industry === "driving"
                 ? "Driving School setup. Retail, hotel, and salon tills stay off."
                 : deploymentProfile === "custom"
@@ -842,6 +842,7 @@ export function OrganizationPlatformSalesSettings({
   allowInactiveApplications = false,
 }) {
   const salesEnabled = allowInactiveApplications || Boolean(enabledModules.sales);
+  const spaAppEnabled = Boolean(enabledModules.spa);
   const mobileOrdersEnabled = salesPlatform?.enable_mobile_orders !== false;
   const description =
     "Platform-only checkout mode for backoffice, mobile application access, and payment integrations.";
@@ -855,9 +856,19 @@ export function OrganizationPlatformSalesSettings({
   return (
     <PlatformFormSection title="Sales behaviour" description={description}>
       {!salesEnabled ? (
-        <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-          Enable the <strong>Sales</strong> module to configure sales behaviour for this organization.
-        </p>
+        <>
+          <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+            Enable the <strong>Sales</strong> module to configure sales behaviour for this organization.
+          </p>
+          {spaAppEnabled ? (
+            <Toggle
+              label="Enable Centrix AS Mobile"
+              description="Allow this SPA, Salon or Kinyozi organization to sign in to Centrix ERP AS. User permissions and available modules still control what each person can access."
+              checked={salesPlatform?.enable_centrix_as_mobile !== false}
+              onChange={(v) => patch({ enable_centrix_as_mobile: v })}
+            />
+          ) : null}
+        </>
       ) : (
         <div className="space-y-3">
           <Toggle

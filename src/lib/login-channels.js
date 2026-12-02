@@ -59,7 +59,9 @@ export function allowedLoginChannelValues(capabilities) {
     capabilities?.modules?.["sales.pos"] ||
     capabilities?.modules?.["sales.mobile"] ||
     capabilities?.modules?.["hospitality.bar_pos"] ||
-    capabilities?.modules?.["hospitality.backend"]
+    capabilities?.modules?.["hospitality.backend"] ||
+    (capabilities?.modules?.spa &&
+      capabilities?.module_settings?.sales?.enable_centrix_as_mobile !== false)
   ) {
     allowed.add("centrix_as_mobile");
   }

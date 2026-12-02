@@ -57,6 +57,24 @@ describe("hotel login channel labels", () => {
     ]);
   });
 
+  it("offers CentrixAsMobile for Spa organizations unless Platform Admin disables it", () => {
+    const spaCaps = {
+      industry: "spa",
+      deployment_profile: "spa_kinyozi",
+      modules: { spa: true, admin: true },
+    };
+
+    expect(availableLoginChannelsFromCapabilities(spaCaps).map((c) => c.value)).toContain(
+      "centrix_as_mobile",
+    );
+    expect(
+      availableLoginChannelsFromCapabilities({
+        ...spaCaps,
+        module_settings: { sales: { enable_centrix_as_mobile: false } },
+      }).map((c) => c.value),
+    ).not.toContain("centrix_as_mobile");
+  });
+
   it("labels Driving School channels as CentrixDriving and CentrixManagersApp", () => {
     const drivingCaps = {
       industry: "driving",

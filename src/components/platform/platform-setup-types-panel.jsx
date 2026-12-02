@@ -413,7 +413,7 @@ export function PlatformSetupTypesPanel() {
             >
               <option value="commerce">Retail & Distribution</option>
               <option value="hospitality">Hotel & Hospitality</option>
-              <option value="spa">SPA & Kinyozi</option>
+              <option value="spa">SPA, Salon, Nail Art & Kinyozi</option>
               <option value="driving">Driving School</option>
             </select>
           </label>
@@ -435,7 +435,7 @@ export function PlatformSetupTypesPanel() {
               {profile.industry === "hospitality"
                 ? "Hotel & Hospitality"
                 : profile.industry === "spa"
-                  ? "SPA & Kinyozi"
+                  ? "SPA, Salon, Nail Art & Kinyozi"
                   : profile.industry === "driving"
                     ? "Driving School"
                     : "Retail & Distribution"}

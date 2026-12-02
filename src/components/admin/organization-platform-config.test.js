@@ -127,6 +127,21 @@ describe("OrganizationModuleToggles", () => {
     expect(markup).toContain("Allow organization changes on sign-in");
   });
 
+  it("lets Platform Admin enable AS Mobile for Spa organizations without Sales", () => {
+    const markup = renderToStaticMarkup(
+      createElement(OrganizationPlatformSalesSettings, {
+        enabledModules: { spa: true },
+        deploymentProfile: "spa_kinyozi",
+        salesPlatform: { enable_centrix_as_mobile: true },
+        onChange: () => {},
+      }),
+    );
+
+    expect(markup).toContain("Enable Centrix AS Mobile");
+    expect(markup).toContain("Allow this SPA, Salon or Kinyozi organization");
+    expect(markup).toContain("Enable the <strong>Sales</strong> module");
+  });
+
   it("shows the platform-controlled sales-rep stock distribution setting", () => {
     const disabledMarkup = renderToStaticMarkup(
       createElement(OrganizationPlatformSalesSettings, {

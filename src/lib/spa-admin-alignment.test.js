@@ -26,6 +26,7 @@ function navContext(capabilities = spaCaps) {
 describe("SPA & Kinyozi administration", () => {
   it("uses one Spa industry for Spa, Salon, and Kinyozi provisioning", () => {
     expect(industryById("spa")?.label).toBe("SPA, Salon & Kinyozi");
+    expect(industryById("spa")?.description).toContain("nail art shops");
     expect(industryForProfile("spa_kinyozi")).toBe("spa");
   });
 

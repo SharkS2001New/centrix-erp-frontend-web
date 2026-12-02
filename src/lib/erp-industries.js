@@ -22,7 +22,7 @@ export const INDUSTRIES = [
   {
     id: "spa",
     label: "SPA, Salon & Kinyozi",
-    description: "Salons, spas, and barbershops. Appointments, treatments, chairs, and walk-in sales.",
+    description: "Salons, spas, nail art shops, and barbershops. Appointments, treatments, stations, and walk-in sales.",
     defaultProfile: "spa_kinyozi",
     profileKeys: ["spa_kinyozi"],
   },
