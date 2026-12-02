@@ -9372,7 +9372,7 @@ export function PosScreen({ standalone = false }) {
     [selectedProduct, retailByCode],
   );
   const activeRetailQuantityUnit =
-    isPosRetailSession(sellWholesale)
+    selectedProduct && isPosRetailSession(sellWholesale)
       ? retailQuantityOptions.some(
           (option) => option.unit === lineForm.retail_quantity_unit,
         )
