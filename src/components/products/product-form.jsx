@@ -81,7 +81,6 @@ export const EMPTY_PRODUCT_FORM = {
   shelf_location: "",
   sell_on_retail: false,
   sell_retail_packages_only: false,
-  enable_retail_package_quantity_selection: false,
   sell_by_amount: false,
   sell_by_amount_quantity: "",
   sell_by_amount_price: "",
@@ -148,7 +147,6 @@ export function retailPackageToFormFields(row) {
     return {
       retail_package_id: "",
       sell_retail_packages_only: false,
-      enable_retail_package_quantity_selection: false,
       retail_pricing_tiers: [defaultRetailPricingTier(null)],
     };
   }
@@ -170,10 +168,6 @@ export function retailPackageToFormFields(row) {
       row.sell_retail_packages_only === true ||
       row.sell_retail_packages_only === 1 ||
       row.sell_retail_packages_only === "1",
-    enable_retail_package_quantity_selection:
-      row.enable_retail_package_quantity_selection === true ||
-      row.enable_retail_package_quantity_selection === 1 ||
-      row.enable_retail_package_quantity_selection === "1",
     retail_pricing_tiers: tiers.length
       ? tiers.map((t) => ({
           ...t,
@@ -348,9 +342,6 @@ export function buildRetailPackageBody(form, productCode) {
     product_code: productCode,
     pricing_tiers: pricingTiersToApi(form.retail_pricing_tiers),
     sell_retail_packages_only: Boolean(form.sell_retail_packages_only),
-    enable_retail_package_quantity_selection: Boolean(
-      form.enable_retail_package_quantity_selection,
-    ),
     max_qty_measure: null,
     max_uom_measure: null,
     markup_price: 0,
@@ -925,39 +916,6 @@ export const ProductFormFields = memo(function ProductFormFields({
             <label className="flex cursor-pointer items-start gap-2 pl-6 text-sm text-slate-700">
               <input
                 type="checkbox"
-                checked={Boolean(form.enable_retail_package_quantity_selection)}
-                disabled={
-                  !retailPackageSellingEnabled ||
-                  (!uomHasFullPack(selectedUom) && !uomHasMiddlePack(selectedUom))
-                }
-                onChange={(e) =>
-                  onChange("enable_retail_package_quantity_selection", e.target.checked)
-                }
-                className="mt-0.5 rounded border-slate-300"
-              />
-              <span>
-                <span className="block font-medium">Enable package quantity selection</span>
-                <span className="mt-0.5 block text-xs text-slate-500">
-                  Show configured units such as pieces, dozens, or cartons in the POS quantity
-                  selector. Cashiers can enter a count in the selected unit.
-                </span>
-                {!retailPackageSellingEnabled ? (
-                  <span className="mt-0.5 block text-xs text-amber-700">
-                    Enable retail package selling in Organization settings → Inventory first.
-                  </span>
-                ) : null}
-                {!uomHasFullPack(selectedUom) && !uomHasMiddlePack(selectedUom) ? (
-                  <span className="mt-0.5 block text-xs text-amber-700">
-                    Configure a middle or full package on the selected UOM to enable this option.
-                  </span>
-                ) : null}
-              </span>
-            </label>
-          ) : null}
-          {retailPricingEnabled && form.sell_on_retail && !form.sell_by_amount ? (
-            <label className="flex cursor-pointer items-start gap-2 pl-6 text-sm text-slate-700">
-              <input
-                type="checkbox"
                 checked={Boolean(form.sell_retail_packages_only)}
                 disabled={
                   !retailPackageSellingEnabled ||
@@ -979,7 +937,7 @@ export const ProductFormFields = memo(function ProductFormFields({
                 ) : null}
                 {!retailPackageSellingEnabled ? (
                   <span className="mt-0.5 block text-xs text-amber-700">
-                    Enable retail package selling in Organization settings → Inventory first.
+                    Enable package quantity selection in Organization settings → Inventory first.
                   </span>
                 ) : null}
               </span>

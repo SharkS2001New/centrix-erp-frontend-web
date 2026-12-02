@@ -211,8 +211,8 @@ export function InventorySettingsPanel({ saving, setSaving, setError, setMessage
               }
             />
             <Toggle
-              label="Enable retail package selling"
-              description="Allows configured retail products to be sold by package (for example, a dozen or carton). Product package settings still control which items use it."
+              label="Enable package quantity selection"
+              description="Lets cashiers choose configured units such as pieces, dozens, or cartons for eligible retail products."
               checked={form.enable_retail_package_selling}
               disabled={!form.enable_retail_pricing}
               onChange={(v) =>

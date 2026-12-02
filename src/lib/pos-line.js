@@ -120,15 +120,11 @@ export function retailPackageQuantityOptions(
     return [];
   }
   const settings = retailPackage ?? product?.retail_package;
-  const enabled =
-    settings?.enable_retail_package_quantity_selection === true ||
-    settings?.enable_retail_package_quantity_selection === 1 ||
-    settings?.enable_retail_package_quantity_selection === "1";
-  if (!enabled || !productSellsRetail(product) || productSellsByAmount(product)) {
+  if (!productSellsRetail(product) || productSellsByAmount(product)) {
     return [];
   }
 
-  return (Array.isArray(settings?.quantity_options) ? settings.quantity_options : [])
+  const options = (Array.isArray(settings?.quantity_options) ? settings.quantity_options : [])
     .filter((option) =>
       ["small", "middle", "full"].includes(String(option?.unit ?? "")) &&
       String(option?.label ?? "").trim() !== "" &&
@@ -139,6 +135,11 @@ export function retailPackageQuantityOptions(
       label: String(option.label).trim(),
       units_per_package: Number(option.units_per_package),
     }));
+  return options.some(
+    (option) => option.unit !== "small" && option.units_per_package > 1,
+  )
+    ? options
+    : [];
 }
 
 export function defaultRetailPackageQuantityUnit(

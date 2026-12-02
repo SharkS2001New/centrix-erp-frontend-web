@@ -314,7 +314,6 @@ describe("retail package quantity selection", () => {
     },
   };
   const retailPackage = {
-    enable_retail_package_quantity_selection: true,
     quantity_options: [
       { unit: "small", label: "piece", units_per_package: 1 },
       { unit: "middle", label: "dozen", units_per_package: 12 },
@@ -322,14 +321,15 @@ describe("retail package quantity selection", () => {
     ],
   };
 
-  it("only exposes configured choices for enabled retail products", () => {
+  it("uses configured package choices whenever organization-level selection is enabled", () => {
     expect(retailPackageQuantityOptions(product, retailPackage)).toHaveLength(3);
     expect(
       retailPackageQuantityOptions(product, {
         ...retailPackage,
         enable_retail_package_quantity_selection: false,
+        organization_retail_package_selling_enabled: true,
       }),
-    ).toEqual([]);
+    ).toHaveLength(3);
     expect(
       retailPackageQuantityOptions(
         { ...product, sell_on_retail: false },
@@ -340,6 +340,15 @@ describe("retail package quantity selection", () => {
       posQuantityFieldMeta(product, false, retailPackage, "1", "full", "middle")
         .unit,
     ).toBe("dozen");
+  });
+
+  it("does not show a package selector for a single-unit UOM", () => {
+    expect(
+      retailPackageQuantityOptions(
+        { ...product, uom: { small_packaging_label: "piece", conversion_factor: 1 } },
+        { quantity_options: [{ unit: "small", label: "piece", units_per_package: 1 }] },
+      ),
+    ).toEqual([]);
   });
 
   it("disables package quantity modes when organization-level selling is off", () => {
