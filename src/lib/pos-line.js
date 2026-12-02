@@ -96,6 +96,39 @@ export function productSellsRetailPackagesOnly(product, retailPackage) {
   return value === true || value === 1 || value === "1";
 }
 
+export function retailPackageQuantityOptions(product, retailPackage = null) {
+  const settings = retailPackage ?? product?.retail_package;
+  const enabled =
+    settings?.enable_retail_package_quantity_selection === true ||
+    settings?.enable_retail_package_quantity_selection === 1 ||
+    settings?.enable_retail_package_quantity_selection === "1";
+  if (!enabled || !productSellsRetail(product) || productSellsByAmount(product)) {
+    return [];
+  }
+
+  return (Array.isArray(settings?.quantity_options) ? settings.quantity_options : [])
+    .filter((option) =>
+      ["small", "middle", "full"].includes(String(option?.unit ?? "")) &&
+      String(option?.label ?? "").trim() !== "" &&
+      Number(option?.units_per_package) > 0,
+    )
+    .map((option) => ({
+      unit: String(option.unit),
+      label: String(option.label).trim(),
+      units_per_package: Number(option.units_per_package),
+    }));
+}
+
+export function defaultRetailPackageQuantityUnit(product, retailPackage = null) {
+  const options = retailPackageQuantityOptions(product, retailPackage);
+  const preferredUnit = productSellsRetailPackagesOnly(product, retailPackage)
+    ? "full"
+    : "small";
+  return options.find((option) => option.unit === preferredUnit)?.unit ??
+    options[0]?.unit ??
+    null;
+}
+
 /** Retail tier pricing applies for this product in the current POS session. */
 export function usesPosRetailPricing(sellWholesale, product, retailPackage) {
   return (
@@ -126,6 +159,7 @@ export function posQuantityFieldMeta(
   retailPackage = null,
   entryQty = "1",
   retailMeasureLevel = "full",
+  retailQuantityUnit = null,
 ) {
   const uom = product?.uom ?? null;
   const factor = uomConversionFactor(uom);
@@ -141,6 +175,28 @@ export function posQuantityFieldMeta(
       hint: `Minimum ${formatSaleKes(minimumAmount)}. Enter the VAT-inclusive amount; stock is deducted in ${small}.`,
       min: minimumAmount > 0 ? String(minimumAmount) : "0",
       step: "0.01",
+    };
+  }
+
+  const quantityOptions = retailPackageQuantityOptions(product, retailPackage);
+  if (isPosRetailSession(sellWholesale) && quantityOptions.length > 0) {
+    const option =
+      quantityOptions.find((item) => item.unit === retailQuantityUnit) ??
+      quantityOptions.find(
+        (item) =>
+          item.unit ===
+          (productSellsRetailPackagesOnly(product, retailPackage) ? "full" : "small"),
+      ) ??
+      quantityOptions[0];
+    const packageOnly = productSellsRetailPackagesOnly(product, retailPackage);
+    return {
+      label: `Quantity (${option.label})`,
+      unit: option.label,
+      hint: `Enter ${packageOnly ? "whole " : ""}${option.label} quantities; stock is deducted in ${smallPackagingLabel(uom)}.`,
+      min: packageOnly ? "1" : "0.001",
+      step: packageOnly ? "1" : "any",
+      quantityOptions,
+      retailQuantityUnit: option.unit,
     };
   }
 
@@ -233,6 +289,7 @@ export function resolvePosQuantity(
   retailPackage,
   sellWholesale,
   retailMeasureLevel = "full",
+  retailQuantityUnit = null,
 ) {
   const uom = product?.uom ?? null;
   const factor = uomConversionFactor(uom);
@@ -256,6 +313,35 @@ export function resolvePosQuantity(
       isRetail: true,
       pricingRetail: false,
       retailSession: true,
+    };
+  }
+
+  const selectedQuantityOption =
+    retailSession
+      ? retailPackageQuantityOptions(product, retailPackage).find(
+          (option) => option.unit === retailQuantityUnit,
+        )
+      : null;
+  if (selectedQuantityOption) {
+    const baseQty = qty * selectedQuantityOption.units_per_package;
+    const tierExact = tierForQuantity(tiers, baseQty);
+    const tierQty = baseQty > 0 ? baseQty : 1;
+    const activeTier =
+      tierExact ??
+      (tiers.length > 0
+        ? tierForQuantity(tiers, tierQty, { extendPastMax: true })
+        : null);
+    return {
+      baseQty,
+      packQty: qty,
+      measureLevel: selectedQuantityOption.unit,
+      packagingLabel: selectedQuantityOption.label,
+      tier: activeTier,
+      isRetail: true,
+      pricingRetail: Boolean(activeTier),
+      retailSession: true,
+      retailPackageQuantity: true,
+      retailQuantityUnit: selectedQuantityOption.unit,
     };
   }
 
@@ -516,6 +602,7 @@ export function posEntryToBaseQty(
   sellWholesale,
   retailPackage = null,
   retailMeasureLevel = "full",
+  retailQuantityUnit = null,
 ) {
   return resolvePosQuantity(
     entryQty,
@@ -523,6 +610,7 @@ export function posEntryToBaseQty(
     retailPackage,
     sellWholesale,
     retailMeasureLevel,
+    retailQuantityUnit,
   ).baseQty;
 }
 
@@ -533,6 +621,7 @@ export function posStockDeductionHint(
   sellWholesale,
   retailPackage = null,
   retailMeasureLevel = "full",
+  retailQuantityUnit = null,
 ) {
   const uom = product?.uom ?? null;
   if (!uom) return null;
@@ -542,6 +631,7 @@ export function posStockDeductionHint(
     sellWholesale,
     retailPackage,
     retailMeasureLevel,
+    retailQuantityUnit,
   );
   if (baseQty <= 0) return null;
   const small = smallPackagingLabel(uom);
@@ -572,6 +662,7 @@ export function computePosLine({
   cashRound = false,
   formulas = null,
   retailMeasureLevel = "full",
+  retailQuantityUnit = null,
 }) {
   const uom = product?.uom ?? null;
   const factor = uomConversionFactor(uom);
@@ -582,6 +673,7 @@ export function computePosLine({
     retailPackage,
     wholesaleMode,
     retailMeasureLevel,
+    retailQuantityUnit,
   );
   const { baseQty, packQty, pricingRetail, retailSession } = resolved;
   const catalogUnitPrice = Number(product?.unit_price ?? 0);
@@ -682,13 +774,15 @@ export function computePosLine({
 
   // Sold-unit price always comes from the priced line (includes retail/wholesale/
   // route markups). Do not show bare catalog wholesale while amount already has markup.
-  let displayUnitPrice = reversePosDisplayUnitPrice(lineAmountBeforeDiscount, uom, {
-    retailSession,
-    factor,
-    baseQty,
-    packQty,
-    measureLevel: resolved.measureLevel,
-  });
+  let displayUnitPrice = resolved.retailPackageQuantity && packQty > 0
+    ? lineAmountBeforeDiscount / packQty
+    : reversePosDisplayUnitPrice(lineAmountBeforeDiscount, uom, {
+        retailSession,
+        factor,
+        baseQty,
+        packQty,
+        measureLevel: resolved.measureLevel,
+      });
   displayUnitPrice = finalizePosDisplayUnitPrice(displayUnitPrice, { cashRound });
   const roundedLineAmount = finalizePosLineAmount(lineAmount, { cashRound });
   // Per-base average for API trust path — use pre-cash-round amount so unit price
@@ -703,7 +797,7 @@ export function computePosLine({
     lineAmount: roundedLineAmount,
     displayUnitPrice,
     unitPricePerBase: Math.round(unitPricePerBase * 10000) / 10000,
-    qtyLabel: retailPackageOnly
+    qtyLabel: resolved.retailPackageQuantity || retailPackageOnly
       ? `${formatDisplayQty(Number(entryQty) || 0)} ${resolved.packagingLabel}`
       : retailSession
       ? `${formatDisplayQty(baseQty)} ${smallPackagingLabel(uom)}`

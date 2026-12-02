@@ -33,6 +33,18 @@ export function findMergeableCartLine(
         computed.retailPackageOnly &&
         line.retail_measure_level !== computed.measureLevel
       ) return false;
+      if (
+        computed.retailPackageQuantity &&
+        (line.retail_measure_level ?? null) !==
+          (computed.retailQuantityUnit === "small"
+            ? null
+            : computed.retailQuantityUnit)
+      ) return false;
+      if (
+        !computed.retailPackageQuantity &&
+        line.retail_measure_level &&
+        !computed.retailPackageOnly
+      ) return false;
       return true;
     }) ?? null
   );

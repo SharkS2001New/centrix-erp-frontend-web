@@ -1186,6 +1186,7 @@ export async function savePreviousOrderEditDraft(cart) {
         amount: line.amount != null ? Number(line.amount) : undefined,
         uom: line.uom ?? null,
         on_wholesale_retail: Boolean(Number(line.on_wholesale_retail ?? 0)),
+        retail_measure_level: line.retail_measure_level ?? null,
         discount_given: Number(line.discount_given ?? 0),
         product_vat: line.product_vat != null ? Number(line.product_vat) : undefined,
         mixture_group_id: line.mixture_group_id ?? null,
@@ -1735,6 +1736,7 @@ function posCartLineReplayPayload(row) {
     amount: row.amount != null ? Number(row.amount) : undefined,
     uom: row.uom,
     on_wholesale_retail: row.on_wholesale_retail,
+    retail_measure_level: row.retail_measure_level ?? null,
     discount_given: Number(row.discount_given ?? 0),
     product_vat: row.product_vat != null ? Number(row.product_vat) : undefined,
   };
@@ -1936,6 +1938,7 @@ export function serverCartLinesToLocal(lines) {
           snapshotUomForPrint(line.unit) ??
           snapshotUomForPrint(line.product?.unit ?? line.product?.uom),
         on_wholesale_retail: Boolean(Number(line.on_wholesale_retail ?? 0)),
+        retail_measure_level: line.retail_measure_level ?? null,
         discount_given: Number(line.discount_given ?? 0),
         amount,
         product_vat: productVatMoney,
@@ -2946,6 +2949,7 @@ export async function completeOfflineCashSale({
       unit_id: unitId,
       unit,
       on_wholesale_retail: Number(line.on_wholesale_retail ?? 0) === 1,
+      retail_measure_level: line.retail_measure_level ?? null,
       discount_given: Number(line.discount_given ?? 0),
       vat_rate: Number(line.vat_rate ?? line.tax_rate ?? catalog?.vat_rate ?? catalog?.vat?.vat_percentage ?? 0),
       product_vat: (() => {
@@ -3233,6 +3237,7 @@ export async function completeOfflineCashSale({
       unit_id: item.unit_id ?? null,
       unit: item.unit ?? null,
       on_wholesale_retail: item.on_wholesale_retail,
+      retail_measure_level: item.retail_measure_level ?? null,
       discount_given: item.discount_given,
       product_name: item.product_name,
       display_unit_price: item.display_unit_price,
@@ -3367,6 +3372,7 @@ export function buildPreviousOrderEditPrintSale(
         unit_id: unitId,
         // Number()===1 — Boolean("0") is true and wrongly printed as retail kg.
         on_wholesale_retail: isRetail,
+        retail_measure_level: line.retail_measure_level ?? null,
         discount_given: Number(line.discount_given ?? 0),
         product_vat: line.product_vat != null ? Number(line.product_vat) : undefined,
         mixture_group_id: line.mixture_group_id ?? null,
@@ -3683,6 +3689,7 @@ function buildOutboxLineBody(line) {
     // Snapshot so sync/sale display can show packs (5 bag) not base (350 bag).
     ...(unit ? { unit } : {}),
     on_wholesale_retail: Number(line.on_wholesale_retail ?? 0) ? 1 : 0,
+    retail_measure_level: line.retail_measure_level ?? null,
     discount_given: Number(line.discount_given ?? 0) || 0,
     product_vat: line.product_vat != null ? Number(line.product_vat) : undefined,
     // Frozen offline total — server must not reprice / recreate from catalogue.
@@ -4465,6 +4472,7 @@ async function checkoutOutboxRow(row, orderNum, extras = {}) {
         unit_id: line.unit_id ?? null,
         unit: line.unit ?? null,
         on_wholesale_retail: line.on_wholesale_retail,
+        retail_measure_level: line.retail_measure_level ?? null,
         discount_given: line.discount_given,
         product_name: line.product_name,
         product_vat: line.product_vat,
@@ -4868,6 +4876,7 @@ export async function cacheServerSaleForOfflineEdit(sale) {
       unit_id: item.unit_id ?? item.product?.unit_id ?? null,
       unit: item.unit ?? item.product?.unit ?? item.product?.uom ?? null,
       on_wholesale_retail: Number(item.on_wholesale_retail ?? 0) === 1 ? 1 : 0,
+      retail_measure_level: item.retail_measure_level ?? null,
       discount_given: Number(item.discount_given ?? 0),
       product_vat: item.product_vat != null ? Number(item.product_vat) : undefined,
       mixture_group_id: item.mixture_group_id ?? null,
@@ -4998,6 +5007,7 @@ export async function syncOutboxSaleFromLocalEditCart(cart) {
         unit_price: unitPrice,
         amount,
         uom: line.uom ?? null,
+        retail_measure_level: line.retail_measure_level ?? null,
         unit_id: line.unit_id ?? null,
         unit: line.unit ?? null,
         on_wholesale_retail: Number(line.on_wholesale_retail ?? 0) === 1 ? 1 : 0,
@@ -5026,6 +5036,7 @@ export async function syncOutboxSaleFromLocalEditCart(cart) {
     unit_price: line.unit_price,
     amount: line.amount,
     uom: line.uom,
+    retail_measure_level: line.retail_measure_level ?? null,
     unit_id: line.unit_id,
     unit: line.unit,
     on_wholesale_retail: Number(line.on_wholesale_retail ?? 0) === 1,
@@ -5206,6 +5217,7 @@ export async function beginOfflineSaleEdit(saleId, { seed = {} } = {}) {
       unit_price: Number(line.unit_price ?? line.selling_price ?? line.price ?? 0),
       uom: line.uom ?? null,
       on_wholesale_retail: Number(line.on_wholesale_retail ?? 0) === 1,
+      retail_measure_level: line.retail_measure_level ?? null,
       discount_given: Number(line.discount_given ?? 0),
     };
   });
@@ -5239,6 +5251,7 @@ export async function beginOfflineSaleEdit(saleId, { seed = {} } = {}) {
               unit_id: line.unit_id ?? null,
               unit: line.unit ?? null,
               on_wholesale_retail: Number(line.on_wholesale_retail ?? 0) === 1,
+              retail_measure_level: line.retail_measure_level ?? null,
               discount_given: Number(line.discount_given ?? 0),
               display_unit_price:
                 line.display_unit_price != null ? Number(line.display_unit_price) : undefined,
@@ -5257,6 +5270,7 @@ export async function beginOfflineSaleEdit(saleId, { seed = {} } = {}) {
             unit_id: line.unit_id ?? null,
             unit: line.unit ?? null,
             on_wholesale_retail: Number(line.on_wholesale_retail ?? 0) === 1 ? 1 : 0,
+            retail_measure_level: line.retail_measure_level ?? null,
             discount_given: Number(line.discount_given ?? 0),
             display_unit_price:
               line.display_unit_price != null ? Number(line.display_unit_price) : undefined,
@@ -5364,6 +5378,7 @@ export async function abandonOfflineSaleEdit(cart) {
           unit_id: line.unit_id ?? null,
           unit: line.unit ?? null,
           on_wholesale_retail: line.on_wholesale_retail,
+          retail_measure_level: line.retail_measure_level ?? null,
           discount_given: line.discount_given,
           product_name: line.product_name,
           product_vat: line.product_vat,

@@ -51,6 +51,7 @@ import {
   SECONDARY_BTN_CLASS,
   ActiveSortChip,
 } from "@/components/catalog/catalog-shared";
+import { CatalogDataImportButton } from "@/components/catalog/catalog-data-import";
 import {
   BatchActionBar,
   usePageRowSelection,
@@ -112,6 +113,10 @@ import {
 } from "@/lib/sales";
 import { P } from "@/lib/permission-codes";
 import { canCollectSalePayments } from "@/lib/access-control";
+import {
+  HISTORICAL_SALES_IMPORT_COLUMNS,
+  normalizeHistoricalSalesImportRows,
+} from "@/lib/historical-sales-import";
 import {
   FulfillmentAssignmentDialog,
   PodCaptureDialog,
@@ -348,6 +353,7 @@ export default function SalesOrdersListScreen({
   const searchParams = useSearchParams();
   const confirm = useConfirm();
   const { user, capabilities, organization, hasPermission } = useAuth();
+  const isAllOrdersPage = !routeOrdersOnly && !shopDebtorsOnly && !queueSlug;
   const terminology = businessTerminology(capabilities);
   const { showBranchFilter } = useBranchScope();
   const { floatSessionId } = usePosSession();
@@ -473,6 +479,7 @@ export default function SalesOrdersListScreen({
   const [appliedFromDate, setAppliedFromDate] = useState("");
   const [appliedToDate, setAppliedToDate] = useState("");
   const [listScope, setListScope] = useState(null);
+  const [includeLegacyHistory, setIncludeLegacyHistory] = useState(false);
   const [listFiltersInitialized, setListFiltersInitialized] = useState(false);
   const [page, setPage] = useState(1);
   const { pageSize, setPageSize } = useListPageSize(10, { persist: false });
@@ -847,6 +854,7 @@ export default function SalesOrdersListScreen({
         with_items: 0,
         sort: ordersListSort,
       };
+      if (includeLegacyHistory && isAllOrdersPage) extra.include_legacy = 1;
       if (queueConfig?.includeStatuses?.length) {
         extra.status_in = queueConfig.includeStatuses.join(",");
       }
@@ -938,6 +946,8 @@ export default function SalesOrdersListScreen({
       routeOrdersOnly,
       shopDebtorsOnly,
       shopDebtorsBucket,
+      includeLegacyHistory,
+      isAllOrdersPage,
       routeFilter,
       cashierFilter,
       branchFilter,
@@ -2003,6 +2013,31 @@ export default function SalesOrdersListScreen({
             >
               {loading || listLoading ? "Refreshing…" : "Refresh"}
             </button>
+            {isAllOrdersPage ? (
+              <CatalogDataImportButton
+                label="Import historical sales"
+                title="Import historical sales"
+                description="Upload a CSV or Excel file of old invoices. Use the existing Centrix customer number, invoice number, date, and total. Itemized invoices may include a single-line JSON items column. These records do not change current stock; after importing, enable Include imported history and set the date range to view them."
+                sampleHeaders={HISTORICAL_SALES_IMPORT_COLUMNS.map(({ key }) => key)}
+                sampleRow={[
+                  "HIST-INV-001",
+                  "2025-03-15",
+                  "10001",
+                  "100.00",
+                  "0.00",
+                  "100.00",
+                  "",
+                  "0.00",
+                  "Legacy debtor invoice",
+                  '[{"product_code":"SKU-100","quantity":2,"selling_price":50,"product_vat":0}]',
+                ]}
+                apiPath="/sales/import-batch"
+                normalizeRows={normalizeHistoricalSalesImportRows}
+                onImported={() => setIncludeLegacyHistory(true)}
+                permission={P.sales.orders.edit}
+                importPage="sales"
+              />
+            ) : null}
             <AiAnalyzeButton
               label="Analyze this page with AI"
               disabled={loading || listLoading || !(rows?.length)}
@@ -2044,6 +2079,19 @@ export default function SalesOrdersListScreen({
         <div className="mb-4 flex items-end gap-3">
           <div className="min-w-0 flex-1">
             <FilterToolbar className="mb-0">
+              {isAllOrdersPage ? (
+                <label className="inline-flex h-[38px] shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={includeLegacyHistory}
+                    onChange={(event) => {
+                      setIncludeLegacyHistory(event.target.checked);
+                      setPage(1);
+                    }}
+                  />
+                  Include imported history
+                </label>
+              ) : null}
               {showBranchFilter ? (
                 <BranchFilterField
                   value={branchFilter}

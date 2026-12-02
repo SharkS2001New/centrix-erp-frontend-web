@@ -34,6 +34,56 @@ describe("cartLineRef", () => {
   });
 });
 
+describe("findMergeableCartLine package-unit preservation", () => {
+  const product = { product_code: "CARTON", sell_on_retail: true };
+  const computed = {
+    isRetail: true,
+    retailPackageOnly: false,
+    retailPackageQuantity: true,
+    retailQuantityUnit: "middle",
+  };
+
+  it("does not merge retail lines with a different selected package unit", () => {
+    const fullCarton = {
+      id: 1,
+      product_code: "CARTON",
+      on_wholesale_retail: 1,
+      retail_measure_level: "full",
+    };
+    expect(
+      findMergeableCartLine(
+        [fullCarton],
+        "CARTON",
+        computed,
+        {},
+        false,
+        null,
+        product,
+      ),
+    ).toBeNull();
+  });
+
+  it("merges selected package quantities only into the same unit", () => {
+    const dozen = {
+      id: 2,
+      product_code: "CARTON",
+      on_wholesale_retail: 1,
+      retail_measure_level: "middle",
+    };
+    expect(
+      findMergeableCartLine(
+        [dozen],
+        "CARTON",
+        computed,
+        {},
+        false,
+        null,
+        product,
+      ),
+    ).toBe(dozen);
+  });
+});
+
 describe("isOptimisticAddAlreadyPainted", () => {
   const kamande = {
     id: "pending-k",

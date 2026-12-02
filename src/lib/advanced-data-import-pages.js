@@ -1,6 +1,6 @@
 /** Per-organization advanced import destinations (mirrors backend erp.advanced_data_import_pages). */
 
-/** @typedef {'vats' | 'categories' | 'uoms' | 'routes' | 'products' | 'suppliers' | 'customers' | 'retail_packages' | 'employees'} AdvancedDataImportPageKey */
+/** @typedef {'vats' | 'categories' | 'uoms' | 'routes' | 'products' | 'suppliers' | 'customers' | 'sales' | 'retail_packages' | 'employees'} AdvancedDataImportPageKey */
 
 /** @type {Array<{ key: AdvancedDataImportPageKey, label: string, hospitalityLabel?: string, defaultEnabled: boolean, hospitality?: boolean }>} */
 export const ADVANCED_DATA_IMPORT_PAGE_OPTIONS = [
@@ -11,6 +11,7 @@ export const ADVANCED_DATA_IMPORT_PAGE_OPTIONS = [
   { key: "products", label: "Products", hospitalityLabel: "Menu products", defaultEnabled: true, hospitality: true },
   { key: "suppliers", label: "Suppliers", defaultEnabled: true, hospitality: true },
   { key: "customers", label: "Customers", defaultEnabled: true, hospitality: false },
+  { key: "sales", label: "Historical sales", defaultEnabled: false, hospitality: false },
   { key: "retail_packages", label: "Retail package settings", defaultEnabled: true, hospitality: false },
   { key: "employees", label: "Employees (HR)", defaultEnabled: false, hospitality: true },
 ];
