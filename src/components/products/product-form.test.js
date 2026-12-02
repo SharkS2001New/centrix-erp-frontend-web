@@ -36,16 +36,24 @@ describe("retail package-only configuration", () => {
       ...EMPTY_PRODUCT_FORM,
       sell_on_retail: true,
       sell_retail_packages_only: true,
+      enable_retail_package_quantity_selection: true,
     };
     const body = buildRetailPackageBody(form, "CARTON");
     const editForm = productToForm(
       { product_code: "CARTON", sell_on_retail: true },
-      { sell_retail_packages_only: true, pricing_tiers: [] },
+      {
+        sell_retail_packages_only: true,
+        enable_retail_package_quantity_selection: true,
+        pricing_tiers: [],
+      },
       { ...pieceUom, conversion_factor: 24, full_name: "carton" },
     );
 
     expect(body.sell_retail_packages_only).toBe(true);
+    expect(body.enable_retail_package_quantity_selection).toBe(true);
     expect(editForm.sell_retail_packages_only).toBe(true);
+    expect(editForm.enable_retail_package_quantity_selection).toBe(true);
+    expect(EMPTY_PRODUCT_FORM.enable_retail_package_quantity_selection).toBe(false);
   });
 });
 
