@@ -56,6 +56,7 @@ import {
   posUnitPriceFieldLabel,
   posLineWholesaleRetailFlag,
   productSellsRetail,
+  productSellsRetailPackagesOnly,
   usesPosRetailPricing,
 } from "@/lib/pos-line";
 import { formatMixedStockDisplay, formatSaleLineQtyDisplay } from "@/lib/stock-uom";
@@ -489,6 +490,7 @@ const EMPTY_LINE = {
   quantity: "1",
   discount: "0",
   unit_price: "",
+  retail_measure_level: "full",
 };
 
 function isEmptyPosLineForm(lineForm) {
@@ -6730,6 +6732,7 @@ export function PosScreen({ standalone = false }) {
     overridePrice = null,
     retailLine = null,
     sellWholesaleOverride = null,
+    retailMeasureLevel = lineForm.retail_measure_level ?? "full",
   ) {
     // Prefer the F12 ref — state can lag one frame after toggle, which priced
     // the next Enter/scan at the previous wholesale/retail mode.
@@ -6754,6 +6757,7 @@ export function PosScreen({ standalone = false }) {
         retailLine: lineRetailFlag,
         cashRound,
         formulas: pricingFormulas,
+        retailMeasureLevel,
       });
       discountAmount = computeProductLineDiscount(
         product,
@@ -6773,6 +6777,7 @@ export function PosScreen({ standalone = false }) {
         retailLine: lineRetailFlag,
         cashRound,
         formulas: pricingFormulas,
+        retailMeasureLevel,
       }).packQty ?? 0));
       // Cashier input is per sold pack/unit; convert to line-total discount.
       discountAmount = perUnitDiscount * qtyForDiscount;
@@ -6789,6 +6794,7 @@ export function PosScreen({ standalone = false }) {
       retailLine: lineRetailFlag,
       cashRound,
       formulas: pricingFormulas,
+      retailMeasureLevel,
     });
 
     return {
@@ -7159,6 +7165,7 @@ export function PosScreen({ standalone = false }) {
         product,
         retailPackage,
         cartLineRetailStockFlag(resolvedMergeTarget),
+        resolvedMergeTarget.retail_measure_level,
       );
       // Keep the cashier-facing price already on the cart line (important for order edits / same-day append).
       // Never lock API amortized unit_price — retail paths would × conversion again (e.g. 3600×25).
@@ -7257,6 +7264,9 @@ export function PosScreen({ standalone = false }) {
       display_unit_price: finalComputed.displayUnitPrice,
       uom: finalComputed.uomLabel || product.package_name,
       on_wholesale_retail: onWholesaleRetailFlag ? 1 : 0,
+      retail_measure_level: finalComputed.retailPackageOnly
+        ? finalComputed.measureLevel
+        : null,
       discount_given:
         allowDiscounts || discountApprovalActive ? finalComputed.discountApplied : 0,
       product_vat: lineProductVat(product, finalComputed.lineAmount),
@@ -7405,6 +7415,7 @@ export function PosScreen({ standalone = false }) {
           product,
           retailPackage,
           cartLineRetailStockFlag(offlineMerge),
+          offlineMerge.retail_measure_level,
         );
         const lockedUnit =
           cartLineLockedUnitOverride(
@@ -7683,6 +7694,7 @@ export function PosScreen({ standalone = false }) {
             product,
             retailPackage,
             cartLineRetailStockFlag(serverMergeTarget),
+            serverMergeTarget.retail_measure_level,
           );
           const lockedUnit =
             cartLineLockedUnitOverride(
@@ -8686,14 +8698,28 @@ export function PosScreen({ standalone = false }) {
     // Mount the entry row immediately (description / provisional qty) so focus can land.
     const shellPkg = getRetailPackage(parkCode);
     const shellQty = defaultPosEntryQty(product, sellWholesaleRef.current, shellPkg);
-    const shellPriced = applyComputedPrice(product, shellQty, 0, null, null, null);
+    const shellMeasure = productSellsRetailPackagesOnly(product, shellPkg)
+      ? retailPackageOnlyMeasureOptions(product)[0]?.level ?? "full"
+      : null;
+    const shellPriced = applyComputedPrice(
+      product,
+      shellQty,
+      0,
+      null,
+      null,
+      null,
+      shellMeasure ?? "full",
+    );
     setLineForm({
       product_code: parkCode,
       description: product.product_name ?? "",
-      package: product.uom
+      package: shellPriced.retailPackageOnly
+        ? shellPriced.packagingLabel
+        : product.uom
         ? uomCompactPackageLabel(product.uom)
         : shellPriced.packagingLabel,
       quantity: shellQty,
+      retail_measure_level: shellMeasure ?? "full",
       discount: String(shellPriced.discountAmount ?? 0),
       unit_price: String(shellPriced.displayUnitPrice),
     });
@@ -8723,11 +8749,22 @@ export function PosScreen({ standalone = false }) {
             prev.quantity != null && String(prev.quantity).trim() !== ""
               ? prev.quantity
               : defaultPosEntryQty(product, sellWholesaleRef.current, pricedPkg);
-          const priced = applyComputedPrice(product, qty, 0, null, null, null);
+          const priced = applyComputedPrice(
+            product,
+            qty,
+            0,
+            null,
+            null,
+            null,
+            prev.retail_measure_level ?? "full",
+          );
           return {
             ...prev,
             quantity: qty,
-            package: product.uom
+            retail_measure_level: prev.retail_measure_level ?? "full",
+            package: priced.retailPackageOnly
+              ? priced.packagingLabel
+              : product.uom
               ? uomCompactPackageLabel(product.uom)
               : priced.packagingLabel,
             discount: String(priced.discountAmount ?? 0),
@@ -8918,6 +8955,7 @@ export function PosScreen({ standalone = false }) {
       unit_id: product.unit_id ?? product.uom?.id ?? null,
       unit: snapshotUomForPrint(product.uom ?? product.unit),
       on_wholesale_retail: onWholesaleRetailFlag ? 1 : 0,
+      retail_measure_level: computed.retailPackageOnly ? computed.measureLevel : null,
       discount_given:
         allowDiscounts || discountApprovalActive ? computed.discountApplied : 0,
       vat_rate: vatRateFromProduct(product),
@@ -9222,10 +9260,12 @@ export function PosScreen({ standalone = false }) {
     const computed = applyComputedPrice(
       selectedProduct,
       lineForm.quantity,
-      lineForm.discount,
+      parseDecimalInput(lineForm.discount),
     );
     setLineForm((prev) => {
-      const nextPackage = selectedProduct.uom
+      const nextPackage = computed.retailPackageOnly
+        ? computed.packagingLabel
+        : selectedProduct.uom
         ? uomCompactPackageLabel(selectedProduct.uom)
         : computed.packagingLabel;
       const nextPrice = String(computed.displayUnitPrice);
@@ -9252,6 +9292,7 @@ export function PosScreen({ standalone = false }) {
   }, [
     selectedProduct,
     lineForm.quantity,
+    lineForm.retail_measure_level,
     sellWholesale,
     retailByCode,
     unitPriceTouched,
@@ -9259,6 +9300,7 @@ export function PosScreen({ standalone = false }) {
     allowEditLineDiscount,
     discountApprovalActive,
     routeMarkupPerUnit,
+    lineForm.retail_measure_level,
     editingLineId,
   ]);
 
@@ -9289,8 +9331,9 @@ export function PosScreen({ standalone = false }) {
       sellWholesale,
       retailPackage,
       lineForm.quantity,
+      lineForm.retail_measure_level,
     );
-  }, [selectedProduct, sellWholesale, retailByCode, lineForm.quantity]);
+  }, [selectedProduct, sellWholesale, retailByCode, lineForm.quantity, lineForm.retail_measure_level]);
 
   const stockDeductionHint = useMemo(() => {
     if (!selectedProduct) return null;
@@ -9303,6 +9346,7 @@ export function PosScreen({ standalone = false }) {
       discount: 0,
       routeMarkupPerUnit,
       formulas: pricingFormulas,
+      retailMeasureLevel: lineForm.retail_measure_level,
     });
     const lineRetailStockFlag = posLineRetailStockFlag(
       posSalesConfig,
@@ -9319,6 +9363,7 @@ export function PosScreen({ standalone = false }) {
       selectedProduct,
       sellWholesale,
       retailPackage,
+      lineForm.retail_measure_level,
     );
     return hint ? `${hint} (${loc})` : null;
   }, [
@@ -9329,6 +9374,7 @@ export function PosScreen({ standalone = false }) {
     posSalesConfig,
     sellFromShop,
     routeMarkupPerUnit,
+    lineForm.retail_measure_level,
   ]);
 
   const entryRowComputed = useMemo(() => {
@@ -9345,6 +9391,7 @@ export function PosScreen({ standalone = false }) {
     sellWholesale,
     retailByCode,
     routeMarkupPerUnit,
+    lineForm.retail_measure_level,
   ]);
 
   const swapLinePreview = useMemo(() => {
@@ -9403,6 +9450,7 @@ export function PosScreen({ standalone = false }) {
       discount: 0,
       routeMarkupPerUnit,
       formulas: pricingFormulas,
+      retailMeasureLevel: lineForm.retail_measure_level,
     });
     const mergeTarget = editingLineId
       ? null
@@ -9446,6 +9494,7 @@ export function PosScreen({ standalone = false }) {
     posSalesConfig,
     allowNegativeStock,
     routeMarkupPerUnit,
+    lineForm.retail_measure_level,
     editingLineId,
     productByCode,
   ]);
@@ -12087,6 +12136,7 @@ export function PosScreen({ standalone = false }) {
         description: line.product_name ?? product.product_name ?? "",
         package: line.uom ?? "",
         quantity: entryQty,
+        retail_measure_level: line.retail_measure_level ?? "full",
         discount: String(perUnitDiscount),
         unit_price: String(
           isRetailLine
@@ -18913,6 +18963,32 @@ export function PosScreen({ standalone = false }) {
               ) : null}
             </div>
             <div className="col-span-2 space-y-1">
+              {qtyFieldMeta?.packageOptions?.length > 1 ? (
+                <>
+                  <PosLabel>Retail package</PosLabel>
+                  <select
+                    className={fieldInput}
+                    value={lineForm.retail_measure_level}
+                    disabled={busy || !selectedProduct}
+                    onChange={(event) => {
+                      const option = qtyFieldMeta.packageOptions.find(
+                        (candidate) => candidate.level === event.target.value,
+                      );
+                      setLineForm((previous) => ({
+                        ...previous,
+                        retail_measure_level: event.target.value,
+                        package: option?.label ?? previous.package,
+                      }));
+                    }}
+                  >
+                    {qtyFieldMeta.packageOptions.map((option) => (
+                      <option key={option.level} value={option.level}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : null}
               <PosLabel>{qtyFieldMeta?.label ?? "Quantity"}</PosLabel>
               <input
                 ref={qtyInputRef}
@@ -19357,6 +19433,7 @@ export function PosScreen({ standalone = false }) {
                   return uom
                     ? formatSaleLineQtyDisplay(line.quantity, uom, {
                         isRetailLine: Number(line.on_wholesale_retail) === 1,
+                        retailMeasureLevel: line.retail_measure_level,
                       })
                     : formatMixedStockDisplay(line.quantity, 1).text;
                 }}
@@ -19773,6 +19850,7 @@ export function PosScreen({ standalone = false }) {
                               {uom
                                 ? formatSaleLineQtyDisplay(line.quantity, uom, {
                                     isRetailLine: Number(line.on_wholesale_retail) === 1,
+                                    retailMeasureLevel: line.retail_measure_level,
                                   })
                                 : formatMixedStockDisplay(line.quantity, 1).text}
                             </span>

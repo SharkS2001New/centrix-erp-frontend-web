@@ -522,6 +522,27 @@ export function formatPosCartQty(baseQty, uom) {
   return parts.map((p) => `${formatDisplayQty(p.qty)} ${p.label}`).join(", ");
 }
 
+export function retailPackageQtyParts(baseQty, uom, measureLevel) {
+  const factor = uomConversionFactor(uom);
+  const packageSize =
+    measureLevel === "middle"
+      ? uomUsesMiddleAsBase(uom)
+        ? 1
+        : Number(uom?.middle_factor ?? 0) > 1
+          ? Number(uom.middle_factor)
+          : factor / 2
+      : factor;
+  const packageLabel =
+    measureLevel === "middle"
+      ? middlePackagingLabel(uom)
+      : fullPackageLabel(uom);
+  if (!(packageSize > 0) || !packageLabel) return null;
+  return {
+    quantity: formatDisplayQty(Number(baseQty ?? 0) / packageSize),
+    package: packageLabel,
+  };
+}
+
 /**
  * Sale/cart/receipt qty by retail vs wholesale mode.
  * Retail: small units (e.g. 75 kg). Wholesale: pack count (e.g. 1.5 bag).
@@ -531,7 +552,11 @@ export function formatPosCartQty(baseQty, uom) {
 export function formatSaleLineQtyDisplay(
   baseQty,
   uom,
-  { isRetailLine = false, showFullPackageUomOnDocuments = false } = {},
+  {
+    isRetailLine = false,
+    retailMeasureLevel = null,
+    showFullPackageUomOnDocuments = false,
+  } = {},
 ) {
   const base = Number(baseQty ?? 0);
   if (!uom) {
@@ -539,6 +564,10 @@ export function formatSaleLineQtyDisplay(
   }
   const factor = uomConversionFactor(uom);
   if (isRetailLine) {
+    if (retailMeasureLevel) {
+      const pack = retailPackageQtyParts(base, uom, retailMeasureLevel);
+      if (pack) return `${pack.quantity} ${pack.package}`;
+    }
     return `${formatDisplayQty(base)} ${smallPackagingLabel(uom)}`;
   }
   if (uomIsFullPackageOnly(uom) && !showFullPackageUomOnDocuments) {
@@ -555,7 +584,11 @@ export function formatSaleLineQtyDisplay(
 export function saleLineQtyPartsForPrint(
   baseQty,
   uom,
-  { isRetailLine = false, showFullPackageUomOnDocuments = false } = {},
+  {
+    isRetailLine = false,
+    retailMeasureLevel = null,
+    showFullPackageUomOnDocuments = false,
+  } = {},
 ) {
   const base = Number(baseQty ?? 0);
   if (!uom) {
@@ -564,6 +597,10 @@ export function saleLineQtyPartsForPrint(
   }
   const factor = uomConversionFactor(uom);
   if (isRetailLine) {
+    if (retailMeasureLevel) {
+      const pack = retailPackageQtyParts(base, uom, retailMeasureLevel);
+      if (pack) return pack;
+    }
     return { quantity: formatDisplayQty(base), package: smallPackagingLabel(uom) };
   }
   if (uomIsFullPackageOnly(uom) && !showFullPackageUomOnDocuments) {

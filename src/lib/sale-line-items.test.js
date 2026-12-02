@@ -12,6 +12,7 @@ import {
   saleLineListRowAmount,
   saleLinePreviewRowAmount,
   saleLinePackQtyForDiscount,
+  saleLineEntryQtyToBase,
   saleLineUom,
 } from "@/lib/sale-line-items";
 
@@ -203,6 +204,44 @@ describe("sale line receipt packaging qty", () => {
     uom_type: "bag",
   };
   const uomById = new Map([[1, bagUom]]);
+
+  it("prints the selected retail package level instead of the base-unit quantity", () => {
+    const cartonUom = {
+      id: 2,
+      conversion_factor: 24,
+      full_name: "carton",
+      middle_factor: 12,
+      middle_packaging_label: "dozen",
+      small_packaging_label: "piece",
+      uses_small_packaging: true,
+      uom_type: "carton",
+    };
+    const line = {
+      product_code: "CARTON",
+      quantity: 12,
+      amount: 1200,
+      on_wholesale_retail: 1,
+      retail_measure_level: "middle",
+      product: { unit_id: 2, unit: cartonUom, unit_price: 2400 },
+    };
+    const units = new Map([[2, cartonUom]]);
+
+    expect(saleLinePrintQtyPackage(line, units)).toEqual({
+      quantity: "1",
+      package: "dozen",
+    });
+    expect(saleLineQtyLabel(line, units)).toBe("1 dozen");
+    expect(saleLinePackQtyForDiscount(line, units)).toBe(1);
+    expect(saleLineEntryQtyToBase(line, "1", units)).toBe(12);
+    expect(
+      resolveSaleLinePrintColumns(line, { uom: cartonUom }),
+    ).toMatchObject({
+      qty: 1,
+      unitPrice: 1200,
+      basePrice: 1200,
+      markup: 0,
+    });
+  });
 
   it("prints whole base qty as full packages (25 kg → 1 bag wholesale)", () => {
     const line = {

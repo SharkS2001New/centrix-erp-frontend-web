@@ -12,6 +12,8 @@ import {
   posQuantityFieldMeta,
   posListUnitPrice,
   productSellsByAmount,
+  productSellsRetailPackagesOnly,
+  retailPackageOnlyMeasureOptions,
   resolvePosQuantity,
 } from "@/lib/pos-line";
 
@@ -226,6 +228,70 @@ describe("sell by customer-entered amount", () => {
     expect(posEntryQtyFromBaseQty(3, perfume, null, true)).toBe("100");
     expect(posEntryQtyFromBaseQty(6, perfume, null, true)).toBe("200");
     expect(posListUnitPrice(perfume, true, null)).toBe(100);
+  });
+});
+
+describe("retail package-only sales", () => {
+  const cartonUom = {
+    conversion_factor: 24,
+    full_name: "carton",
+    middle_factor: 12,
+    middle_packaging_label: "dozen",
+    small_packaging_label: "piece",
+    uses_small_packaging: true,
+    uom_type: "carton",
+  };
+  const carton = {
+    product_code: "CARTON",
+    unit_price: 2400,
+    sell_on_retail: true,
+    uom: cartonUom,
+    retail_package: { sell_retail_packages_only: true },
+  };
+
+  it("converts a selected package quantity to base stock and restores it for edits", () => {
+    expect(productSellsRetailPackagesOnly(carton)).toBe(true);
+    expect(retailPackageOnlyMeasureOptions(carton)).toEqual([
+      { level: "full", label: "carton" },
+      { level: "middle", label: "dozen" },
+    ]);
+
+    const dozen = resolvePosQuantity("1", carton, null, false, "middle");
+    const fullCarton = resolvePosQuantity("1", carton, null, false, "full");
+    expect(dozen.baseQty).toBe(12);
+    expect(dozen.packagingLabel).toBe("dozen");
+    expect(fullCarton.baseQty).toBe(24);
+    expect(posEntryQtyFromCartLine(
+      { quantity: 12, on_wholesale_retail: 1, retail_measure_level: "middle" },
+      carton,
+      null,
+    )).toBe("1");
+  });
+
+  it("prices the converted stock quantity and prints its package-level quantity", () => {
+    const dozen = computePosLine({
+      product: carton,
+      entryQty: "1",
+      sellWholesale: false,
+      retailPackage: null,
+      retailMeasureLevel: "middle",
+    });
+    expect(dozen.baseQty).toBe(12);
+    expect(dozen.lineAmount).toBe(1200);
+    expect(dozen.displayUnitPrice).toBe(100);
+    expect(dozen.qtyLabel).toBe("1 dozen");
+    expect(posQuantityFieldMeta(carton, false, null, "1", "middle").step).toBe("1");
+  });
+
+  it("uses the middle package as one stock unit when it is the UOM base", () => {
+    const uom = {
+      ...cartonUom,
+      uses_small_packaging: false,
+    };
+    const product = { ...carton, uom };
+    const resolved = resolvePosQuantity("1", product, null, false, "middle");
+    expect(resolved.baseQty).toBe(1);
+    expect(resolved.packagingLabel).toBe("dozen");
   });
 });
 

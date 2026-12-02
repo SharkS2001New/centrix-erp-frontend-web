@@ -17,6 +17,7 @@ import {
   uomIsFullPackageOnly,
   uomIsLiquidMeasure,
   uomHasFullPack,
+  uomHasMiddlePack,
 } from "@/lib/uom-packaging";
 import { baseToDisplayQty, uomForAmountStock } from "@/lib/stock-uom";
 import {
@@ -79,6 +80,7 @@ export const EMPTY_PRODUCT_FORM = {
   reorder_packs: "",
   shelf_location: "",
   sell_on_retail: false,
+  sell_retail_packages_only: false,
   sell_by_amount: false,
   sell_by_amount_quantity: "",
   sell_by_amount_price: "",
@@ -144,6 +146,7 @@ export function retailPackageToFormFields(row) {
   if (!row) {
     return {
       retail_package_id: "",
+      sell_retail_packages_only: false,
       retail_pricing_tiers: [defaultRetailPricingTier(null)],
     };
   }
@@ -161,6 +164,10 @@ export function retailPackageToFormFields(row) {
 
   return {
     retail_package_id: row.id != null ? String(row.id) : "",
+    sell_retail_packages_only:
+      row.sell_retail_packages_only === true ||
+      row.sell_retail_packages_only === 1 ||
+      row.sell_retail_packages_only === "1",
     retail_pricing_tiers: tiers.length
       ? tiers.map((t) => ({
           ...t,
@@ -334,6 +341,7 @@ export function buildRetailPackageBody(form, productCode) {
   return {
     product_code: productCode,
     pricing_tiers: pricingTiersToApi(form.retail_pricing_tiers),
+    sell_retail_packages_only: Boolean(form.sell_retail_packages_only),
     max_qty_measure: null,
     max_uom_measure: null,
     markup_price: 0,
@@ -826,6 +834,9 @@ export const ProductFormFields = memo(function ProductFormFields({
             if (!nextUom || !uomIsLiquidMeasure(nextUom)) {
               onChange("sell_by_amount", false);
             }
+            if (!uomHasFullPack(nextUom) && !uomHasMiddlePack(nextUom)) {
+              onChange("sell_retail_packages_only", false);
+            }
             if (retailPricingEnabled && !hotelCatalogue && form.sell_on_retail) {
               if (!form.retail_pricing_tiers?.length) {
                 onChange("retail_pricing_tiers", [defaultRetailPricingTier(nextUom)]);
@@ -887,7 +898,10 @@ export const ProductFormFields = memo(function ProductFormFields({
                 onChange={(e) => {
                   const checked = e.target.checked;
                   onChange("sell_on_retail", checked);
-                  if (!checked) onChange("sell_by_amount", false);
+                  if (!checked) {
+                    onChange("sell_by_amount", false);
+                    onChange("sell_retail_packages_only", false);
+                  }
                   if (checked) onChange("retail_pricing_tiers", [defaultRetailPricingTiers(selectedUom)]);
                 }}
                 className="mt-0.5 rounded border-slate-300"
@@ -895,6 +909,29 @@ export const ProductFormFields = memo(function ProductFormFields({
               <span>
                 <span className="block font-medium">Sell on retail</span>
                 <span className="mt-0.5 block text-xs text-slate-500">Enable retail sales for this product.</span>
+              </span>
+            </label>
+          ) : null}
+          {retailPricingEnabled && form.sell_on_retail && !form.sell_by_amount ? (
+            <label className="flex cursor-pointer items-start gap-2 pl-6 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={Boolean(form.sell_retail_packages_only)}
+                disabled={!uomHasFullPack(selectedUom) && !uomHasMiddlePack(selectedUom)}
+                onChange={(e) => onChange("sell_retail_packages_only", e.target.checked)}
+                className="mt-0.5 rounded border-slate-300"
+              />
+              <span>
+                <span className="block font-medium">Sell retail by packages only</span>
+                <span className="mt-0.5 block text-xs text-slate-500">
+                  Cashiers choose a package such as carton or dozen. Individual pieces cannot be
+                  sold in retail mode; stock is deducted in the product&apos;s smallest unit.
+                </span>
+                {!uomHasFullPack(selectedUom) && !uomHasMiddlePack(selectedUom) ? (
+                  <span className="mt-0.5 block text-xs text-amber-700">
+                    Choose a unit with package sizes to enable this option.
+                  </span>
+                ) : null}
               </span>
             </label>
           ) : null}
@@ -906,6 +943,7 @@ export const ProductFormFields = memo(function ProductFormFields({
                 disabled={Boolean(form.track_imei)}
                 onChange={(e) => {
                   onChange("sell_by_amount", e.target.checked);
+                  if (e.target.checked) onChange("sell_retail_packages_only", false);
                   if (e.target.checked) onChange("track_imei", false);
                 }}
                 className="mt-0.5 rounded border-slate-300"

@@ -1,6 +1,7 @@
 import { lineDiscountPerUnit, lineDiscountTotal, posEntryQtyFromCartLine, posEntryToBaseQty } from "@/lib/pos-line";
 import {
   tierForQuantity,
+  smallUnitsPerLevel,
   tiersForRetailPackage,
   tiersWithPriceMode,
   wholesalePriceAtMeasureLevel,
@@ -107,7 +108,11 @@ export function saleLineEntryQtyForEdit(line, uomById, retailByCode = {}) {
   const product = saleLineProductForQty(line, uomById);
   const retailPackage = retailByCode[line?.product_code] ?? null;
   return posEntryQtyFromCartLine(
-    { quantity: line?.quantity, on_wholesale_retail: line?.on_wholesale_retail },
+    {
+      quantity: line?.quantity,
+      on_wholesale_retail: line?.on_wholesale_retail,
+      retail_measure_level: line?.retail_measure_level,
+    },
     product,
     retailPackage,
   );
@@ -118,7 +123,19 @@ export function saleLineEntryQtyToBase(line, entryQty, uomById, retailByCode = {
   const product = saleLineProductForQty(line, uomById);
   const retailPackage = retailByCode[line?.product_code] ?? null;
   const isRetailLine = Number(line?.on_wholesale_retail) === 1;
-  return posEntryToBaseQty(entryQty, product, !isRetailLine, retailPackage);
+  if (isRetailLine && line?.retail_measure_level) {
+    return (
+      Number(entryQty ?? 0) *
+      smallUnitsPerLevel(product?.uom, line.retail_measure_level)
+    );
+  }
+  return posEntryToBaseQty(
+    entryQty,
+    product,
+    !isRetailLine,
+    retailPackage,
+    line?.retail_measure_level ?? "full",
+  );
 }
 
 /** Pack/display qty used when converting stored line discount ↔ cashier-entered per-unit discount. */
@@ -422,7 +439,9 @@ export function resolveSaleLinePrintColumns(
 
   const qty = isRetail
     ? baseQty > 0
-      ? baseQty
+      ? line?.retail_measure_level
+        ? baseQty / smallUnitsPerLevel(uom, line.retail_measure_level)
+        : baseQty
       : 0
     : factor > 1
       ? baseQty > 0
@@ -451,7 +470,12 @@ export function resolveSaleLinePrintColumns(
 
   if (isRetail) {
     const basePrice =
-      catalogBase > 0 ? wholesalePricePerSmallUnit(catalogBase, uom) : unitPrice;
+      catalogBase > 0
+        ? wholesalePricePerSmallUnit(catalogBase, uom) *
+          (line?.retail_measure_level
+            ? smallUnitsPerLevel(uom, line.retail_measure_level)
+            : 1)
+        : unitPrice;
     const markup =
       catalogBase > 0 && qty > 0
         ? Math.round((amountBeforeDisc - basePrice * qty) * 100) / 100
@@ -519,6 +543,7 @@ export function saleLineQtyLabel(
   if (uom) {
     return formatSaleLineQtyDisplay(line?.quantity, uom, {
       isRetailLine,
+      retailMeasureLevel: line?.retail_measure_level,
       showFullPackageUomOnDocuments,
     });
   }
@@ -556,6 +581,7 @@ export function saleLinePrintQtyPackage(
   if (uom) {
     return saleLineQtyPartsForPrint(baseQty, uom, {
       isRetailLine,
+      retailMeasureLevel: line?.retail_measure_level,
       showFullPackageUomOnDocuments,
     });
   }

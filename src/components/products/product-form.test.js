@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_PRODUCT_FORM,
   availableProductUoms,
+  buildRetailPackageBody,
   buildProductBody,
   parseImeiRows,
   productToForm,
@@ -28,6 +29,25 @@ const fullOnlyPieceUom = {
   ...pieceUom,
   uses_small_packaging: false,
 };
+
+describe("retail package-only configuration", () => {
+  it("persists and restores the organization-admin package-only setting", () => {
+    const form = {
+      ...EMPTY_PRODUCT_FORM,
+      sell_on_retail: true,
+      sell_retail_packages_only: true,
+    };
+    const body = buildRetailPackageBody(form, "CARTON");
+    const editForm = productToForm(
+      { product_code: "CARTON", sell_on_retail: true },
+      { sell_retail_packages_only: true, pricing_tiers: [] },
+      { ...pieceUom, conversion_factor: 24, full_name: "carton" },
+    );
+
+    expect(body.sell_retail_packages_only).toBe(true);
+    expect(editForm.sell_retail_packages_only).toBe(true);
+  });
+});
 
 describe("product UOM options", () => {
   it("restricts new products to full-package-only UOMs when retail is off", () => {

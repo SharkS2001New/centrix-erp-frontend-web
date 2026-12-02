@@ -29,6 +29,10 @@ export function findMergeableCartLine(
       if (String(line.product_code) !== String(productCode)) return false;
       const lineOnWholesaleRetail = Number(line.on_wholesale_retail) === 1;
       if (lineOnWholesaleRetail !== nextOnWholesaleRetail) return false;
+      if (
+        computed.retailPackageOnly &&
+        line.retail_measure_level !== computed.measureLevel
+      ) return false;
       return true;
     }) ?? null
   );
