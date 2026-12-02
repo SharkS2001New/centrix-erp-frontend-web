@@ -89,14 +89,36 @@ export function retailPackageOnlyMeasureOptions(product) {
   return options;
 }
 
-export function productSellsRetailPackagesOnly(product, retailPackage) {
+export function productSellsRetailPackagesOnly(
+  product,
+  retailPackage,
+  retailPackageSellingEnabled = true,
+) {
+  if (
+    !retailPackageSellingEnabled ||
+    retailPackage?.organization_retail_package_selling_enabled === false ||
+    product?.retail_package?.organization_retail_package_selling_enabled === false
+  ) {
+    return false;
+  }
   const value =
     retailPackage?.sell_retail_packages_only ??
     product?.retail_package?.sell_retail_packages_only;
   return value === true || value === 1 || value === "1";
 }
 
-export function retailPackageQuantityOptions(product, retailPackage = null) {
+export function retailPackageQuantityOptions(
+  product,
+  retailPackage = null,
+  retailPackageSellingEnabled = true,
+) {
+  if (
+    !retailPackageSellingEnabled ||
+    retailPackage?.organization_retail_package_selling_enabled === false ||
+    product?.retail_package?.organization_retail_package_selling_enabled === false
+  ) {
+    return [];
+  }
   const settings = retailPackage ?? product?.retail_package;
   const enabled =
     settings?.enable_retail_package_quantity_selection === true ||
@@ -119,9 +141,17 @@ export function retailPackageQuantityOptions(product, retailPackage = null) {
     }));
 }
 
-export function defaultRetailPackageQuantityUnit(product, retailPackage = null) {
-  const options = retailPackageQuantityOptions(product, retailPackage);
-  const preferredUnit = productSellsRetailPackagesOnly(product, retailPackage)
+export function defaultRetailPackageQuantityUnit(
+  product,
+  retailPackage = null,
+  retailPackageSellingEnabled = true,
+) {
+  const options = retailPackageQuantityOptions(product, retailPackage, retailPackageSellingEnabled);
+  const preferredUnit = productSellsRetailPackagesOnly(
+    product,
+    retailPackage,
+    retailPackageSellingEnabled,
+  )
     ? "full"
     : "small";
   return options.find((option) => option.unit === preferredUnit)?.unit ??
@@ -160,6 +190,7 @@ export function posQuantityFieldMeta(
   entryQty = "1",
   retailMeasureLevel = "full",
   retailQuantityUnit = null,
+  retailPackageSellingEnabled = true,
 ) {
   const uom = product?.uom ?? null;
   const factor = uomConversionFactor(uom);
@@ -178,17 +209,27 @@ export function posQuantityFieldMeta(
     };
   }
 
-  const quantityOptions = retailPackageQuantityOptions(product, retailPackage);
+  const quantityOptions = retailPackageQuantityOptions(
+    product,
+    retailPackage,
+    retailPackageSellingEnabled,
+  );
   if (isPosRetailSession(sellWholesale) && quantityOptions.length > 0) {
     const option =
       quantityOptions.find((item) => item.unit === retailQuantityUnit) ??
       quantityOptions.find(
         (item) =>
           item.unit ===
-          (productSellsRetailPackagesOnly(product, retailPackage) ? "full" : "small"),
+          (productSellsRetailPackagesOnly(product, retailPackage, retailPackageSellingEnabled)
+            ? "full"
+            : "small"),
       ) ??
       quantityOptions[0];
-    const packageOnly = productSellsRetailPackagesOnly(product, retailPackage);
+    const packageOnly = productSellsRetailPackagesOnly(
+      product,
+      retailPackage,
+      retailPackageSellingEnabled,
+    );
     return {
       label: `Quantity (${option.label})`,
       unit: option.label,
@@ -203,7 +244,7 @@ export function posQuantityFieldMeta(
   if (
     product &&
     isPosRetailSession(sellWholesale) &&
-    productSellsRetailPackagesOnly(product, retailPackage)
+    productSellsRetailPackagesOnly(product, retailPackage, retailPackageSellingEnabled)
   ) {
     const option =
       retailPackageOnlyMeasureOptions(product).find(
@@ -290,6 +331,7 @@ export function resolvePosQuantity(
   sellWholesale,
   retailMeasureLevel = "full",
   retailQuantityUnit = null,
+  retailPackageSellingEnabled = true,
 ) {
   const uom = product?.uom ?? null;
   const factor = uomConversionFactor(uom);
@@ -318,7 +360,11 @@ export function resolvePosQuantity(
 
   const selectedQuantityOption =
     retailSession
-      ? retailPackageQuantityOptions(product, retailPackage).find(
+      ? retailPackageQuantityOptions(
+          product,
+          retailPackage,
+          retailPackageSellingEnabled,
+        ).find(
           (option) => option.unit === retailQuantityUnit,
         )
       : null;
@@ -347,7 +393,7 @@ export function resolvePosQuantity(
 
   if (
     retailSession &&
-    productSellsRetailPackagesOnly(product, retailPackage)
+    productSellsRetailPackagesOnly(product, retailPackage, retailPackageSellingEnabled)
   ) {
     const options = retailPackageOnlyMeasureOptions(product);
     const selected =
@@ -663,6 +709,7 @@ export function computePosLine({
   formulas = null,
   retailMeasureLevel = "full",
   retailQuantityUnit = null,
+  retailPackageSellingEnabled = true,
 }) {
   const uom = product?.uom ?? null;
   const factor = uomConversionFactor(uom);
@@ -674,12 +721,18 @@ export function computePosLine({
     wholesaleMode,
     retailMeasureLevel,
     retailQuantityUnit,
+    retailPackageSellingEnabled,
   );
   const { baseQty, packQty, pricingRetail, retailSession } = resolved;
   const catalogUnitPrice = Number(product?.unit_price ?? 0);
   const tiers = tiersForRetailPackage(retailPackage, uom);
   const retailPackageOnly =
-    retailSession && productSellsRetailPackagesOnly(product, retailPackage);
+    retailSession &&
+    productSellsRetailPackagesOnly(
+      product,
+      retailPackage,
+      retailPackageSellingEnabled,
+    );
   const wholesaleMarkup = Number(retailPackage?.wholesale_markup_price ?? 0);
   const pricingFormulas = formulas;
   const sellsByAmount = productSellsByAmount(product);
@@ -962,9 +1015,12 @@ export function posEntryQtyFromCartLine(line, product, retailPackage) {
   const factor = uomConversionFactor(uom);
   const baseQty = Number(line?.quantity ?? 0);
   const isRetailLine = Number(line?.on_wholesale_retail) === 1;
+  const packageSellingEnabled =
+    retailPackage?.organization_retail_package_selling_enabled !== false &&
+    product?.retail_package?.organization_retail_package_selling_enabled !== false;
 
   if (isRetailLine) {
-    if (line?.retail_measure_level) {
+    if (packageSellingEnabled && line?.retail_measure_level) {
       return String(
         Math.round(
           (baseQty / smallUnitsPerLevel(uom, line.retail_measure_level)) * 10000,
@@ -986,7 +1042,10 @@ export function posCartLineEntryUnitLabel(line, product, retailPackage) {
   if (uom) {
     const factor = uomConversionFactor(uom);
     const isRetailLine = Number(line?.on_wholesale_retail) === 1;
-    if (isRetailLine && line?.retail_measure_level) {
+    const packageSellingEnabled =
+      retailPackage?.organization_retail_package_selling_enabled !== false &&
+      product?.retail_package?.organization_retail_package_selling_enabled !== false;
+    if (isRetailLine && packageSellingEnabled && line?.retail_measure_level) {
       return measureLevelLabel(uom, line.retail_measure_level);
     }
     if (factor > 1 && !isRetailLine) {

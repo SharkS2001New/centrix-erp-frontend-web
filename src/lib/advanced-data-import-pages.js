@@ -11,7 +11,7 @@ export const ADVANCED_DATA_IMPORT_PAGE_OPTIONS = [
   { key: "products", label: "Products", hospitalityLabel: "Menu products", defaultEnabled: true, hospitality: true },
   { key: "suppliers", label: "Suppliers", defaultEnabled: true, hospitality: true },
   { key: "customers", label: "Customers", defaultEnabled: true, hospitality: false },
-  { key: "sales", label: "Historical sales", defaultEnabled: false, hospitality: false },
+  { key: "sales", label: "Sales", defaultEnabled: true, hospitality: false },
   { key: "retail_packages", label: "Retail package settings", defaultEnabled: true, hospitality: false },
   { key: "employees", label: "Employees (HR)", defaultEnabled: false, hospitality: true },
 ];

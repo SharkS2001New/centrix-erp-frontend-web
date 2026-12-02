@@ -76,6 +76,7 @@ export function inventoryFormFromApi(res) {
     allow_sell_from_shop: Boolean(inv.allow_sell_from_shop),
     allow_sell_from_store: Boolean(inv.allow_sell_from_store),
     enable_retail_pricing: Boolean(inv.enable_retail_pricing),
+    enable_retail_package_selling: Boolean(inv.enable_retail_package_selling),
     retail_shop_wholesale_store_stock: Boolean(inv.retail_shop_wholesale_store_stock),
     allow_negative_stock: Boolean(inv.allow_negative_stock),
     stock_alert_mode: ["per_product", "global", "both"].includes(inv.stock_alert_mode)
@@ -109,6 +110,9 @@ export function inventoryPayloadFromForm(form) {
     allow_sell_from_shop: Boolean(form.allow_sell_from_shop),
     allow_sell_from_store: Boolean(form.allow_sell_from_store),
     enable_retail_pricing: Boolean(form.enable_retail_pricing),
+    enable_retail_package_selling: Boolean(
+      form.enable_retail_pricing && form.enable_retail_package_selling,
+    ),
     retail_shop_wholesale_store_stock: Boolean(form.retail_shop_wholesale_store_stock),
     allow_negative_stock: Boolean(form.allow_negative_stock),
     stock_alert_mode: form.stock_alert_mode,

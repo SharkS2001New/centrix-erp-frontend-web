@@ -23,6 +23,7 @@ const SALES_DEFAULTS = {
   allow_sell_from_shop: true,
   allow_sell_from_store: false,
   enable_retail_pricing: false,
+  enable_retail_package_selling: false,
   allow_discounts: true,
   allow_edit_line_discount: true,
   allow_pos_edit_line_discount: true,
@@ -1718,6 +1719,7 @@ export function getPosSalesConfig(moduleSettings, options = {}) {
     enablePosAutoContinueAfterPrint: Boolean(sales.enable_pos_auto_continue_after_print),
     retailShopWholesaleStoreStock,
     enableRetailPricing,
+    enableRetailPackageSelling: Boolean(sales.enable_retail_package_selling),
     allowDiscounts: Boolean(sales.allow_discounts),
     allowEditLineDiscount:
       resolveAllowEditLineDiscount(sales, { standalone }) ||

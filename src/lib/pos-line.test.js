@@ -5,6 +5,7 @@ import {
   computePosLine,
   defaultRetailPackageQuantityUnit,
   defaultPosEntryQty,
+  posCartLineEntryUnitLabel,
   posEntryQtyFromCartLine,
   posEntryQtyForSessionMode,
   posEntryQtyFromBaseQty,
@@ -339,6 +340,35 @@ describe("retail package quantity selection", () => {
       posQuantityFieldMeta(product, false, retailPackage, "1", "full", "middle")
         .unit,
     ).toBe("dozen");
+  });
+
+  it("disables package quantity modes when organization-level selling is off", () => {
+    const disabledPackage = {
+      ...retailPackage,
+      sell_retail_packages_only: true,
+      organization_retail_package_selling_enabled: false,
+    };
+
+    expect(retailPackageQuantityOptions(product, disabledPackage)).toEqual([]);
+    expect(productSellsRetailPackagesOnly(product, disabledPackage)).toBe(false);
+    expect(
+      retailPackageQuantityOptions(product, retailPackage, false),
+    ).toEqual([]);
+    expect(
+      computePosLine({
+        product,
+        entryQty: "1",
+        sellWholesale: false,
+        retailPackage: disabledPackage,
+      }).baseQty,
+    ).toBe(1);
+    const savedPackageLine = {
+      quantity: 24,
+      on_wholesale_retail: 1,
+      retail_measure_level: "full",
+    };
+    expect(posEntryQtyFromCartLine(savedPackageLine, product, disabledPackage)).toBe("24");
+    expect(posCartLineEntryUnitLabel(savedPackageLine, product, disabledPackage)).toBe("piece");
   });
 
   it("defaults to small units, or full packages for package-only products", () => {

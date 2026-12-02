@@ -31,6 +31,7 @@ describe("stock location settings", () => {
       inventoryPayloadFromForm({
         ...settings,
         enable_retail_pricing: false,
+        enable_retail_package_selling: false,
         retail_shop_wholesale_store_stock: false,
         allow_negative_stock: false,
         stock_alert_mode: "per_product",
@@ -90,5 +91,23 @@ describe("stock location settings", () => {
     expect(availableStockLocations(settings)).toEqual(["shop", "store"]);
     expect(singleStockLocation(settings)).toBeNull();
     expect(stockLocationOptionsFor(settings)).toHaveLength(2);
+  });
+
+  it("round-trips the organization retail package-selling switch", () => {
+    const form = inventoryFormFromApi({
+      inventory: {
+        enable_retail_pricing: true,
+        enable_retail_package_selling: true,
+      },
+    });
+
+    expect(form.enable_retail_package_selling).toBe(true);
+    expect(inventoryPayloadFromForm(form).enable_retail_package_selling).toBe(true);
+    expect(
+      inventoryPayloadFromForm({
+        ...form,
+        enable_retail_pricing: false,
+      }).enable_retail_package_selling,
+    ).toBe(false);
   });
 });

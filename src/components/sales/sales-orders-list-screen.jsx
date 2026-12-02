@@ -479,7 +479,6 @@ export default function SalesOrdersListScreen({
   const [appliedFromDate, setAppliedFromDate] = useState("");
   const [appliedToDate, setAppliedToDate] = useState("");
   const [listScope, setListScope] = useState(null);
-  const [includeLegacyHistory, setIncludeLegacyHistory] = useState(false);
   const [listFiltersInitialized, setListFiltersInitialized] = useState(false);
   const [page, setPage] = useState(1);
   const { pageSize, setPageSize } = useListPageSize(10, { persist: false });
@@ -854,7 +853,7 @@ export default function SalesOrdersListScreen({
         with_items: 0,
         sort: ordersListSort,
       };
-      if (includeLegacyHistory && isAllOrdersPage) extra.include_legacy = 1;
+      if (isAllOrdersPage) extra.include_legacy = 1;
       if (queueConfig?.includeStatuses?.length) {
         extra.status_in = queueConfig.includeStatuses.join(",");
       }
@@ -946,7 +945,6 @@ export default function SalesOrdersListScreen({
       routeOrdersOnly,
       shopDebtorsOnly,
       shopDebtorsBucket,
-      includeLegacyHistory,
       isAllOrdersPage,
       routeFilter,
       cashierFilter,
@@ -2015,9 +2013,9 @@ export default function SalesOrdersListScreen({
             </button>
             {isAllOrdersPage ? (
               <CatalogDataImportButton
-                label="Import historical sales"
-                title="Import historical sales"
-                description="Upload a CSV or Excel file of old invoices. Use the existing Centrix customer number, invoice number, date, and total. Itemized invoices may include a single-line JSON items column. These records do not change current stock; after importing, enable Include imported history and set the date range to view them."
+                label="Import sales"
+                title="Import sales"
+                description="Upload a CSV or Excel file using the sample template. Include the invoice number, date, existing customer number, total, payment details, and optional itemized sale data. Imported historical sales do not change current stock."
                 sampleHeaders={HISTORICAL_SALES_IMPORT_COLUMNS.map(({ key }) => key)}
                 sampleRow={[
                   "HIST-INV-001",
@@ -2033,7 +2031,13 @@ export default function SalesOrdersListScreen({
                 ]}
                 apiPath="/sales/import-batch"
                 normalizeRows={normalizeHistoricalSalesImportRows}
-                onImported={() => setIncludeLegacyHistory(true)}
+                onImported={() => {
+                  setFromDate("");
+                  setToDate("");
+                  setAppliedFromDate("");
+                  setAppliedToDate("");
+                  setPage(1);
+                }}
                 permission={P.sales.orders.edit}
                 importPage="sales"
               />
@@ -2079,19 +2083,6 @@ export default function SalesOrdersListScreen({
         <div className="mb-4 flex items-end gap-3">
           <div className="min-w-0 flex-1">
             <FilterToolbar className="mb-0">
-              {isAllOrdersPage ? (
-                <label className="inline-flex h-[38px] shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={includeLegacyHistory}
-                    onChange={(event) => {
-                      setIncludeLegacyHistory(event.target.checked);
-                      setPage(1);
-                    }}
-                  />
-                  Include imported history
-                </label>
-              ) : null}
               {showBranchFilter ? (
                 <BranchFilterField
                   value={branchFilter}

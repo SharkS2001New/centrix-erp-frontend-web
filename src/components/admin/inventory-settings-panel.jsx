@@ -200,10 +200,25 @@ export function InventorySettingsPanel({ saving, setSaving, setError, setMessage
               onChange={(v) =>
                 patchStockSource((current) => ({
                   enable_retail_pricing: v,
+                  enable_retail_package_selling: v
+                    ? current.enable_retail_package_selling
+                    : false,
                   retail_shop_wholesale_store_stock: v
                     ? current.retail_shop_wholesale_store_stock
                     : false,
                   ...(!v ? { allow_sell_from_shop: true, allow_sell_from_store: false } : {}),
+                }))
+              }
+            />
+            <Toggle
+              label="Enable retail package selling"
+              description="Allows configured retail products to be sold by package (for example, a dozen or carton). Product package settings still control which items use it."
+              checked={form.enable_retail_package_selling}
+              disabled={!form.enable_retail_pricing}
+              onChange={(v) =>
+                setForm((current) => ({
+                  ...current,
+                  enable_retail_package_selling: v,
                 }))
               }
             />

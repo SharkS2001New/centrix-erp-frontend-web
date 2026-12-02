@@ -614,9 +614,9 @@ export const ProductFormFields = memo(function ProductFormFields({
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
-  const retailPricingEnabled = Boolean(
-    mergeSalesSettings(capabilities?.module_settings).enable_retail_pricing,
-  );
+  const salesSettings = mergeSalesSettings(capabilities?.module_settings);
+  const retailPricingEnabled = Boolean(salesSettings.enable_retail_pricing);
+  const retailPackageSellingEnabled = Boolean(salesSettings.enable_retail_package_selling);
   const serializedInventoryEnabled = Boolean(
     capabilities?.module_settings?.sales?.serialized_inventory_enabled,
   );
@@ -926,7 +926,10 @@ export const ProductFormFields = memo(function ProductFormFields({
               <input
                 type="checkbox"
                 checked={Boolean(form.enable_retail_package_quantity_selection)}
-                disabled={!uomHasFullPack(selectedUom) && !uomHasMiddlePack(selectedUom)}
+                disabled={
+                  !retailPackageSellingEnabled ||
+                  (!uomHasFullPack(selectedUom) && !uomHasMiddlePack(selectedUom))
+                }
                 onChange={(e) =>
                   onChange("enable_retail_package_quantity_selection", e.target.checked)
                 }
@@ -938,6 +941,11 @@ export const ProductFormFields = memo(function ProductFormFields({
                   Show configured units such as pieces, dozens, or cartons in the POS quantity
                   selector. Cashiers can enter a count in the selected unit.
                 </span>
+                {!retailPackageSellingEnabled ? (
+                  <span className="mt-0.5 block text-xs text-amber-700">
+                    Enable retail package selling in Organization settings → Inventory first.
+                  </span>
+                ) : null}
                 {!uomHasFullPack(selectedUom) && !uomHasMiddlePack(selectedUom) ? (
                   <span className="mt-0.5 block text-xs text-amber-700">
                     Configure a middle or full package on the selected UOM to enable this option.
@@ -951,7 +959,10 @@ export const ProductFormFields = memo(function ProductFormFields({
               <input
                 type="checkbox"
                 checked={Boolean(form.sell_retail_packages_only)}
-                disabled={!uomHasFullPack(selectedUom) && !uomHasMiddlePack(selectedUom)}
+                disabled={
+                  !retailPackageSellingEnabled ||
+                  (!uomHasFullPack(selectedUom) && !uomHasMiddlePack(selectedUom))
+                }
                 onChange={(e) => onChange("sell_retail_packages_only", e.target.checked)}
                 className="mt-0.5 rounded border-slate-300"
               />
@@ -964,6 +975,11 @@ export const ProductFormFields = memo(function ProductFormFields({
                 {!uomHasFullPack(selectedUom) && !uomHasMiddlePack(selectedUom) ? (
                   <span className="mt-0.5 block text-xs text-amber-700">
                     Choose a unit with package sizes to enable this option.
+                  </span>
+                ) : null}
+                {!retailPackageSellingEnabled ? (
+                  <span className="mt-0.5 block text-xs text-amber-700">
+                    Enable retail package selling in Organization settings → Inventory first.
                   </span>
                 ) : null}
               </span>

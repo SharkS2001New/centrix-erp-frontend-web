@@ -1769,6 +1769,7 @@ export function PosScreen({ standalone = false }) {
   );
   const allowDiscounts = posSalesConfig.allowDiscounts;
   const allowEditLineDiscount = posSalesConfig.allowEditLineDiscount;
+  const retailPackageSellingEnabled = posSalesConfig.enableRetailPackageSelling;
   const showCartLineType = posSalesConfig.enableRetailPricing;
   const productMixturesEnabled = Boolean(
     capabilities?.module_settings?.sales?.enable_product_mixtures,
@@ -2896,14 +2897,18 @@ export function PosScreen({ standalone = false }) {
   function getRetailPackage(code) {
     if (!code) return null;
     const cached = retailByCodeRef.current[code];
-    if (cached) return cached;
-    // Prefer the item's embedded retail package settings (product list / show).
-    const embedded = productByCodeRef.current[code]?.retail_package;
-    if (embedded) {
-      retailByCodeRef.current[code] = embedded;
-      return embedded;
+    let settings = cached;
+    if (!settings) {
+      // Prefer the item's embedded retail package settings (product list / show).
+      settings = productByCodeRef.current[code]?.retail_package ?? null;
+      if (settings) retailByCodeRef.current[code] = settings;
     }
-    return cached !== undefined ? cached : null;
+    return settings
+      ? {
+          ...settings,
+          organization_retail_package_selling_enabled: retailPackageSellingEnabled,
+        }
+      : null;
   }
 
   /** Ensure this SKU's retail_package_settings row is loaded before pricing. */
@@ -9369,7 +9374,7 @@ export function PosScreen({ standalone = false }) {
             getRetailPackage(selectedProduct.product_code),
           )
         : [],
-    [selectedProduct, retailByCode],
+    [selectedProduct, retailByCode, retailPackageSellingEnabled],
   );
   const activeRetailQuantityUnit =
     selectedProduct && isPosRetailSession(sellWholesale)
@@ -9438,6 +9443,7 @@ export function PosScreen({ standalone = false }) {
     lineForm.retail_measure_level,
     sellWholesale,
     retailByCode,
+    retailPackageSellingEnabled,
     unitPriceTouched,
     allowDiscounts,
     allowEditLineDiscount,
@@ -9460,7 +9466,14 @@ export function PosScreen({ standalone = false }) {
       routeMarkupPerUnit,
       retailLineFlagFor(selectedProduct, lineForm.quantity),
     );
-  }, [selectedProduct, sellWholesale, retailByCode, lineForm.quantity, routeMarkupPerUnit]);
+  }, [
+    selectedProduct,
+    sellWholesale,
+    retailByCode,
+    lineForm.quantity,
+    routeMarkupPerUnit,
+    retailPackageSellingEnabled,
+  ]);
 
   const qtyFieldMeta = useMemo(() => {
     if (!selectedProduct) {
@@ -9477,7 +9490,15 @@ export function PosScreen({ standalone = false }) {
       lineForm.retail_measure_level,
       activeRetailQuantityUnit,
     );
-  }, [selectedProduct, sellWholesale, retailByCode, lineForm.quantity, lineForm.retail_measure_level, activeRetailQuantityUnit]);
+  }, [
+    selectedProduct,
+    sellWholesale,
+    retailByCode,
+    lineForm.quantity,
+    lineForm.retail_measure_level,
+    activeRetailQuantityUnit,
+    retailPackageSellingEnabled,
+  ]);
 
   const stockDeductionHint = useMemo(() => {
     if (!selectedProduct) return null;
@@ -9517,6 +9538,7 @@ export function PosScreen({ standalone = false }) {
     lineForm.quantity,
     sellWholesale,
     retailByCode,
+    retailPackageSellingEnabled,
     posSalesConfig,
     sellFromShop,
     routeMarkupPerUnit,
@@ -9545,6 +9567,7 @@ export function PosScreen({ standalone = false }) {
     routeMarkupPerUnit,
     lineForm.retail_measure_level,
     activeRetailQuantityUnit,
+    retailPackageSellingEnabled,
   ]);
 
   const swapLinePreview = useMemo(() => {
@@ -9583,7 +9606,14 @@ export function PosScreen({ standalone = false }) {
       vat: lineProductVat(swapDraft.product, computed.lineAmount),
       amount,
     };
-  }, [swapDraft, sellWholesale, retailByCode, routeMarkupPerUnit, enablePosCashRounding]);
+  }, [
+    swapDraft,
+    sellWholesale,
+    retailByCode,
+    routeMarkupPerUnit,
+    enablePosCashRounding,
+    retailPackageSellingEnabled,
+  ]);
 
   const lineStockCheck = useMemo(() => {
     if (!selectedProduct || allowNegativeStock) {
