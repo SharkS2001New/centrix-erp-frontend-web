@@ -15,6 +15,16 @@ export function isMultiBranchCatalog(capabilities) {
   return Boolean(catalogMetaFromCapabilities(capabilities).multi_branch);
 }
 
+export function activeProductBranches(branches) {
+  return (Array.isArray(branches) ? branches : []).filter(
+    (branch) => branch?.is_active !== false && branch?.is_active !== 0,
+  );
+}
+
+export function canSelectProductCatalogScope(isOrgWide, branches) {
+  return Boolean(isOrgWide && activeProductBranches(branches).length > 1);
+}
+
 export function productScopeLabel(product) {
   if (product?.catalog_scope === "branch" || product?.branch_id) {
     const branch = product?.branch;

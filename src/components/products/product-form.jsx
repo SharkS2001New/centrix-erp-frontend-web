@@ -45,8 +45,9 @@ import { isProductShelfLocationEnabled } from "@/lib/distribution-settings";
 import { isLoadTonnageEnabled } from "@/lib/loading-sheet-print-settings";
 import { availableStockLocations } from "@/lib/inventory-settings";
 import {
+  activeProductBranches,
+  canSelectProductCatalogScope,
   defaultProductBranchId,
-  isMultiBranchCatalog,
 } from "@/lib/catalog-scope";
 import { isHotelCatalogueContext, productImagesEnabled } from "@/lib/catalog-mode";
 import {
@@ -612,9 +613,9 @@ export const ProductFormFields = memo(function ProductFormFields({
     capabilities?.module_settings?.sales?.serialized_inventory_enabled,
   );
   const openingStockLocations = availableStockLocations(capabilities);
-  const multiBranch = isMultiBranchCatalog(capabilities);
+  const activeBranches = useMemo(() => activeProductBranches(branches), [branches]);
   // Branch-limited users never choose scope; their products belong to their branch.
-  const showCatalogScope = multiBranch && isOrgWide() && branches.length > 1;
+  const showCatalogScope = canSelectProductCatalogScope(isOrgWide(), activeBranches);
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
   const weightEnabled = isLoadTonnageEnabled(capabilities);
   const categoryById = useMemo(
@@ -717,12 +718,12 @@ export const ProductFormFields = memo(function ProductFormFields({
   const branchOptions = useMemo(
     () => [
       { value: "", label: "Select branch" },
-      ...branches.map((branch) => ({
+      ...activeBranches.map((branch) => ({
         value: String(branch.id),
         label: `${branch.branch_name} (${branch.branch_code})`,
       })),
     ],
-    [branches],
+    [activeBranches],
   );
 
   return (
@@ -1153,7 +1154,7 @@ export const ProductFormFields = memo(function ProductFormFields({
                   onChange("catalog_scope", "branch");
                   onChange(
                     "branch_id",
-                    form.branch_id || defaultProductBranchId(capabilities, user, branches, globalBranchId),
+                    form.branch_id || defaultProductBranchId(capabilities, user, activeBranches, globalBranchId),
                   );
                 }}
               />
