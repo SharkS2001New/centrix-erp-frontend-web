@@ -107,6 +107,8 @@ const AS_MOBILE_HOME_CARD_OPTIONS = [
   { key: "products", label: "Products" },
   { key: "suppliers", label: "Suppliers" },
   { key: "orders", label: "Orders" },
+  { key: "queue", label: "Spa queue" },
+  { key: "staff", label: "Spa staff" },
   { key: "sales", label: "Sales / POS" },
   { key: "stock", label: "Stock" },
   { key: "purchases", label: "Purchases / receiving" },

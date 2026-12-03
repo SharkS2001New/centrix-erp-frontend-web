@@ -12,6 +12,7 @@ import { buildPageParams, parsePaginator } from "@/lib/paginated-api";
 import { useListUrlSearch, useListQueryPage } from "@/lib/use-list-url-search";
 import { readProductsListState, writeProductsListState } from "@/lib/products-list-state";
 import { DeleteProductDialog } from "@/components/products/delete-product-dialog";
+import { BulkMoveProductsDialog } from "@/components/products/bulk-move-products-dialog";
 import { ProductImportExport } from "@/components/products/product-import-export";
 import {
   KraProductUploadToolbar,
@@ -71,6 +72,7 @@ import {
   BatchDeleteButton,
   TableRowSelectCell,
   TableSelectAllHeader,
+  runSequentialActions,
   runSequentialDeletes,
   usePageRowSelection,
 } from "@/components/catalog/table-row-selection";
@@ -368,6 +370,10 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     isSomeOnPageSelected,
   } = usePageRowSelection();
   const [batchDeleting, setBatchDeleting] = useState(false);
+  const [batchRestoring, setBatchRestoring] = useState(false);
+  const [bulkMoveOpen, setBulkMoveOpen] = useState(false);
+  const [bulkMoveSaving, setBulkMoveSaving] = useState(false);
+  const [bulkMoveError, setBulkMoveError] = useState(null);
   const [kraUploadBusy, setKraUploadBusy] = useState(false);
   const [kraUploadMessage, setKraUploadMessage] = useState(null);
   const [kraUploadError, setKraUploadError] = useState(null);
@@ -1030,6 +1036,91 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     }
   }
 
+  async function restoreSelectedProducts() {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+
+    const ok = await confirm({
+      title: "Restore selected products",
+      message: `Restore ${ids.length} product${ids.length === 1 ? "" : "s"} to the active catalogue?`,
+      confirmLabel: "Restore",
+    });
+    if (!ok) return;
+
+    setBatchRestoring(true);
+    try {
+      const byCode = new Map(pageSlice.map((p) => [String(p.product_code), p]));
+      const { succeeded, failed } = await runSequentialActions({
+        items: ids,
+        action: (productCode) =>
+          apiRequest(`/products/${encodeURIComponent(productCode)}/restore`, {
+            method: "POST",
+          }),
+      });
+
+      clearSelection();
+      await reloadAll();
+
+      if (failed.length === 0) {
+        notifySuccess(`Restored ${succeeded.length} product${succeeded.length === 1 ? "" : "s"}`);
+      } else if (succeeded.length === 0) {
+        notifyError(failed[0]?.message ?? "Restore failed");
+      } else {
+        const names = failed
+          .slice(0, 3)
+          .map((failure) => byCode.get(String(failure.item))?.product_name ?? failure.item)
+          .join(", ");
+        notifyError(
+          `Restored ${succeeded.length}; ${failed.length} failed${names ? ` (${names})` : ""}`,
+        );
+      }
+    } finally {
+      setBatchRestoring(false);
+    }
+  }
+
+  async function moveSelectedProducts({ fromBranchId, toBranchId }) {
+    const productCodes = [...selected];
+    if (productCodes.length === 0) return;
+
+    const sourceBranch = branches.find((branch) => Number(branch.id) === fromBranchId);
+    const destinationBranch = branches.find((branch) => Number(branch.id) === toBranchId);
+    const ok = await confirm({
+      title: "Move selected products and stock?",
+      message:
+        `Assign ${productCodes.length} selected product${productCodes.length === 1 ? "" : "s"} to `
+        +`${destinationBranch?.branch_name ?? "the destination branch"} and transfer all shop/store `
+        +`stock from ${sourceBranch?.branch_name ?? "the source branch"}? Stock in other branches will remain there.`,
+      confirmLabel: "Move products",
+    });
+    if (!ok) return;
+
+    setBulkMoveSaving(true);
+    setBulkMoveError(null);
+    try {
+      const result = await apiRequest("/inventory/branch-transfer/products", {
+        method: "POST",
+        body: {
+          from_branch_id: fromBranchId,
+          to_branch_id: toBranchId,
+          product_codes: productCodes,
+        },
+      });
+      setBulkMoveOpen(false);
+      clearSelection();
+      await reloadAll();
+      const transferCount = Number(result?.stock_transfers ?? 0);
+      notifySuccess(
+        `Moved ${Number(result?.moved_products ?? productCodes.length)} product${productCodes.length === 1 ? "" : "s"}`
+        +`${transferCount ? ` and transferred ${transferCount} stock balance${transferCount === 1 ? "" : "s"}` : ""}.`,
+      );
+    } catch (e) {
+      setBulkMoveError(e instanceof ApiError ? e.message : "Branch move failed");
+    } finally {
+      setBulkMoveSaving(false);
+    }
+  }
+
   function applyKraUploadResult(res, { fallbackCount = 0 } = {}) {
     const failed = normalizeKraFailedProducts(
       res?.failed_products ?? res?.skipped_products ?? res?.task?.result?.failed_products,
@@ -1391,12 +1482,56 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
         }}
         onConfirm={confirmDelete}
       />
+      <BulkMoveProductsDialog
+        open={bulkMoveOpen}
+        count={selectedCount}
+        branches={branches}
+        initialSourceBranchId={stockBranchId || globalBranchId}
+        saving={bulkMoveSaving}
+        error={bulkMoveError}
+        onClose={() => {
+          if (!bulkMoveSaving) {
+            setBulkMoveOpen(false);
+            setBulkMoveError(null);
+          }
+        }}
+        onSubmit={moveSelectedProducts}
+      />
       {kraOverlay}
 
       <BatchActionBar count={selectedCount} onClear={clearSelection}>
+        {deletedMode ? (
+          <button
+            type="button"
+            disabled={batchRestoring || batchDeleting || selectedCount === 0}
+            onClick={() => void restoreSelectedProducts()}
+            className="theme-primary-btn rounded-lg px-4 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {batchRestoring ? "Restoring…" : `Restore${selectedCount > 1 ? ` (${selectedCount})` : ""}`}
+          </button>
+        ) : null}
+        {!deletedMode && multiBranch && isOrgWide() ? (
+          <>
+            <PermissionGate permission={P.catalogue.products.edit}>
+              <PermissionGate permission={P.inventory.transfers.create}>
+                <button
+                  type="button"
+                  disabled={batchDeleting || bulkMoveSaving || selectedCount === 0}
+                  onClick={() => {
+                    setBulkMoveError(null);
+                    setBulkMoveOpen(true);
+                  }}
+                  className="theme-secondary-btn rounded-lg px-4 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Move to branch
+                </button>
+              </PermissionGate>
+            </PermissionGate>
+          </>
+        ) : null}
         <BatchDeleteButton
           count={selectedCount}
-          busy={batchDeleting}
+          busy={batchDeleting || batchRestoring}
           onClick={() => void deleteSelectedProducts()}
         />
         {kraDeviceEnabled ? (

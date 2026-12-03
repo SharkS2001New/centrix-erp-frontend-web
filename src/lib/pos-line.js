@@ -1057,6 +1057,26 @@ export function posEntryQtyFromCartLine(line, product, retailPackage) {
   return String(baseQty);
 }
 
+/** Recover a selected package unit from a saved retail cart line. */
+export function posRetailQuantityUnitFromCartLine(
+  line,
+  product,
+  retailPackage,
+  retailPackageSellingEnabled = true,
+) {
+  if (Number(line?.on_wholesale_retail) !== 1) return null;
+  const unit = String(line?.retail_measure_level ?? "");
+  if (unit !== "middle" && unit !== "full") return null;
+
+  return retailPackageQuantityOptions(
+    product,
+    retailPackage,
+    retailPackageSellingEnabled,
+  ).some((option) => option.unit === unit)
+    ? unit
+    : null;
+}
+
 /** Unit label for the editable cart-line qty (matches `posEntryQtyFromCartLine` unit). */
 export function posCartLineEntryUnitLabel(line, product, retailPackage) {
   if (productSellsByAmount(product)) return "KES";

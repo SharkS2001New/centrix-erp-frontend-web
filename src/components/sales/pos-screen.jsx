@@ -49,6 +49,7 @@ import {
   posCartLineTypeLabel,
   posEntryQtyFromCartLine,
   posEntryQtyFromBaseQty,
+  posRetailQuantityUnitFromCartLine,
   posCartLineEntryUnitLabel,
   posQuantityFieldMeta,
   productSellsByAmount,
@@ -6865,6 +6866,12 @@ export function PosScreen({ standalone = false }) {
     const entryQty = posEntryQtyFromCartLine(liveLine, product, retailPackage);
     const packQty = cartLinePackQtyForDiscount(liveLine, product, retailPackage);
     const perUnitDiscount = lineDiscountPerUnit(liveLine?.discount_given, packQty);
+    const retailQuantityUnit = posRetailQuantityUnitFromCartLine(
+      liveLine,
+      product,
+      retailPackage,
+      retailPackageSellingEnabled,
+    );
     const expected = applyComputedPrice(
       product,
       entryQty,
@@ -6872,6 +6879,8 @@ export function PosScreen({ standalone = false }) {
       null,
       isRetailLine,
       !isRetailLine,
+      liveLine?.retail_measure_level ?? "full",
+      retailQuantityUnit,
     );
 
     const currentAmount = Number(liveLine?.amount ?? 0);

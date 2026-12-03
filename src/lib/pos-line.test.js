@@ -9,6 +9,7 @@ import {
   posEntryQtyFromCartLine,
   posEntryQtyForSessionMode,
   posEntryQtyFromBaseQty,
+  posRetailQuantityUnitFromCartLine,
   posEntryToBaseQty,
   posLineWholesaleRetailFlag,
   posQuantityFieldMeta,
@@ -459,6 +460,53 @@ describe("retail package quantity selection", () => {
     expect(dozen.displayUnitPrice).toBe(1210);
     expect(carton.lineAmount).toBe(2430);
     expect(carton.displayUnitPrice).toBe(2430);
+  });
+
+  it("preserves the selected package when repricing a saved retail cart line", () => {
+    const tieredPackage = {
+      ...retailPackage,
+      pricing_tiers: [
+        {
+          min_qty: 1,
+          max_qty: 12,
+          measure_level: "middle",
+          price_mode: "retail",
+          markup_price: 10,
+        },
+        {
+          min_qty: 13,
+          max_qty: 24,
+          measure_level: "full",
+          price_mode: "retail",
+          markup_price: 15,
+        },
+      ],
+    };
+    const cartLine = {
+      quantity: 12,
+      amount: 1210,
+      on_wholesale_retail: 1,
+      retail_measure_level: "middle",
+    };
+    const entryQty = posEntryQtyFromCartLine(cartLine, product, tieredPackage);
+    const retailQuantityUnit = posRetailQuantityUnitFromCartLine(
+      cartLine,
+      product,
+      tieredPackage,
+    );
+    const repriced = computePosLine({
+      product,
+      entryQty,
+      sellWholesale: false,
+      retailPackage: tieredPackage,
+      retailQuantityUnit,
+    });
+
+    expect(entryQty).toBe("1");
+    expect(retailQuantityUnit).toBe("middle");
+    expect(repriced.baseQty).toBe(12);
+    expect(repriced.lineAmount).toBe(1210);
+    expect(repriced.displayUnitPrice).toBe(1210);
   });
 
   it("shows cart and wholesale prices per selected dozen or carton", () => {
