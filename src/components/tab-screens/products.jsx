@@ -355,6 +355,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const [subCategoryFilter, setSubCategoryFilter] = useState("all");
   const [stockFilter, setStockFilter] = useState("all");
   const [pricingFilter, setPricingFilter] = useState("all");
+  const [catalogScopeFilter, setCatalogScopeFilter] = useState("all");
   // Catalogue is active-only; deleted products live on /products/deleted.
   const [activeFilter, setActiveFilter] = useState(deletedMode ? "inactive" : "active");
   const [page, setPage] = useState(1);
@@ -372,6 +373,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const [batchDeleting, setBatchDeleting] = useState(false);
   const [batchRestoring, setBatchRestoring] = useState(false);
   const [bulkMoveOpen, setBulkMoveOpen] = useState(false);
+  const [bulkMoveOperation, setBulkMoveOperation] = useState("move");
   const [bulkMoveSaving, setBulkMoveSaving] = useState(false);
   const [bulkMoveError, setBulkMoveError] = useState(null);
   const [kraUploadBusy, setKraUploadBusy] = useState(false);
@@ -437,6 +439,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     if (saved.subCategoryFilter) setSubCategoryFilter(saved.subCategoryFilter);
     if (saved.stockFilter) setStockFilter(saved.stockFilter);
     if (saved.pricingFilter) setPricingFilter(saved.pricingFilter);
+    if (saved.catalogScopeFilter) setCatalogScopeFilter(saved.catalogScopeFilter);
     if (saved.stockBranchId && !globalBranchId && !isOrgWide() && !user?.branch_id) {
       setStockBranchId(saved.stockBranchId);
     }
@@ -456,6 +459,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       subCategoryFilter,
       stockFilter,
       pricingFilter,
+      catalogScopeFilter,
       activeFilter: "active",
       stockBranchId,
       page,
@@ -467,6 +471,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     subCategoryFilter,
     stockFilter,
     pricingFilter,
+    catalogScopeFilter,
     stockBranchId,
     page,
     pageSize,
@@ -647,6 +652,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
         subCategoryFilter,
         stockFilter,
         pricingFilter,
+        catalogScopeFilter,
         deletedMode,
         effectiveStockBranchId,
         pageSize,
@@ -658,6 +664,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       subCategoryFilter,
       stockFilter,
       pricingFilter,
+      catalogScopeFilter,
       deletedMode,
       effectiveStockBranchId,
       pageSize,
@@ -683,6 +690,8 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
         sortDir,
         filters: {
           subcategory_id: subCategoryFilter !== "all" ? subCategoryFilter : undefined,
+          catalog_scope:
+            multiBranch && catalogScopeFilter !== "all" ? catalogScopeFilter : undefined,
         },
         extra: {
           status: deletedMode ? "inactive" : "active",
@@ -737,7 +746,9 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     subCategoryFilter,
     stockFilter,
     pricingFilter,
+    catalogScopeFilter,
     deletedMode,
+    multiBranch,
     effectiveStockBranchId,
     sort,
     sortDir,
@@ -869,6 +880,8 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       q: debouncedSearch,
       filters: {
         subcategory_id: subCategoryFilter !== "all" ? subCategoryFilter : undefined,
+        catalog_scope:
+          multiBranch && catalogScopeFilter !== "all" ? catalogScopeFilter : undefined,
       },
       extra: {
         status: deletedMode ? "inactive" : "active",
@@ -882,6 +895,8 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     debouncedSearch,
     effectiveStockBranchId,
     pricingFilter,
+    catalogScopeFilter,
+    multiBranch,
     stockFilter,
     subCategoryFilter,
   ]);
@@ -1079,19 +1094,25 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     }
   }
 
-  async function moveSelectedProducts({ fromBranchId, toBranchId }) {
+  async function submitSelectedProductsToBranch({ fromBranchId, toBranchId }) {
     const productCodes = [...selected];
     if (productCodes.length === 0) return;
 
-    const sourceBranch = branches.find((branch) => Number(branch.id) === fromBranchId);
+    const assignOnly = bulkMoveOperation === "assign_unassigned";
+    const sourceBranch = assignOnly
+      ? null
+      : branches.find((branch) => Number(branch.id) === fromBranchId);
     const destinationBranch = branches.find((branch) => Number(branch.id) === toBranchId);
     const ok = await confirm({
-      title: "Move selected products and stock?",
-      message:
-        `Assign ${productCodes.length} selected product${productCodes.length === 1 ? "" : "s"} to `
-        +`${destinationBranch?.branch_name ?? "the destination branch"} and transfer all shop/store `
-        +`stock from ${sourceBranch?.branch_name ?? "the source branch"}? Stock in other branches will remain there.`,
-      confirmLabel: "Move products",
+      title: assignOnly ? "Assign unassigned products?" : "Move selected products and stock?",
+      message: assignOnly
+        ? `Assign ${productCodes.length} selected product${productCodes.length === 1 ? "" : "s"} to `
+          +`${destinationBranch?.branch_name ?? "the destination branch"}? Only products with no `
+          +"branch assignment are accepted. Existing stock quantities will not change."
+        : `Assign ${productCodes.length} selected product${productCodes.length === 1 ? "" : "s"} to `
+          +`${destinationBranch?.branch_name ?? "the destination branch"} and transfer all shop/store `
+          +`stock from ${sourceBranch?.branch_name ?? "the source branch"}? Stock in other branches will remain there.`,
+      confirmLabel: assignOnly ? "Assign products" : "Move products",
     });
     if (!ok) return;
 
@@ -1101,7 +1122,8 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       const result = await apiRequest("/inventory/branch-transfer/products", {
         method: "POST",
         body: {
-          from_branch_id: fromBranchId,
+          operation: bulkMoveOperation,
+          ...(assignOnly ? {} : { from_branch_id: fromBranchId }),
           to_branch_id: toBranchId,
           product_codes: productCodes,
         },
@@ -1109,6 +1131,14 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       setBulkMoveOpen(false);
       clearSelection();
       await reloadAll();
+      if (assignOnly) {
+        const assignedCount = Number(result?.assigned_products ?? productCodes.length);
+        notifySuccess(
+          `Assigned ${assignedCount} product${assignedCount === 1 ? "" : "s"} to `
+          +`${destinationBranch?.branch_name ?? "the selected branch"}. Stock quantities were not changed.`,
+        );
+        return;
+      }
       const transferCount = Number(result?.stock_transfers ?? 0);
       notifySuccess(
         `Moved ${Number(result?.moved_products ?? productCodes.length)} product${productCodes.length === 1 ? "" : "s"}`
@@ -1300,6 +1330,17 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
             ]}
           />
         ) : null}
+        {!deletedMode && multiBranch ? (
+          <FilterSelect
+            value={catalogScopeFilter}
+            onChange={(e) => setCatalogScopeFilter(e.target.value)}
+            options={[
+              { value: "all", label: "All branch assignments" },
+              { value: "organization", label: "No branch assigned" },
+              { value: "branch", label: "Assigned to a branch" },
+            ]}
+          />
+        ) : null}
         <div className="min-w-[12rem] shrink-0">
           <PosSearchableSelect
             value={subCategoryFilter}
@@ -1487,6 +1528,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
         count={selectedCount}
         branches={branches}
         initialSourceBranchId={stockBranchId || globalBranchId}
+        operation={bulkMoveOperation}
         saving={bulkMoveSaving}
         error={bulkMoveError}
         onClose={() => {
@@ -1495,7 +1537,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
             setBulkMoveError(null);
           }
         }}
-        onSubmit={moveSelectedProducts}
+        onSubmit={submitSelectedProductsToBranch}
       />
       {kraOverlay}
 
@@ -1518,6 +1560,19 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
                   type="button"
                   disabled={batchDeleting || bulkMoveSaving || selectedCount === 0}
                   onClick={() => {
+                    setBulkMoveOperation("assign_unassigned");
+                    setBulkMoveError(null);
+                    setBulkMoveOpen(true);
+                  }}
+                  className="theme-secondary-btn rounded-lg px-4 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Assign unassigned
+                </button>
+                <button
+                  type="button"
+                  disabled={batchDeleting || bulkMoveSaving || selectedCount === 0}
+                  onClick={() => {
+                    setBulkMoveOperation("move");
                     setBulkMoveError(null);
                     setBulkMoveOpen(true);
                   }}

@@ -5,6 +5,7 @@ const STORAGE_KEY = "centrix-erp-products-list-state";
  *   subCategoryFilter?: string;
  *   stockFilter?: string;
  *   pricingFilter?: string;
+ *   catalogScopeFilter?: string;
  *   activeFilter?: string;
  *   stockBranchId?: string;
  *   page?: number;

@@ -9,6 +9,7 @@ export function BulkMoveProductsDialog({
   count,
   branches,
   initialSourceBranchId,
+  operation,
   saving,
   error,
   onClose,
@@ -26,8 +27,9 @@ export function BulkMoveProductsDialog({
   if (!open || typeof document === "undefined") return null;
 
   const destinationBranches = branches.filter(
-    (branch) => String(branch.id) !== fromBranchId,
+    (branch) => operation === "assign_unassigned" || String(branch.id) !== fromBranchId,
   );
+  const assignOnly = operation === "assign_unassigned";
 
   return createPortal(
     <div
@@ -43,50 +45,61 @@ export function BulkMoveProductsDialog({
         className="w-full max-w-lg theme-panel rounded-xl border p-5 shadow-xl"
       >
         <h2 id="bulk-move-products-title" className="text-[15px] font-medium text-slate-900">
-          Move {count} selected product{count === 1 ? "" : "s"} to a branch
+          {assignOnly ? "Assign" : "Move"} {count} selected product{count === 1 ? "" : "s"} to a branch
         </h2>
-        <p className="mt-2 text-sm text-slate-600">
-          Catalogue assignment will change to the destination. All stock in the selected source
-          branch will transfer to the matching shop/store location there. Stock in other branches
-          stays in place.
-        </p>
-        <p className="mt-2 text-xs text-amber-700">
-          The entire move is rejected if a selected product has an active reservation or a negative
-          stock balance. IMEI-tracked products must be moved through serialized stock workflows.
-        </p>
+        {assignOnly ? (
+          <p className="mt-2 text-sm text-slate-600">
+            This assigns products that currently have no branch to the destination. Existing stock
+            quantities are not changed. Use the Branch assignment filter to find unassigned products.
+          </p>
+        ) : (
+          <>
+            <p className="mt-2 text-sm text-slate-600">
+              Catalogue assignment will change to the destination. All stock in the selected source
+              branch will transfer to the matching shop/store location there. Stock in other branches
+              stays in place.
+            </p>
+            <p className="mt-2 text-xs text-amber-700">
+              The entire move is rejected if a selected product has an active reservation or a negative
+              stock balance. IMEI-tracked products must be moved through serialized stock workflows.
+            </p>
+          </>
+        )}
         {count > 100 ? (
           <p role="alert" className="mt-2 text-sm text-red-700">
-            Move at most 100 products at a time. Clear the selection and select a smaller batch.
+            Process at most 100 products at a time. Clear the selection and select a smaller batch.
           </p>
         ) : null}
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm font-medium text-slate-700">
-            Source branch
-            <select
-              className={`${inputClassName()} mt-1`}
-              value={fromBranchId}
-              onChange={(event) => {
-                setFromBranchId(event.target.value);
-                setToBranchId("");
-              }}
-              disabled={saving}
-            >
-              <option value="">Select source…</option>
-              {branches.map((branch) => (
-                <option key={branch.id} value={String(branch.id)}>
-                  {branch.branch_name ?? branch.branch_code ?? branch.id}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm font-medium text-slate-700">
+        <div className={`mt-4 grid gap-3 ${assignOnly ? "" : "sm:grid-cols-2"}`}>
+          {!assignOnly ? (
+            <label className="block text-sm font-medium text-slate-700">
+              Source branch
+              <select
+                className={`${inputClassName()} mt-1`}
+                value={fromBranchId}
+                onChange={(event) => {
+                  setFromBranchId(event.target.value);
+                  setToBranchId("");
+                }}
+                disabled={saving}
+              >
+                <option value="">Select source…</option>
+                {branches.map((branch) => (
+                  <option key={branch.id} value={String(branch.id)}>
+                    {branch.branch_name ?? branch.branch_code ?? branch.id}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          <label className={`block text-sm font-medium text-slate-700 ${assignOnly ? "max-w-sm" : ""}`}>
             Destination branch
             <select
               className={`${inputClassName()} mt-1`}
               value={toBranchId}
               onChange={(event) => setToBranchId(event.target.value)}
-              disabled={saving || !fromBranchId}
+              disabled={saving || (!assignOnly && !fromBranchId)}
             >
               <option value="">Select destination…</option>
               {destinationBranches.map((branch) => (
@@ -115,16 +128,16 @@ export function BulkMoveProductsDialog({
           </button>
           <button
             type="button"
-            disabled={saving || count > 100 || !fromBranchId || !toBranchId}
+            disabled={saving || count > 100 || (!assignOnly && !fromBranchId) || !toBranchId}
             onClick={() =>
               onSubmit({
-                fromBranchId: Number(fromBranchId),
+                fromBranchId: assignOnly ? null : Number(fromBranchId),
                 toBranchId: Number(toBranchId),
               })
             }
             className="theme-primary-btn rounded-lg px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {saving ? "Moving…" : "Move selected products"}
+            {saving ? (assignOnly ? "Assigning…" : "Moving…") : `${assignOnly ? "Assign" : "Move"} selected products`}
           </button>
         </div>
       </div>
