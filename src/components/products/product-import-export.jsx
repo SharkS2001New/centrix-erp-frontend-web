@@ -243,12 +243,15 @@ function ImportModal({
   onBranchChange,
   branchRequired,
   allowBranchSelection,
+  allowBranchAssignment,
 }) {
   const inputRef = useRef(null);
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState(null);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
+  const [resultVerb, setResultVerb] = useState("Imported");
+  const [importMode, setImportMode] = useState("create");
   const { runQueuedTask, overlayNode } = useQueuedTask(
     hotelCatalogue
       ? "Please wait while menu products are imported…"
@@ -262,10 +265,17 @@ function ImportModal({
   if (!open) return null;
 
   function downloadSample(format) {
-    const { headers, row } = productSampleImportData(includeShelfLocation, hotelCatalogue);
+    const assignmentSample = importMode === "assign_existing";
+    const { headers, row } = assignmentSample
+      ? { headers: ["product_code"], row: ["100001"] }
+      : productSampleImportData(includeShelfLocation, hotelCatalogue);
     const rowText = row.join(",");
     const csv = `${headers.join(",")}\n${rowText}\n`;
-    const sampleName = hotelCatalogue ? "menu-products-import-sample" : "products-import-sample";
+    const sampleName = assignmentSample
+      ? "products-branch-assignment-sample"
+      : hotelCatalogue
+        ? "menu-products-import-sample"
+        : "products-import-sample";
     if (format === "csv") {
       downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${sampleName}.csv`);
       return;
@@ -360,6 +370,7 @@ function ImportModal({
     setError(null);
     setResult(null);
     setImportProgress(null);
+    setResultVerb("Imported");
     if (!branchId) {
       setError("Select an active branch before importing products.");
       e.target.value = "";
@@ -370,14 +381,61 @@ function ImportModal({
       const rows = mapImportHeaders(await parseSpreadsheet(file), importColumns);
       if (!rows.length) throw new Error("The file has no data rows.");
 
+      if (importMode === "assign_existing") {
+        const { rows: assignmentRows, failures } = prepareImportRows({
+          rows,
+          mapRow: (row) => {
+            const productCode = String(row.product_code ?? "").trim();
+            if (!productCode) {
+              throw new Error("Product code is required to assign an existing product.");
+            }
+            return { product_code: productCode };
+          },
+        });
+        if (failures.length) {
+          throw new Error(
+            `No products were assigned.\n${summarizeImportFailures(failures)}`,
+          );
+        }
+
+        const productCodes = assignmentRows.map((row) => String(row.product_code));
+        if (productCodes.length > 500) {
+          throw new Error("Assign at most 500 existing products per file.");
+        }
+        if (new Set(productCodes).size !== productCodes.length) {
+          throw new Error("The file contains duplicate product codes. Remove duplicates and try again.");
+        }
+        if (productCodes.length === 0) {
+          throw new Error("The file contains no product codes.");
+        }
+
+        setImportProgress({ label: `Assigning ${productCodes.length} products to the selected branch…` });
+        const response = await apiRequest("/products/assign-unassigned-branch", {
+          method: "POST",
+          body: {
+            to_branch_id: Number(branchId),
+            product_codes: productCodes,
+          },
+        });
+        const assigned = Number(response.assigned_products ?? 0);
+        setResultVerb("Assigned");
+        setResult({ created: assigned, skipped: 0, failures: [] });
+        if (assigned > 0) onImported?.();
+        return;
+      }
+
       const { rows: normalizedRows, failures: prepFailures } = prepareImportRows({
         rows,
         mapRow: (row) => {
           if (!row.product_code && !row.product_name) return null;
           const body = normalizeRow(row, branchId);
-          if (!body.product_name || !hasResolvedSubcategory(body) || !hasResolvedUnit(body)) {
+          const missing = [];
+          if (!body.product_name) missing.push("product name");
+          if (!hasResolvedSubcategory(body)) missing.push("subcategory");
+          if (!hasResolvedUnit(body)) missing.push("unit");
+          if (missing.length) {
             throw new Error(
-              `Row "${row.product_code || row.product_name}" is missing required fields (product name, subcategory, unit).`,
+              `Row "${row.product_code || row.product_name}" is missing required field${missing.length === 1 ? "" : "s"} (${missing.join(", ")}).`,
             );
           }
           return body;
@@ -411,12 +469,18 @@ function ImportModal({
         skipped: Number(res.skipped ?? 0),
         failures: [...prepFailures, ...(Array.isArray(res.failures) ? res.failures : [])],
       });
+      setResultVerb("Imported");
       if (Number(res.created ?? 0) > 0) onImported?.();
     } catch (err) {
       const failures = err instanceof ApiError && Array.isArray(err.body?.failures) ? err.body.failures : [];
       const failureSummary = summarizeImportFailures(failures);
+      const validationErrors =
+        err instanceof ApiError && err.body?.errors && typeof err.body.errors === "object"
+          ? Object.values(err.body.errors).flat().filter((message) => typeof message === "string")
+          : [];
       const message = resolveImportTaskError(err, "Could not read file");
-      setError(failureSummary ? `${message}\n${failureSummary}` : message);
+      const details = failureSummary || validationErrors.join("\n");
+      setError(details ? `${message}\n${details}` : message);
     } finally {
       setImporting(false);
       setImportProgress(null);
@@ -433,10 +497,30 @@ function ImportModal({
               {hotelCatalogue ? "Import menu products" : "Import products"}
             </h2>
         <p className="mt-2 text-sm text-slate-500">
-          {hotelCatalogue
-            ? "Upload a CSV or Excel file. Outlet and storeroom columns are in base units (same as the database)."
-            : "Upload a CSV or Excel file. Products and opening stock will be assigned to the selected branch."}
+          {importMode === "assign_existing"
+            ? "Upload a CSV or Excel file with product codes. Only unassigned existing products will be assigned to the selected branch; product details and stock quantities are unchanged."
+            : hotelCatalogue
+              ? "Upload a CSV or Excel file. Outlet and storeroom columns are in base units (same as the database)."
+              : "Upload a CSV or Excel file. Products and opening stock will be assigned to the selected branch."}
         </p>
+        {allowBranchAssignment ? (
+          <label className="mt-3 block text-sm font-medium text-slate-700">
+            Import mode
+            <select
+              value={importMode}
+              onChange={(event) => {
+                setImportMode(event.target.value);
+                setError(null);
+                setResult(null);
+              }}
+              disabled={importing}
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="create">Create new products</option>
+              <option value="assign_existing">Assign existing unassigned products</option>
+            </select>
+          </label>
+        ) : null}
         {branches.length === 1 ? (
           <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
             Importing into <strong>{branches[0].branch_name}</strong> (only active branch).
@@ -477,7 +561,9 @@ function ImportModal({
             onClick={() => downloadSample("csv")}
             className="text-sm font-medium text-[#185FA5] hover:underline"
           >
-            Download sample CSV
+            {importMode === "assign_existing"
+              ? "Download product-code CSV sample"
+              : "Download sample CSV"}
           </button>
           <span className="text-slate-300">·</span>
           <button
@@ -485,7 +571,9 @@ function ImportModal({
             onClick={() => downloadSample("xlsx")}
             className="text-sm font-medium text-[#185FA5] hover:underline"
           >
-            Download sample Excel
+            {importMode === "assign_existing"
+              ? "Download product-code Excel sample"
+              : "Download sample Excel"}
           </button>
         </div>
         <input
@@ -500,7 +588,16 @@ function ImportModal({
         {error ? (
           <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
         ) : null}
-        <ImportResultPanel result={result} entityLabel={hotelCatalogue ? "menu product" : "product"} />
+        <ImportResultPanel
+          result={result}
+          entityLabel={hotelCatalogue ? "menu product" : "product"}
+          successVerb={resultVerb}
+        />
+        {result && resultVerb === "Assigned" ? (
+          <p className="mt-2 text-xs text-slate-600">
+            Product details and stock quantities were not changed.
+          </p>
+        ) : null}
         <div className="mt-4 flex justify-end">
           <button
             type="button"
@@ -531,6 +628,9 @@ export function ProductImportExport({
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
   const activeBranches = useMemo(() => activeProductBranches(branches), [branches]);
   const allowBranchSelection = Boolean(isOrgWide() && activeBranches.length > 1);
+  const allowBranchAssignment = Boolean(
+    !hotelCatalogue && isOrgWide() && activeBranches.length > 0,
+  );
   const branchRequired = allowBranchSelection;
   const [importBranchId, setImportBranchId] = useState("");
   const [importOpen, setImportOpen] = useState(false);
@@ -580,6 +680,7 @@ export function ProductImportExport({
         onBranchChange={setImportBranchId}
         branchRequired={branchRequired}
         allowBranchSelection={allowBranchSelection}
+        allowBranchAssignment={allowBranchAssignment}
       />
       <ExportModal
         open={exportOpen}

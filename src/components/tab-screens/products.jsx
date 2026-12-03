@@ -44,7 +44,11 @@ import { resolveProductAudit } from "@/lib/product-audit";
 import { PermissionGate } from "@/components/permission-gate";
 import { P } from "@/lib/permission-codes";
 import { isKraDeviceEnabled } from "@/lib/finance-settings";
-import { isMultiBranchCatalog, defaultProductBranchId } from "@/lib/catalog-scope";
+import {
+  activeProductBranches,
+  isMultiBranchCatalog,
+  defaultProductBranchId,
+} from "@/lib/catalog-scope";
 import { useAuth } from "@/contexts/auth-context";
 import { useTabWorkspace } from "@/contexts/tab-workspace-context";
 import {
@@ -91,6 +95,7 @@ const SORT_STORAGE_KEY = "centrix-erp-products-sort";
 
 const PRODUCT_COLUMNS = [
   { id: "product", label: "Product name", defaultVisible: true, required: true, sortKey: "product_name" },
+  { id: "branch", label: "Branch", defaultVisible: false },
   { id: "unit_price", label: "Unit price (KES)", defaultVisible: true, align: "right", sortKey: "unit_price" },
   { id: "cost_price", label: "Cost price (KES)", defaultVisible: true, align: "right", sortKey: "last_cost_price" },
   { id: "discount", label: "Discount", defaultVisible: true },
@@ -355,7 +360,6 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const [subCategoryFilter, setSubCategoryFilter] = useState("all");
   const [stockFilter, setStockFilter] = useState("all");
   const [pricingFilter, setPricingFilter] = useState("all");
-  const [catalogScopeFilter, setCatalogScopeFilter] = useState("all");
   // Catalogue is active-only; deleted products live on /products/deleted.
   const [activeFilter, setActiveFilter] = useState(deletedMode ? "inactive" : "active");
   const [page, setPage] = useState(1);
@@ -439,7 +443,6 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     if (saved.subCategoryFilter) setSubCategoryFilter(saved.subCategoryFilter);
     if (saved.stockFilter) setStockFilter(saved.stockFilter);
     if (saved.pricingFilter) setPricingFilter(saved.pricingFilter);
-    if (saved.catalogScopeFilter) setCatalogScopeFilter(saved.catalogScopeFilter);
     if (saved.stockBranchId && !globalBranchId && !isOrgWide() && !user?.branch_id) {
       setStockBranchId(saved.stockBranchId);
     }
@@ -459,7 +462,6 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       subCategoryFilter,
       stockFilter,
       pricingFilter,
-      catalogScopeFilter,
       activeFilter: "active",
       stockBranchId,
       page,
@@ -471,7 +473,6 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     subCategoryFilter,
     stockFilter,
     pricingFilter,
-    catalogScopeFilter,
     stockBranchId,
     page,
     pageSize,
@@ -486,10 +487,12 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   }, [visibleColumnIds]);
 
   const stockLabels = useMemo(() => catalogueStockColumnLabels(hotelCatalogue), [hotelCatalogue]);
+  const hasMultipleBranches = activeProductBranches(branches).length > 1;
   const visibleColumns = useMemo(
     () =>
       visibleColumnIds
         .filter((id) => {
+          if (id === "branch" && !hasMultipleBranches) return false;
           if (id === "shop") return availableLocations.includes("shop");
           if (id === "store") return availableLocations.includes("store");
           if (id === "pricing" && !retailPricingEnabled && !hotelCatalogue) return false;
@@ -510,13 +513,22 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
           return col;
         })
         .filter(Boolean),
-    [availableLocations, visibleColumnIds, hotelCatalogue, retailPricingEnabled, stockLabels],
+    [
+      availableLocations,
+      visibleColumnIds,
+      hotelCatalogue,
+      retailPricingEnabled,
+      stockLabels,
+      hasMultipleBranches,
+    ],
   );
   const exportColumns = useMemo(
     () =>
       productExportColumnsFromVisibleIds(
         visibleColumnIds.filter((id) =>
-          id === "shop" || id === "store"
+          id === "branch" && !hasMultipleBranches
+            ? false
+            : id === "shop" || id === "store"
             ? availableLocations.includes(id)
             : id === "pricing" && !retailPricingEnabled && !hotelCatalogue
               ? false
@@ -524,11 +536,18 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
         ),
         { hotelCatalogue },
       ),
-    [availableLocations, visibleColumnIds, hotelCatalogue, retailPricingEnabled],
+    [
+      availableLocations,
+      visibleColumnIds,
+      hotelCatalogue,
+      retailPricingEnabled,
+      hasMultipleBranches,
+    ],
   );
   const pickerColumns = useMemo(
     () =>
       PRODUCT_COLUMNS.map((col) => {
+        if (col.id === "branch" && !hasMultipleBranches) return null;
         if (col.id === "shop" && !availableLocations.includes("shop")) return null;
         if (col.id === "store" && !availableLocations.includes("store")) return null;
         if (col.id === "pricing" && !retailPricingEnabled && !hotelCatalogue) return null;
@@ -538,7 +557,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
         if (col.id === "store") return { ...col, label: stockLabels.store };
         return col;
       }).filter(Boolean),
-    [availableLocations, hotelCatalogue, retailPricingEnabled, stockLabels],
+    [availableLocations, hotelCatalogue, retailPricingEnabled, stockLabels, hasMultipleBranches],
   );
 
   const tableColCount = 1 + visibleColumns.length;
@@ -652,7 +671,6 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
         subCategoryFilter,
         stockFilter,
         pricingFilter,
-        catalogScopeFilter,
         deletedMode,
         effectiveStockBranchId,
         pageSize,
@@ -664,7 +682,6 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       subCategoryFilter,
       stockFilter,
       pricingFilter,
-      catalogScopeFilter,
       deletedMode,
       effectiveStockBranchId,
       pageSize,
@@ -690,8 +707,6 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
         sortDir,
         filters: {
           subcategory_id: subCategoryFilter !== "all" ? subCategoryFilter : undefined,
-          catalog_scope:
-            multiBranch && catalogScopeFilter !== "all" ? catalogScopeFilter : undefined,
         },
         extra: {
           status: deletedMode ? "inactive" : "active",
@@ -746,9 +761,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     subCategoryFilter,
     stockFilter,
     pricingFilter,
-    catalogScopeFilter,
     deletedMode,
-    multiBranch,
     effectiveStockBranchId,
     sort,
     sortDir,
@@ -880,8 +893,6 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       q: debouncedSearch,
       filters: {
         subcategory_id: subCategoryFilter !== "all" ? subCategoryFilter : undefined,
-        catalog_scope:
-          multiBranch && catalogScopeFilter !== "all" ? catalogScopeFilter : undefined,
       },
       extra: {
         status: deletedMode ? "inactive" : "active",
@@ -895,8 +906,6 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     debouncedSearch,
     effectiveStockBranchId,
     pricingFilter,
-    catalogScopeFilter,
-    multiBranch,
     stockFilter,
     subCategoryFilter,
   ]);
@@ -1327,17 +1336,6 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
                 value: String(b.id),
                 label: b.branch_name,
               })),
-            ]}
-          />
-        ) : null}
-        {!deletedMode && multiBranch ? (
-          <FilterSelect
-            value={catalogScopeFilter}
-            onChange={(e) => setCatalogScopeFilter(e.target.value)}
-            options={[
-              { value: "all", label: "All branch assignments" },
-              { value: "organization", label: "No branch assigned" },
-              { value: "branch", label: "Assigned to a branch" },
             ]}
           />
         ) : null}
@@ -1825,6 +1823,12 @@ function renderProductCell(
       );
     case "discount":
       return <span className="theme-text-muted">{formatDiscount(product)}</span>;
+    case "branch":
+      return (
+        <span className="theme-text-muted">
+          {product.branch_id ? product.branch_name || "—" : "Unassigned"}
+        </span>
+      );
     case "weight":
       return (
         <span className="theme-text-muted">

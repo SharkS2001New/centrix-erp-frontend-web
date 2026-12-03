@@ -11,9 +11,10 @@ export function ImportProgressLine({ progress }) {
  * @param {{
  *   result: { created?: number, skipped?: number, failures?: Array<{ row?: number, code?: string, message?: string }> } | null,
  *   entityLabel?: string,
+ *   successVerb?: string,
  * }} props
  */
-export function ImportResultPanel({ result, entityLabel = "row" }) {
+export function ImportResultPanel({ result, entityLabel = "row", successVerb = "Imported" }) {
   if (!result) return null;
 
   const created = Number(result.created ?? 0);
@@ -29,7 +30,7 @@ export function ImportResultPanel({ result, entityLabel = "row" }) {
   return (
     <div className={`mt-3 rounded-lg px-3 py-2 text-sm ${tone}`}>
       <p>
-        Imported <strong>{created}</strong> {entityLabel}
+        {successVerb} <strong>{created}</strong> {entityLabel}
         {created === 1 ? "" : "s"}.
         {skipped > 0 ? ` Skipped ${skipped} duplicate${skipped === 1 ? "" : "s"}.` : ""}
         {failures.length ? ` ${failures.length} row${failures.length === 1 ? "" : "s"} failed.` : ""}

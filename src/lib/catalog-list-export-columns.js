@@ -35,6 +35,7 @@ export const PRODUCT_LIST_EXPORT_COLUMN_DEFS = {
     { key: "product_code", label: "Product code" },
     { key: "product_name", label: "Product name" },
   ],
+  branch: { key: "branch_name", label: "Branch" },
   unit_price: { key: "unit_price", label: "Unit price", align: "right" },
   cost_price: { key: "last_cost_price", label: "Cost price", align: "right" },
   discount: { key: "discount", label: "Discount" },

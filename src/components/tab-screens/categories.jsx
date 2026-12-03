@@ -38,7 +38,10 @@ import {
 import { useListPageSize } from "@/lib/use-list-page-controls";
 import { CatalogListExport } from "@/components/catalog/catalog-list-export";
 import { CatalogDataImportButton, filterNonEmptyImportRows, mapImportHeaders } from "@/components/catalog/catalog-data-import";
-import { CATEGORY_EXPORT_COLUMNS } from "@/lib/catalog-list-exports";
+import {
+  CATEGORY_EXPORT_COLUMNS,
+  SUBCATEGORY_EXPORT_COLUMNS,
+} from "@/lib/catalog-list-exports";
 import { useConfirm } from "@/lib/use-confirm";
 import { toast } from "@/lib/toast";
 import { useListUrlSearch } from "@/lib/use-list-url-search";
@@ -418,6 +421,24 @@ export function CategoriesScreen() {
             columns={CATEGORY_EXPORT_COLUMNS}
             totalCount={categories.length}
             getSearchParams={() => ({ per_page: 200 })}
+            exportOptions={[
+              {
+                title: "Categories",
+                filename: "categories",
+                apiPath: "/categories",
+                columns: CATEGORY_EXPORT_COLUMNS,
+                totalCount: categories.length,
+                getSearchParams: () => ({ per_page: 200 }),
+              },
+              {
+                title: "Sub-categories",
+                filename: "sub-categories",
+                apiPath: "/sub-categories",
+                columns: SUBCATEGORY_EXPORT_COLUMNS,
+                totalCount: subCategories.length,
+                getSearchParams: () => ({ per_page: 200 }),
+              },
+            ]}
             disabled={loading}
           />
           <button
