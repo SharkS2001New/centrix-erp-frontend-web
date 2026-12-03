@@ -13,6 +13,7 @@ import {
   posLineWholesaleRetailFlag,
   posQuantityFieldMeta,
   posListUnitPrice,
+  posUnitPriceFieldLabel,
   productSellsByAmount,
   productSellsRetailPackagesOnly,
   retailPackageOnlyMeasureOptions,
@@ -416,6 +417,88 @@ describe("retail package quantity selection", () => {
     );
     expect(carton.baseQty).toBe(24);
     expect(carton.measureLevel).toBe("full");
+  });
+
+  it("prices selected packages from the overall wholesale price plus configured tier markup", () => {
+    const tieredPackage = {
+      ...retailPackage,
+      pricing_tiers: [
+        {
+          min_qty: 1,
+          max_qty: 12,
+          measure_level: "middle",
+          price_mode: "retail",
+          markup_price: 10,
+        },
+        {
+          min_qty: 13,
+          max_qty: 24,
+          measure_level: "full",
+          price_mode: "retail",
+          markup_price: 15,
+        },
+      ],
+    };
+
+    const dozen = computePosLine({
+      product,
+      entryQty: "1",
+      sellWholesale: false,
+      retailPackage: tieredPackage,
+      retailQuantityUnit: "middle",
+    });
+    const carton = computePosLine({
+      product,
+      entryQty: "1",
+      sellWholesale: false,
+      retailPackage: tieredPackage,
+      retailQuantityUnit: "full",
+    });
+
+    expect(dozen.lineAmount).toBe(1210);
+    expect(dozen.displayUnitPrice).toBe(1210);
+    expect(carton.lineAmount).toBe(2430);
+    expect(carton.displayUnitPrice).toBe(2430);
+  });
+
+  it("shows cart and wholesale prices per selected dozen or carton", () => {
+    const dozenLine = {
+      quantity: 24,
+      amount: 2400,
+      on_wholesale_retail: 1,
+      retail_measure_level: "middle",
+    };
+    const cartonLine = {
+      ...dozenLine,
+      retail_measure_level: "full",
+    };
+
+    expect(cartLineDisplayUnitPrice(dozenLine, product.uom, true)).toBe(1200);
+    expect(cartLineDisplayUnitPrice(cartonLine, product.uom, true)).toBe(2400);
+
+    const tieredPackage = {
+      ...retailPackage,
+      pricing_tiers: [
+        {
+          min_qty: 1,
+          max_qty: 24,
+          measure_level: "middle",
+          price_mode: "retail",
+          markup_price: 0,
+        },
+      ],
+    };
+    const priceLabel = posUnitPriceFieldLabel(
+      product,
+      false,
+      tieredPackage,
+      "1",
+      0,
+      null,
+      "middle",
+    );
+    expect(priceLabel).toContain("Wholesale");
+    expect(priceLabel).not.toContain("100");
   });
 });
 

@@ -59,6 +59,7 @@ import {
   posLineWholesaleRetailFlag,
   productSellsRetail,
   productSellsRetailPackagesOnly,
+  retailPackageOnlyMeasureOptions,
   usesPosRetailPricing,
 } from "@/lib/pos-line";
 import { formatMixedStockDisplay, formatSaleLineQtyDisplay } from "@/lib/stock-uom";
@@ -9465,6 +9466,7 @@ export function PosScreen({ standalone = false }) {
       lineForm.quantity,
       routeMarkupPerUnit,
       retailLineFlagFor(selectedProduct, lineForm.quantity),
+      activeRetailQuantityUnit,
     );
   }, [
     selectedProduct,
@@ -9473,6 +9475,7 @@ export function PosScreen({ standalone = false }) {
     lineForm.quantity,
     routeMarkupPerUnit,
     retailPackageSellingEnabled,
+    activeRetailQuantityUnit,
   ]);
 
   const qtyFieldMeta = useMemo(() => {
@@ -9634,6 +9637,7 @@ export function PosScreen({ standalone = false }) {
       routeMarkupPerUnit,
       formulas: pricingFormulas,
       retailMeasureLevel: lineForm.retail_measure_level,
+      retailQuantityUnit: activeRetailQuantityUnit,
     });
     const mergeTarget = editingLineId
       ? null
@@ -9678,6 +9682,7 @@ export function PosScreen({ standalone = false }) {
     allowNegativeStock,
     routeMarkupPerUnit,
     lineForm.retail_measure_level,
+    activeRetailQuantityUnit,
     editingLineId,
     productByCode,
   ]);

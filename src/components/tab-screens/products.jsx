@@ -1127,6 +1127,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
                 exportColumns={exportColumns}
                 onImported={reloadAll}
                 hotelCatalogue={hotelCatalogue}
+                branches={branches}
               />
               <PermissionGate permission={P.catalogue.products.create}>
                 <PrimaryLink href="/products/new" permission={P.catalogue.products.create}>

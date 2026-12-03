@@ -6,6 +6,7 @@ import {
   tierForQuantity,
   tiersForRetailPackage,
   tiersWithPriceMode,
+  wholesalePriceAtMeasureLevel,
   wholesalePricePerSmallUnit,
   wholesaleTierBaseAtMeasureLevel,
 } from "@/lib/retail-pricing";
@@ -582,6 +583,7 @@ export function posUnitPriceFieldLabel(
   entryQty = "1",
   routeMarkupPerUnit = 0,
   retailLine = null,
+  retailQuantityUnit = null,
 ) {
   const base = "Unit price";
   if (!product) return base;
@@ -590,14 +592,27 @@ export function posUnitPriceFieldLabel(
   if (productSellsByAmount(product)) {
     return `Price per ${smallPackagingLabel(uom)} (KES)`;
   }
-  const resolved = resolvePosQuantity(entryQty, product, retailPackage, sellWholesale);
+  const resolved = resolvePosQuantity(
+    entryQty,
+    product,
+    retailPackage,
+    sellWholesale,
+    "full",
+    retailQuantityUnit,
+  );
   const routeMarkup = Math.max(0, Number(routeMarkupPerUnit ?? 0));
   const retailRouteLine = isRetailRouteLine(sellWholesale, retailLine);
   const parts = [];
 
   if (usesPosRetailPricing(sellWholesale, product, retailPackage) && resolved.tier && resolved.pricingRetail) {
-    const wholesalePerSmall = wholesalePricePerSmallUnit(Number(product.unit_price ?? 0), uom);
-    parts.push(`Wholesale ${formatSaleKes(wholesalePerSmall)}`);
+    const wholesalePrice = resolved.retailPackageQuantity
+      ? wholesalePriceAtMeasureLevel(
+          Number(product.unit_price ?? 0),
+          uom,
+          resolved.measureLevel,
+        )
+      : wholesalePricePerSmallUnit(Number(product.unit_price ?? 0), uom);
+    parts.push(`Wholesale ${formatSaleKes(wholesalePrice)}`);
     const markup = Number(resolved.tier.markup_price ?? 0);
     if (markup > 0) {
       parts.push(`Amount markup ${formatSaleKes(markup)}`);
@@ -941,10 +956,16 @@ export function cartLineDisplayUnitPrice(
   const discount = Math.max(0, Number(line?.discount_given ?? 0));
   const baseQty = Number(line?.quantity ?? 0);
   const factor = uomConversionFactor(uom);
+  const retailPackageMeasure =
+    isRetailLine && ["middle", "full"].includes(String(line?.retail_measure_level ?? ""))
+      ? baseQty / (uom ? smallUnitsPerLevel(uom, line.retail_measure_level) : 1)
+      : null;
   const soldQty =
-    !isRetailLine && factor > 1 && baseQty > 0
-      ? baseToDisplayQty(baseQty, factor)
-      : baseQty;
+    retailPackageMeasure != null
+      ? retailPackageMeasure
+      : !isRetailLine && factor > 1 && baseQty > 0
+        ? baseToDisplayQty(baseQty, factor)
+        : baseQty;
 
   const storedDisplay = Number(line?.display_unit_price);
   const hasStoredDisplay = Number.isFinite(storedDisplay) && storedDisplay > 0;

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest, ApiError } from "@/lib/api";
 import { isProductCodeInCatalogCached } from "@/lib/catalog-cache";
 import { getStoredOrganization } from "@/lib/auth-storage";
@@ -39,7 +39,6 @@ import {
 } from "@/components/customers/customer-form";
 import { useAuth } from "@/contexts/auth-context";
 import { mergeSalesSettings } from "@/lib/sales-settings";
-import { useGlobalBranchId } from "@/hooks/use-global-branch-id";
 import { useTabWorkspace } from "@/contexts/tab-workspace-context";
 import { isProductShelfLocationEnabled } from "@/lib/distribution-settings";
 import { isLoadTonnageEnabled } from "@/lib/loading-sheet-print-settings";
@@ -47,7 +46,6 @@ import { availableStockLocations } from "@/lib/inventory-settings";
 import {
   activeProductBranches,
   canSelectProductCatalogScope,
-  defaultProductBranchId,
 } from "@/lib/catalog-scope";
 import { isHotelCatalogueContext, productImagesEnabled } from "@/lib/catalog-mode";
 import {
@@ -94,10 +92,28 @@ export const EMPTY_PRODUCT_FORM = {
   retail_package_id: "",
   retail_pricing_tiers: [defaultRetailPricingTier(null)],
   vat_id: "",
-  catalog_scope: "organization",
+  catalog_scope: "branch",
   branch_id: "",
   is_active: true,
 };
+
+export function productRetailControlVisibility({
+  retailPricingEnabled,
+  retailPackageSellingEnabled,
+  sellOnRetail,
+  sellByAmount,
+}) {
+  const showRetailCard = Boolean(retailPricingEnabled);
+
+  return {
+    showRetailCard,
+    showPackageOnlyOption:
+      showRetailCard &&
+      Boolean(retailPackageSellingEnabled) &&
+      Boolean(sellOnRetail) &&
+      !Boolean(sellByAmount),
+  };
+}
 
 export { parseImeiRows, parseReconciliationImeiRows };
 
@@ -232,7 +248,7 @@ export function productToForm(product, retailPackage = null, uom = null) {
     sell_on_bar: product.sell_on_bar !== 0 && product.sell_on_bar !== false,
     sell_on_hotel: product.sell_on_hotel !== 0 && product.sell_on_hotel !== false,
     vat_id: product.vat_id ? String(product.vat_id) : "",
-    catalog_scope: product.catalog_scope === "branch" || product.branch_id ? "branch" : "organization",
+    catalog_scope: "branch",
     branch_id: product.branch_id != null ? String(product.branch_id) : "",
     is_active: product.is_active !== false && !product.deleted_at,
     ...retailPackageToFormFields(retailPackage),
@@ -291,13 +307,8 @@ export function buildProductBody(form, uom = null, { allowDiscounts = true, open
     body.shelf_location = form.shelf_location?.trim() || null;
   }
 
-  if (form.catalog_scope === "branch" && form.branch_id) {
-    body.catalog_scope = "branch";
-    body.branch_id = Number(form.branch_id);
-  } else {
-    body.catalog_scope = "organization";
-    body.branch_id = null;
-  }
+  body.catalog_scope = "branch";
+  body.branch_id = form.branch_id ? Number(form.branch_id) : null;
 
   if (allowDiscounts) {
     body.discount_type = form.discount_type === "fixed" ? "fixed" : "percentage";
@@ -590,32 +601,24 @@ export const ProductFormFields = memo(function ProductFormFields({
   onImageRemove,
 }) {
   const { capabilities, user, isOrgWide } = useAuth();
-  const globalBranchId = useGlobalBranchId();
-  const previousGlobalBranchId = useRef(globalBranchId);
-  const onChangeRef = useRef(onChange);
-  useEffect(() => {
-    onChangeRef.current = onChange;
-  }, [onChange]);
-  useEffect(() => {
-    if (previousGlobalBranchId.current === globalBranchId) return;
-    previousGlobalBranchId.current = globalBranchId;
-    if (mode === "create" && form.catalog_scope === "branch") {
-      onChangeRef.current("branch_id", globalBranchId);
-    }
-  }, [form.catalog_scope, globalBranchId, mode]);
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
   const salesSettings = mergeSalesSettings(capabilities?.module_settings);
   const retailPricingEnabled = Boolean(salesSettings.enable_retail_pricing);
   const retailPackageSellingEnabled = Boolean(salesSettings.enable_retail_package_selling);
+  const retailControlVisibility = productRetailControlVisibility({
+    retailPricingEnabled,
+    retailPackageSellingEnabled,
+    sellOnRetail: form.sell_on_retail,
+    sellByAmount: form.sell_by_amount,
+  });
   const serializedInventoryEnabled = Boolean(
     capabilities?.module_settings?.sales?.serialized_inventory_enabled,
   );
   const openingStockLocations = availableStockLocations(capabilities);
   const activeBranches = useMemo(() => activeProductBranches(branches), [branches]);
-  // Branch-limited users never choose scope; their products belong to their branch.
-  const showCatalogScope = canSelectProductCatalogScope(isOrgWide(), activeBranches);
+  const showBranchSelection = canSelectProductCatalogScope(isOrgWide(), activeBranches);
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
   const weightEnabled = isLoadTonnageEnabled(capabilities);
   const categoryById = useMemo(
@@ -890,113 +893,114 @@ export const ProductFormFields = memo(function ProductFormFields({
       ) : null}
 
       {!hotelCatalogue ? (
-        <div className="md:col-span-2 xl:col-span-3 grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-          {retailPricingEnabled ? (
-            <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                checked={form.sell_on_retail}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  onChange("sell_on_retail", checked);
-                  if (!checked) {
-                    onChange("sell_by_amount", false);
-                    onChange("sell_retail_packages_only", false);
-                  }
-                  if (checked) onChange("retail_pricing_tiers", [defaultRetailPricingTiers(selectedUom)]);
-                }}
-                className="mt-0.5 rounded border-slate-300"
-              />
-              <span>
-                <span className="block font-medium">Sell on retail</span>
-                <span className="mt-0.5 block text-xs text-slate-500">Enable retail sales for this product.</span>
-              </span>
-            </label>
-          ) : null}
-          {retailPricingEnabled && form.sell_on_retail && !form.sell_by_amount ? (
-            <label className="flex cursor-pointer items-start gap-2 pl-6 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                checked={Boolean(form.sell_retail_packages_only)}
-                disabled={
-                  !retailPackageSellingEnabled ||
-                  (!uomHasFullPack(selectedUom) && !uomHasMiddlePack(selectedUom))
-                }
-                onChange={(e) => onChange("sell_retail_packages_only", e.target.checked)}
-                className="mt-0.5 rounded border-slate-300"
-              />
-              <span>
-                <span className="block font-medium">Sell retail by packages only</span>
-                <span className="mt-0.5 block text-xs text-slate-500">
-                  Cashiers choose a package such as carton or dozen. Individual pieces cannot be
-                  sold in retail mode; stock is deducted in the product&apos;s smallest unit.
+        <div className="md:col-span-2 xl:col-span-3 space-y-2">
+          {retailControlVisibility.showRetailCard ? (
+            <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={form.sell_on_retail}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    onChange("sell_on_retail", checked);
+                    if (!checked) {
+                      onChange("sell_by_amount", false);
+                      onChange("sell_retail_packages_only", false);
+                    }
+                    if (checked) onChange("retail_pricing_tiers", [defaultRetailPricingTiers(selectedUom)]);
+                  }}
+                  className="mt-0.5 rounded border-slate-300"
+                />
+                <span>
+                  <span className="block font-medium">Sell on retail</span>
+                  <span className="mt-0.5 block text-xs text-slate-500">Enable retail sales for this product.</span>
                 </span>
-                {!uomHasFullPack(selectedUom) && !uomHasMiddlePack(selectedUom) ? (
-                  <span className="mt-0.5 block text-xs text-amber-700">
-                    Choose a unit with package sizes to enable this option.
+              </label>
+              {retailControlVisibility.showPackageOnlyOption ? (
+                <label className="flex cursor-pointer items-start gap-2 pl-6 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.sell_retail_packages_only)}
+                    disabled={!uomHasFullPack(selectedUom) && !uomHasMiddlePack(selectedUom)}
+                    onChange={(e) => onChange("sell_retail_packages_only", e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300"
+                  />
+                  <span>
+                    <span className="block font-medium">Sell retail by packages only</span>
+                    <span className="mt-0.5 block text-xs text-slate-500">
+                      Cashiers choose a package such as carton or dozen. Individual pieces cannot be
+                      sold in retail mode; stock is deducted in the product&apos;s smallest unit.
+                    </span>
+                    {!uomHasFullPack(selectedUom) && !uomHasMiddlePack(selectedUom) ? (
+                      <span className="mt-0.5 block text-xs text-amber-700">
+                        Choose a unit with package sizes to enable this option.
+                      </span>
+                    ) : null}
                   </span>
-                ) : null}
-                {!retailPackageSellingEnabled ? (
-                  <span className="mt-0.5 block text-xs text-amber-700">
-                    Enable package quantity selection in Organization settings → Inventory first.
+                </label>
+              ) : null}
+            </div>
+          ) : null}
+          {amountSalesAvailable ||
+          (serializedInventoryEnabled && mode === "create" && !form.sell_by_amount) ||
+          (mode === "edit" && form.track_imei) ||
+          form.sell_by_amount ? (
+            <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+              {amountSalesAvailable ? (
+                <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.sell_by_amount)}
+                    disabled={Boolean(form.track_imei)}
+                    onChange={(e) => {
+                      onChange("sell_by_amount", e.target.checked);
+                      if (e.target.checked) onChange("sell_retail_packages_only", false);
+                      if (e.target.checked) onChange("track_imei", false);
+                    }}
+                    className="mt-0.5 rounded border-slate-300"
+                  />
+                  <span>
+                    <span className="block font-medium">Sell by customer-entered amount</span>
+                    <span className="mt-0.5 block text-xs text-slate-500">Replace wholesale/retail unit pricing with the minimum amount and quantity pair.</span>
                   </span>
-                ) : null}
-              </span>
-            </label>
-          ) : null}
-          {amountSalesAvailable ? (
-            <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                checked={Boolean(form.sell_by_amount)}
-                disabled={Boolean(form.track_imei)}
-                onChange={(e) => {
-                  onChange("sell_by_amount", e.target.checked);
-                  if (e.target.checked) onChange("sell_retail_packages_only", false);
-                  if (e.target.checked) onChange("track_imei", false);
-                }}
-                className="mt-0.5 rounded border-slate-300"
-              />
-              <span>
-                <span className="block font-medium">Sell by customer-entered amount</span>
-                <span className="mt-0.5 block text-xs text-slate-500">Replace wholesale/retail unit pricing with the minimum amount and quantity pair.</span>
-              </span>
-            </label>
-          ) : null}
-          {!hotelCatalogue && serializedInventoryEnabled && mode === "create" && !form.sell_by_amount ? (
-            <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                checked={Boolean(form.track_imei)}
-                onChange={(e) => onChange("track_imei", e.target.checked)}
-                className="mt-0.5 rounded border-slate-300"
-              />
-              <span>
-                <span className="block font-medium">Track each device by IMEI</span>
-                <span className="mt-0.5 block text-xs text-slate-500">
-                  Each phone is one stock unit with a unique primary IMEI and optional second IMEI.
-                </span>
-              </span>
-            </label>
-          ) : null}
-          {!hotelCatalogue && mode === "edit" && form.track_imei ? (
-            <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
-              IMEI tracking is enabled. Device tracking cannot be disabled or changed to amount-based sales.
-            </p>
-          ) : null}
-          {form.sell_by_amount ? (
-            <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                checked={Boolean(form.manage_stock)}
-                onChange={(e) => onChange("manage_stock", e.target.checked)}
-                className="mt-0.5 rounded border-slate-300"
-              />
-              <span>
-                <span className="block font-medium">Manage stock for this product</span>
-                <span className="mt-0.5 block text-xs text-slate-500">When off, stock is not shown, received, reconciled, or deducted.</span>
-              </span>
-            </label>
+                </label>
+              ) : null}
+              {serializedInventoryEnabled && mode === "create" && !form.sell_by_amount ? (
+                <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.track_imei)}
+                    onChange={(e) => onChange("track_imei", e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300"
+                  />
+                  <span>
+                    <span className="block font-medium">Track each device by IMEI</span>
+                    <span className="mt-0.5 block text-xs text-slate-500">
+                      Each phone is one stock unit with a unique primary IMEI and optional second IMEI.
+                    </span>
+                  </span>
+                </label>
+              ) : null}
+              {mode === "edit" && form.track_imei ? (
+                <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                  IMEI tracking is enabled. Device tracking cannot be disabled or changed to amount-based sales.
+                </p>
+              ) : null}
+              {form.sell_by_amount ? (
+                <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.manage_stock)}
+                    onChange={(e) => onChange("manage_stock", e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300"
+                  />
+                  <span>
+                    <span className="block font-medium">Manage stock for this product</span>
+                    <span className="mt-0.5 block text-xs text-slate-500">When off, stock is not shown, received, reconciled, or deducted.</span>
+                  </span>
+                </label>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -1126,42 +1130,13 @@ export const ProductFormFields = memo(function ProductFormFields({
         />
       </Field>
 
-      {showCatalogScope ? (
+      {isOrgWide() && activeBranches.length > 0 ? (
         <div className="md:col-span-2 xl:col-span-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Catalog scope</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Product branch</p>
           <p className="mt-1 text-xs text-slate-600">
-            Choose whether this product is shared across all branches or limited to one branch.
+            Products are assigned to one branch and are not shared across branches.
           </p>
-          <div className="mt-3 flex flex-wrap gap-4 text-sm">
-            <label className="flex cursor-pointer items-center gap-2">
-              <input
-                type="radio"
-                name="catalog_scope"
-                checked={form.catalog_scope !== "branch"}
-                onChange={() => {
-                  onChange("catalog_scope", "organization");
-                  onChange("branch_id", "");
-                }}
-              />
-              All branches
-            </label>
-            <label className="flex cursor-pointer items-center gap-2">
-              <input
-                type="radio"
-                name="catalog_scope"
-                checked={form.catalog_scope === "branch"}
-                onChange={() => {
-                  onChange("catalog_scope", "branch");
-                  onChange(
-                    "branch_id",
-                    form.branch_id || defaultProductBranchId(capabilities, user, activeBranches, globalBranchId),
-                  );
-                }}
-              />
-              Specific branch
-            </label>
-          </div>
-          {form.catalog_scope === "branch" ? (
+          {showBranchSelection ? (
             <div className="mt-3 max-w-md">
               <Field label="Branch" required>
                 <PosSearchableSelect
@@ -1176,8 +1151,17 @@ export const ProductFormFields = memo(function ProductFormFields({
                 />
               </Field>
             </div>
-          ) : null}
+          ) : (
+            <p className="mt-3 text-sm font-medium text-slate-700">
+              {activeBranches[0].branch_name} (only active branch; assigned automatically)
+            </p>
+          )}
         </div>
+      ) : null}
+      {isOrgWide() && activeBranches.length === 0 ? (
+        <p className="md:col-span-2 xl:col-span-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Create an active branch before registering products.
+        </p>
       ) : null}
 
       {!hotelCatalogue ? (

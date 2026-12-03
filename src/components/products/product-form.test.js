@@ -6,6 +6,7 @@ import {
   buildProductBody,
   parseImeiRows,
   productToForm,
+  productRetailControlVisibility,
   serializedOpeningStockFields,
   validateRetailPackage,
 } from "@/components/products/product-form";
@@ -31,6 +32,39 @@ const fullOnlyPieceUom = {
 };
 
 describe("retail package-only configuration", () => {
+  it("shows product controls only when the matching organization settings are enabled", () => {
+    expect(
+      productRetailControlVisibility({
+        retailPricingEnabled: true,
+        retailPackageSellingEnabled: false,
+        sellOnRetail: true,
+        sellByAmount: false,
+      }),
+    ).toEqual({
+      showRetailCard: true,
+      showPackageOnlyOption: false,
+    });
+    expect(
+      productRetailControlVisibility({
+        retailPricingEnabled: false,
+        retailPackageSellingEnabled: true,
+        sellOnRetail: true,
+        sellByAmount: false,
+      }),
+    ).toEqual({
+      showRetailCard: false,
+      showPackageOnlyOption: false,
+    });
+    expect(
+      productRetailControlVisibility({
+        retailPricingEnabled: true,
+        retailPackageSellingEnabled: true,
+        sellOnRetail: true,
+        sellByAmount: false,
+      }).showPackageOnlyOption,
+    ).toBe(true);
+  });
+
   it("persists and restores the organization-admin package-only setting", () => {
     const form = {
       ...EMPTY_PRODUCT_FORM,
@@ -52,6 +86,26 @@ describe("retail package-only configuration", () => {
     expect(editForm.sell_retail_packages_only).toBe(true);
     expect(editForm).not.toHaveProperty("enable_retail_package_quantity_selection");
     expect(EMPTY_PRODUCT_FORM).not.toHaveProperty("enable_retail_package_quantity_selection");
+  });
+
+  it("always submits products as branch-scoped", () => {
+    const body = buildProductBody(
+      {
+        ...EMPTY_PRODUCT_FORM,
+        product_code: "BRANCH-ONLY",
+        product_name: "Branch-only item",
+        subcategory_id: "1",
+        unit_id: "1",
+        unit_price: "10",
+        vat_id: "1",
+        catalog_scope: "organization",
+        branch_id: "24",
+      },
+      pieceUom,
+    );
+
+    expect(body.catalog_scope).toBe("branch");
+    expect(body.branch_id).toBe(24);
   });
 });
 

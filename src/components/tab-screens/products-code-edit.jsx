@@ -10,7 +10,7 @@ import { useTabFormDirty } from "@/hooks/use-tab-form-dirty";
 import { tabEditTitle, useTabFormExit } from "@/hooks/use-tab-form-exit";
 import { TabFormCancelButton } from "@/components/layout/tab-form-exit-button";
 import { useTabWorkspace } from "@/contexts/tab-workspace-context";
-import { catalogMetaFromCapabilities } from "@/lib/catalog-scope";
+import { defaultProductBranchId } from "@/lib/catalog-scope";
 import { mergeSalesSettings } from "@/lib/sales-settings";
 import { isProductShelfLocationEnabled } from "@/lib/distribution-settings";
 import {
@@ -42,7 +42,7 @@ export function ProductsCodeEditScreen() {
   const params = useParams();
   const { abortSignal } = useTabPaneActive();
   const { workspaceId } = useTabWorkspace();
-  const { capabilities, user } = useAuth();
+  const { capabilities, user, isOrgWide } = useAuth();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
   const serializedInventoryEnabled = Boolean(
     capabilities?.module_settings?.sales?.serialized_inventory_enabled,
@@ -106,10 +106,7 @@ export function ProductsCodeEditScreen() {
     setLoadError(null);
     setProductLoading(true);
     try {
-      const branchId =
-        user?.branch_id ??
-        catalogMetaFromCapabilities(capabilities).default_branch_id ??
-        catalogMetaFromCapabilities(capabilities).head_office_branch_id;
+      const branchId = isOrgWide() ? null : user?.branch_id;
       const [productRes, retailPackage] = await Promise.all([
         apiRequest(`/products/${encodeURIComponent(productCode)}`, {
           searchParams: branchId ? { branch_id: branchId } : {},
@@ -147,9 +144,23 @@ export function ProductsCodeEditScreen() {
     } finally {
       setProductLoading(false);
     }
-  }, [abortSignal, productCode, user?.branch_id, capabilities, hotelCatalogue, showProductImages]);
+  }, [abortSignal, productCode, isOrgWide, user?.branch_id, hotelCatalogue, showProductImages]);
 
   const { isActive } = useTabPaneActive();
+
+  useEffect(() => {
+    if (productLoading || metaLoading || !serverForm || serverForm.branch_id) return;
+    const branchId = defaultProductBranchId(capabilities, user, branches, null);
+    if (!branchId) return;
+    setForm((current) => current.branch_id
+      ? current
+      : { ...current, catalog_scope: "branch", branch_id: branchId },
+    );
+    setServerForm((current) => current?.branch_id
+      ? current
+      : { ...current, catalog_scope: "branch", branch_id: branchId },
+    );
+  }, [branches, capabilities, metaLoading, productLoading, serverForm, user]);
 
   useEffect(() => {
     if (!isActive || productLoadedRef.current) return undefined;
@@ -276,8 +287,8 @@ export function ProductsCodeEditScreen() {
       return;
     }
 
-    if (form.catalog_scope === "branch" && !form.branch_id) {
-      setFormError("Select a branch for branch-scoped products.");
+    if (isOrgWide() && !form.branch_id) {
+      setFormError("Select a branch for this product.");
       return;
     }
     if (showProductImages && imageSource === "url" && String(imageUrlDraft ?? "").trim()) {

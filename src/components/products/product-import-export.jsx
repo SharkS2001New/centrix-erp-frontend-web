@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useMemo } from "react";
+import { useRef, useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { SECONDARY_BTN_CLASS } from "@/components/catalog/catalog-shared";
 import { apiRequest, ApiError } from "@/lib/api";
@@ -22,6 +22,7 @@ import { reportPrintedAt } from "@/lib/reports/export";
 import { downloadBlob, parseSpreadsheet } from "@/components/catalog/catalog-import-export-shared";
 import { mapImportHeaders } from "@/components/catalog/catalog-data-import";
 import { productImportColumns } from "@/lib/product-import-format";
+import { activeProductBranches, defaultProductBranchId } from "@/lib/catalog-scope";
 
 const RETAIL_SAMPLE_HEADERS = [
   "product_code",
@@ -231,7 +232,18 @@ function ExportModal({ open, onClose, totalCount, exportSearchParams, exportColu
   );
 }
 
-function ImportModal({ open, onClose, onImported, includeShelfLocation = false, hotelCatalogue = false }) {
+function ImportModal({
+  open,
+  onClose,
+  onImported,
+  includeShelfLocation = false,
+  hotelCatalogue = false,
+  branches = [],
+  branchId,
+  onBranchChange,
+  branchRequired,
+  allowBranchSelection,
+}) {
   const inputRef = useRef(null);
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState(null);
@@ -261,11 +273,13 @@ function ImportModal({ open, onClose, onImported, includeShelfLocation = false, 
     void downloadExcelFromRows(`${sampleName}.xlsx`, "Sample", [headers, row]);
   }
 
-  function normalizeRow(row) {
+  function normalizeRow(row, selectedBranchId) {
     const body = {
       product_code: String(row.product_code ?? "").trim(),
       product_name: String(row.product_name ?? "").trim(),
       unit_price: Number(row.unit_price ?? 0),
+      catalog_scope: "branch",
+      branch_id: Number(selectedBranchId),
     };
 
     const subcategoryId = Number(row.subcategory_id);
@@ -346,6 +360,11 @@ function ImportModal({ open, onClose, onImported, includeShelfLocation = false, 
     setError(null);
     setResult(null);
     setImportProgress(null);
+    if (!branchId) {
+      setError("Select an active branch before importing products.");
+      e.target.value = "";
+      return;
+    }
     setImporting(true);
     try {
       const rows = mapImportHeaders(await parseSpreadsheet(file), importColumns);
@@ -355,7 +374,7 @@ function ImportModal({ open, onClose, onImported, includeShelfLocation = false, 
         rows,
         mapRow: (row) => {
           if (!row.product_code && !row.product_name) return null;
-          const body = normalizeRow(row);
+          const body = normalizeRow(row, branchId);
           if (!body.product_name || !hasResolvedSubcategory(body) || !hasResolvedUnit(body)) {
             throw new Error(
               `Row "${row.product_code || row.product_name}" is missing required fields (product name, subcategory, unit).`,
@@ -416,8 +435,42 @@ function ImportModal({ open, onClose, onImported, includeShelfLocation = false, 
         <p className="mt-2 text-sm text-slate-500">
           {hotelCatalogue
             ? "Upload a CSV or Excel file. Outlet and storeroom columns are in base units (same as the database)."
-            : "Upload a CSV or Excel file. Stock columns are in base pieces (same as the database)."}
+            : "Upload a CSV or Excel file. Products and opening stock will be assigned to the selected branch."}
         </p>
+        {branches.length === 1 ? (
+          <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+            Importing into <strong>{branches[0].branch_name}</strong> (only active branch).
+          </p>
+        ) : branches.length > 1 && allowBranchSelection ? (
+          <label className="mt-3 block text-sm font-medium text-slate-700">
+            Import into branch
+            <select
+              value={branchId}
+              onChange={(event) => onBranchChange(event.target.value)}
+              required={branchRequired}
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="">Select branch</option>
+              {branches.map((branch) => (
+                <option key={branch.id} value={String(branch.id)}>
+                  {branch.branch_name} ({branch.branch_code})
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : branchId ? (
+          <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+            Importing into{" "}
+            <strong>
+              {branches.find((branch) => String(branch.id) === String(branchId))?.branch_name ?? "your branch"}
+            </strong>
+            .
+          </p>
+        ) : (
+          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            Create an active branch before importing products.
+          </p>
+        )}
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
@@ -441,7 +494,7 @@ function ImportModal({ open, onClose, onImported, includeShelfLocation = false, 
           accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           className="mt-4 block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700"
           onChange={handleFile}
-          disabled={importing}
+          disabled={importing || !branchId}
         />
         {importing ? <ImportProgressLine progress={importProgress} /> : null}
         {error ? (
@@ -472,11 +525,22 @@ export function ProductImportExport({
   exportColumns,
   onImported,
   hotelCatalogue = false,
+  branches = [],
 }) {
-  const { user, organization, capabilities } = useAuth();
+  const { user, organization, capabilities, isOrgWide } = useAuth();
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
+  const activeBranches = useMemo(() => activeProductBranches(branches), [branches]);
+  const allowBranchSelection = Boolean(isOrgWide() && activeBranches.length > 1);
+  const branchRequired = allowBranchSelection;
+  const [importBranchId, setImportBranchId] = useState("");
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  useEffect(() => {
+    const availableIds = new Set(activeBranches.map((branch) => String(branch.id)));
+    if (importBranchId && availableIds.has(importBranchId)) return;
+    const defaultId = defaultProductBranchId(capabilities, user, activeBranches);
+    setImportBranchId(defaultId);
+  }, [activeBranches, capabilities, importBranchId, user]);
   const showImport = canUseAdvancedDataImport({
     user,
     organization,
@@ -511,6 +575,11 @@ export function ProductImportExport({
         onImported={onImported}
         includeShelfLocation={includeShelfLocation}
         hotelCatalogue={hotelCatalogue}
+        branches={activeBranches}
+        branchId={importBranchId}
+        onBranchChange={setImportBranchId}
+        branchRequired={branchRequired}
+        allowBranchSelection={allowBranchSelection}
       />
       <ExportModal
         open={exportOpen}

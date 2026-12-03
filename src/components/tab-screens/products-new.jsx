@@ -29,6 +29,7 @@ import { useTabWorkspace } from "@/contexts/tab-workspace-context";
 import { formDraftKey } from "@/stores/form-drafts";
 import { isFormValuesEqual, useFormDraft } from "@/hooks/use-form-draft";
 import { isHotelCatalogueContext, productImagesEnabled } from "@/lib/catalog-mode";
+import { defaultProductBranchId } from "@/lib/catalog-scope";
 import { isImportableImageUrl } from "@/components/products/product-image-field";
 
 export function ProductsNewScreen() {
@@ -92,14 +93,13 @@ export function ProductsNewScreen() {
   }, [uoms]);
 
   useEffect(() => {
-    // Branch-limited users have no catalog-scope control; save into their branch.
-    if (isOrgWide() || !user?.branch_id) return;
-    setForm((prev) =>
-      prev.catalog_scope === "branch" && prev.branch_id
-        ? prev
-        : { ...prev, catalog_scope: "branch", branch_id: String(user.branch_id) },
+    const branchId = defaultProductBranchId(capabilities, user, branches, null);
+    if (!branchId) return;
+    setForm((prev) => prev.branch_id
+      ? prev
+      : { ...prev, catalog_scope: "branch", branch_id: branchId },
     );
-  }, [isOrgWide, user?.branch_id]);
+  }, [branches, capabilities, user]);
 
   useEffect(() => {
     return () => {
@@ -210,8 +210,8 @@ export function ProductsNewScreen() {
       setFormError(retailError);
       return;
     }
-    if (form.catalog_scope === "branch" && !form.branch_id) {
-      setFormError("Select a branch for branch-scoped products.");
+    if (isOrgWide() && !form.branch_id) {
+      setFormError("Select a branch for this product.");
       return;
     }
     if (showProductImages && imageSource === "url" && String(imageUrlDraft ?? "").trim()) {
