@@ -1033,7 +1033,7 @@ export function KraReceiptsReportScreen({ definition }) {
             });
           }}
           loading={loading}
-          showBranchFilter={multiBranch}
+          showBranchFilter={multiBranch && isOrgAdministrator(user, capabilities)}
         />
 
         {isInvoicesView &&

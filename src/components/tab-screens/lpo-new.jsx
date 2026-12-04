@@ -20,7 +20,7 @@ import { useFormDraft } from "@/hooks/use-form-draft";
 export function LpoNewScreen() {
   const { exitTo } = useTabFormExit(tabAddTitle("purchase order"));
   const searchParams = useSearchParams();
-  const { user, isOrgWide } = useAuth();
+  const { user, isOrgAdmin } = useAuth();
   const globalBranchId = useGlobalBranchId();
   const presetSupplier = searchParams.get("supplier_id");
 
@@ -84,13 +84,13 @@ export function LpoNewScreen() {
         setVats(vatsData ?? []);
         const list = Array.isArray(branchList) ? branchList : [];
         setBranches(list);
-        const defaultBranchId = isOrgWide()
+        const defaultBranchId = isOrgAdmin?.()
           ? globalBranchId || (list.length === 1 ? list[0].id : "")
           : user?.branch_id ?? (list.length === 1 ? list[0].id : "");
         setForm((f) => ({ ...f, branch_id: defaultBranchId ? String(defaultBranchId) : "" }));
       })
       .catch(() => setFormError("Failed to load form data."));
-  }, [globalBranchId, isOrgWide, user?.branch_id, user?.organization_id]);
+  }, [globalBranchId, isOrgAdmin, user?.branch_id, user?.organization_id]);
 
   useEffect(() => {
     const selected = branches.find((b) => String(b.id) === String(form.branch_id));
@@ -141,7 +141,7 @@ export function LpoNewScreen() {
         onChange={setForm}
         suppliers={suppliers}
         branches={branches}
-        canSelectBranch={isOrgWide()}
+        canSelectBranch={Boolean(isOrgAdmin?.())}
         uomById={uomById}
         vatById={vatById}
         branchAddress={branchAddress}

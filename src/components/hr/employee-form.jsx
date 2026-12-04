@@ -51,7 +51,7 @@ export {
 };
 
 export function useEmployeeFormResources() {
-  const { user, isOrgWide } = useAuth();
+  const { user, isOrgWide, isOrgAdmin } = useAuth();
   const globalBranchId = useGlobalBranchId();
   const [departments, setDepartments] = useState([]);
   const [positions, setPositions] = useState([]);
@@ -107,8 +107,8 @@ export function useEmployeeFormResources() {
   }, [load]);
 
   const showBranchSelect = useMemo(
-    () => shouldShowBranchSelect(user, branches),
-    [user, branches],
+    () => shouldShowBranchSelect(user, branches, Boolean(isOrgAdmin?.())),
+    [user, branches, isOrgAdmin],
   );
 
   const defaultBranch = useMemo(
@@ -742,6 +742,13 @@ export function EmployeeFormWizard({
                   placeholder="Search branch…"
                 />
                 <FieldError message={tabErrors.branch_id} />
+              </Field>
+            ) : form.branch_id ? (
+              <Field label="Branch">
+                <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                  {branches.find((branch) => String(branch.id) === String(form.branch_id))?.branch_name ??
+                    `Branch #${form.branch_id}`}
+                </p>
               </Field>
             ) : null}
             <Field label="Department" required>

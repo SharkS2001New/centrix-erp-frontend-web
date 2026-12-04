@@ -78,19 +78,15 @@ function rowsOf(payload) {
   return [];
 }
 
-function isOrgWideUser(user) {
-  return Boolean(user?.is_admin || user?.is_super_admin) || (user?.access_scope ?? "org") !== "branch";
-}
-
 function useDrivingBranches() {
-  const { user } = useAuth();
+  const { user, isOrgAdmin } = useAuth();
   const globalBranchId = useGlobalBranchId();
   const load = useLoad(
     () => fetchDrivingBranchesCached().then((rows) => ({ data: rows })),
     "driving-branches",
   );
   const branches = rowsOf(load.data).filter((branch) => branch.is_active !== false);
-  const showBranchSelect = isOrgWideUser(user) && branches.length > 1;
+  const showBranchSelect = Boolean(isOrgAdmin?.()) && branches.length > 1;
   const defaultBranchId = globalBranchId || (
     showBranchSelect ? "" : String(user?.branch_id ?? branches[0]?.id ?? "")
   );

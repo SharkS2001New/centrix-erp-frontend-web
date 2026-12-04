@@ -27,5 +27,6 @@ describe("product catalog branch scope", () => {
     expect(defaultProductBranchId({}, { is_admin: true }, branches, null)).toBe("");
     expect(defaultProductBranchId({}, { is_admin: true, branch_id: 1 }, branches, null)).toBe("");
     expect(defaultProductBranchId({}, { branch_id: 2, access_scope: "branch" }, branches, null)).toBe("2");
+    expect(defaultProductBranchId({}, { branch_id: 2, access_scope: "org" }, branches, null)).toBe("2");
   });
 });

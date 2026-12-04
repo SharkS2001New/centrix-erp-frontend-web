@@ -8,11 +8,10 @@ import { useGlobalBranchId } from "@/hooks/use-global-branch-id";
 import { setGlobalBranchName } from "@/lib/global-branch";
 
 /**
- * Branch lists are access-filtered by the API. Inline branch filters remain
- * org-wide only; the topbar can offer a switch when this list has multiple rows.
+ * Branch lists are access-filtered by the API. Only admins can switch branches.
  */
 export function useBranchScope() {
-  const { capabilities, user, organization, isOrgWide } = useAuth();
+  const { capabilities, user, organization, isOrgWide, isOrgAdmin } = useAuth();
   const orgWide = isOrgWide();
   const catalogMultiBranch = isMultiBranchCatalog(capabilities);
   const globalBranchId = useGlobalBranchId();
@@ -62,7 +61,7 @@ export function useBranchScope() {
   const effectiveBranchId = globalBranchId || lockedBranchId || (
     branches.length === 1 ? String(branches[0].id) : ""
   );
-  const showBranchFilter = multiBranch && orgWide;
+  const showBranchFilter = multiBranch && Boolean(isOrgAdmin?.());
 
   return useMemo(
     () => ({

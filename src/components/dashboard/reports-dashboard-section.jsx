@@ -72,7 +72,7 @@ export function ReportsDashboardSection({
   enabled: enabledProp,
   refreshKey = 0,
 }) {
-  const { user, isOrgWide, hasPermission, capabilities } = useAuth();
+  const { user, isOrgWide, isOrgAdmin, hasPermission, capabilities } = useAuth();
   const globalBranchId = useGlobalBranchId();
   const canViewReports = hasPermission(P.reports.hub.view);
   const scope = resolveDashboardAnalyticsScope(workspaceScope, hasPermission);
@@ -228,7 +228,7 @@ export function ReportsDashboardSection({
           toDate={toDate}
           branchId={branchId}
           branches={branches}
-          showBranch={isOrgWide() && branches.length > 1}
+          showBranch={Boolean(isOrgAdmin?.()) && branches.length > 1}
           onFromDateChange={applyFromDate}
           onToDateChange={applyToDate}
           onBranchChange={setBranchId}

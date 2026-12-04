@@ -36,7 +36,7 @@ export function RecordSupplierReturnForm({
   pageSubtitle,
   lpoSummary = null,
 }) {
-  const { user, capabilities, isOrgWide } = useAuth();
+  const { user, capabilities, isOrgAdmin } = useAuth();
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const defaultLocation = defaultStockLocation(capabilities, "store");
   const globalBranchId = useGlobalBranchId();
@@ -76,6 +76,11 @@ export function RecordSupplierReturnForm({
     if (!selectedLine) return null;
     return lpoStockDeductQty(selectedLine, form.quantity);
   }, [selectedLine, form.quantity]);
+  const canSelectBranch = Boolean(isOrgAdmin?.()) && branches.length > 1;
+  const selectedBranchName =
+    branches.find((branch) => String(branch.id) === String(branchId))?.branch_name ??
+    user?.branch?.branch_name ??
+    (branchId ? `Branch ${branchId}` : "Assigned branch");
 
   useEffect(() => {
     apiRequest("/branches", { searchParams: { per_page: 50 } })
@@ -87,16 +92,16 @@ export function RecordSupplierReturnForm({
   }, [user?.organization_id]);
 
   useEffect(() => {
-    if (globalBranchId) {
+    if (isOrgAdmin?.() && globalBranchId) {
       setBranchId(globalBranchId);
-    } else if (!isOrgWide() && user?.branch_id != null) {
+    } else if (!isOrgAdmin?.() && user?.branch_id != null) {
       setBranchId(String(user.branch_id));
     } else if (branches.length === 1) {
       setBranchId(String(branches[0].id));
     } else {
       setBranchId("");
     }
-  }, [branches, globalBranchId, isOrgWide, user?.branch_id]);
+  }, [branches, globalBranchId, isOrgAdmin, user?.branch_id]);
 
   const defaultProductCode = useMemo(() => {
     if (presetProductCode) {
@@ -210,16 +215,22 @@ export function RecordSupplierReturnForm({
             className="mt-6 space-y-4 theme-panel rounded-xl border p-6 shadow-sm"
           >
             <Field label="Branch (stock location)">
-              <SearchableSelect
-                value={branchId}
-                onChange={(next) => setBranchId(next)}
-                required
-                placeholder="Select branch"
-                options={[
-                  { value: "", label: "Select branch" },
-                  ...branches.map((b) => ({ value: String(b.id), label: b.branch_name })),
-                ]}
-              />
+              {canSelectBranch ? (
+                <SearchableSelect
+                  value={branchId}
+                  onChange={(next) => setBranchId(next)}
+                  required
+                  placeholder="Select branch"
+                  options={[
+                    { value: "", label: "Select branch" },
+                    ...branches.map((b) => ({ value: String(b.id), label: b.branch_name })),
+                  ]}
+                />
+              ) : (
+                <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                  {selectedBranchName}
+                </p>
+              )}
             </Field>
 
             <Field label="Product">

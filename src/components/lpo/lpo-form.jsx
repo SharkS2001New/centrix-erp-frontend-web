@@ -107,24 +107,33 @@ export function LpoFormFields({
         {tab === "header" ? (
           <>
             <div className="grid gap-4 md:grid-cols-2">
-              {canSelectBranch && branches.length > 1 ? (
+              {branches.length > 0 ? (
                 <Field label="Branch">
-                  <SearchableSelect
-                    value={form.branch_id}
-                    onChange={(next) => updateField("branch_id", next)}
-                    required
-                    placeholder="Select branch"
-                    options={[
-                      { value: "", label: "Select branch" },
-                      ...branches.map((b) => ({
-                        value: String(b.id),
-                        label: b.branch_name ?? `Branch #${b.id}`,
-                      })),
-                    ]}
-                  />
-                  <p className="mt-1 text-xs text-slate-500">
-                    Stock is received into this branch when the order arrives.
-                  </p>
+                  {canSelectBranch && branches.length > 1 ? (
+                    <>
+                      <SearchableSelect
+                        value={form.branch_id}
+                        onChange={(next) => updateField("branch_id", next)}
+                        required
+                        placeholder="Select branch"
+                        options={[
+                          { value: "", label: "Select branch" },
+                          ...branches.map((b) => ({
+                            value: String(b.id),
+                            label: b.branch_name ?? `Branch #${b.id}`,
+                          })),
+                        ]}
+                      />
+                      <p className="mt-1 text-xs text-slate-500">
+                        Stock is received into this branch when the order arrives.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                      {branches.find((branch) => String(branch.id) === String(form.branch_id))?.branch_name ??
+                        (form.branch_id ? `Branch #${form.branch_id}` : "No branch assigned")}
+                    </p>
+                  )}
                 </Field>
               ) : null}
               <Field label="Supplier">

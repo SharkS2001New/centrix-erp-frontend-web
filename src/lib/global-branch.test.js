@@ -4,6 +4,7 @@ import {
   getGlobalBranchId,
   getGlobalBranchName,
   globalBranchStorageKey,
+  selectedGlobalBranchId,
   setGlobalBranchId,
 } from "./global-branch";
 
@@ -31,6 +32,31 @@ describe("global branch scope", () => {
       setGlobalBranchId("", 12, 34);
       expect(getGlobalBranchId(12, 34)).toBe("");
       expect(getGlobalBranchName(7, 12, 34)).toBe("");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("only applies a saved global branch for organization administrators", () => {
+    const stored = new Map([
+      ["pos_erp_user", JSON.stringify({ id: 12, access_scope: "org", is_admin: false })],
+      ["pos_erp_organization", JSON.stringify({ id: 34 })],
+      ["centrix.global-branch:34:12", "7"],
+    ]);
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key) => stored.get(key) ?? null,
+      },
+    });
+    vi.stubGlobal("localStorage", {
+      getItem: (key) => stored.get(key) ?? null,
+    });
+
+    try {
+      expect(selectedGlobalBranchId()).toBe("");
+
+      stored.set("pos_erp_user", JSON.stringify({ id: 12, access_scope: "org", is_admin: true }));
+      expect(selectedGlobalBranchId()).toBe("7");
     } finally {
       vi.unstubAllGlobals();
     }

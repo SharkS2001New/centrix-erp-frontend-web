@@ -99,7 +99,9 @@ export function defaultRouteBranchId(
   isOrgWide = false,
   globalBranchId = selectedGlobalBranchId(),
 ) {
-  if (globalBranchId) return globalBranchId;
+  const isAdmin = Boolean(user?.is_admin || user?.is_super_admin);
+  if (isAdmin && globalBranchId) return globalBranchId;
+  if (!isAdmin && user?.branch_id != null) return String(user.branch_id);
   if (branches.length === 1) return String(branches[0].id);
   if (isOrgWide) return "";
   if (user?.branch_id != null) return String(user.branch_id);
@@ -111,10 +113,12 @@ export function resolveRouteFormBranchId(form, branches, user, isOrgWide = false
   return defaultRouteBranchId(user, branches, isOrgWide);
 }
 
-/** Only org-wide users can choose among multiple route branches. */
-export function shouldShowRouteBranchSelect(branches, isOrgWide) {
+/** Only admins can choose among multiple route branches. */
+export function shouldShowRouteBranchSelect(branches, canSwitchBranches) {
   if (!branches || branches.length <= 1) return false;
-  return typeof isOrgWide === "function" ? isOrgWide() : Boolean(isOrgWide);
+  return typeof canSwitchBranches === "function"
+    ? canSwitchBranches()
+    : Boolean(canSwitchBranches);
 }
 
 export function RouteFormFields({
@@ -155,6 +159,15 @@ export function RouteFormFields({
                 }))}
               />
             )}
+          </Field>
+        </div>
+      ) : form.branch_id ? (
+        <div className="md:col-span-2">
+          <Field label="Branch">
+            <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+              {branches.find((branch) => String(branch.id) === String(form.branch_id))?.branch_name ??
+                `Branch #${form.branch_id}`}
+            </p>
           </Field>
         </div>
       ) : null}
@@ -316,7 +329,7 @@ export function RouteFormFields({
 }
 
 export function useRouteFormResources() {
-  const { user, isOrgWide } = useAuth();
+  const { user, isOrgWide, isOrgAdmin } = useAuth();
   const globalBranchId = useGlobalBranchId();
   const orgWide = isOrgWide();
   const [branches, setBranches] = useState([]);
@@ -361,8 +374,8 @@ export function useRouteFormResources() {
   }, [load]);
 
   const showBranchSelect = useMemo(
-    () => shouldShowRouteBranchSelect(branches, isOrgWide),
-    [branches, isOrgWide],
+    () => shouldShowRouteBranchSelect(branches, isOrgAdmin),
+    [branches, isOrgAdmin],
   );
 
   const defaultBranch = useMemo(

@@ -33,7 +33,7 @@ import {
 const CACHE_SLOT = "expenses-report";
 
 export function ExpensesReportScreen({ definition }) {
-  const { user, capabilities } = useAuth();
+  const { user, capabilities, isOrgAdmin } = useAuth();
   const { paneHref } = useTabPaneActive();
   const multiBranch = isMultiBranchCatalog(capabilities);
   const defaultRange = useMemo(
@@ -264,7 +264,7 @@ export function ExpensesReportScreen({ definition }) {
           setApplied({ fromDate: "", toDate: "", branchId: bid });
         }}
         loading={loading}
-        showBranchFilter={multiBranch}
+        showBranchFilter={multiBranch && Boolean(isOrgAdmin?.())}
       />
 
       {!loading ? <ReportKpiGrid items={kpis ?? []} /> : null}

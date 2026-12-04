@@ -60,7 +60,7 @@ const NAV = [
 
 export function SpaFrame({ children }) {
   const pathname = usePathname();
-  const { organization, capabilities, hasPermission, user } = useAuth();
+  const { organization, capabilities, hasPermission, isOrgAdmin, user } = useAuth();
   const spa = useSpa();
   const nav = NAV.filter((item) => {
     if (item.feature === "rooms") {
@@ -86,6 +86,7 @@ export function SpaFrame({ children }) {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const iconOnly = collapsed && !open;
+  const canSwitchBranches = Boolean(isOrgAdmin?.());
 
   const branches = useMemo(() => {
     const list = Array.isArray(spa.branches) ? spa.branches.filter(Boolean) : [];
@@ -132,7 +133,7 @@ export function SpaFrame({ children }) {
               <CentrixLogo collapsed={iconOnly} orgSubtitle={organization?.org_name} />
             </Link>
           </div>
-          {!iconOnly ? (
+          {!iconOnly && canSwitchBranches ? (
             <div className="border-b border-white/10 px-3 pb-3">
               <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-white/60">
                 Branch

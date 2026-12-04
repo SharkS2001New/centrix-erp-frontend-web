@@ -185,7 +185,7 @@ function readStoredColumnIds() {
 }
 
 export function InventoryStockScreen() {
-  const { user, capabilities, isOrgWide, hasPermission } = useAuth();
+  const { user, capabilities, hasPermission } = useAuth();
   const globalBranchId = useGlobalBranchId();
   const { showBranchFilter } = useBranchScope();
   const { workspaceId } = useTabWorkspace();
@@ -292,16 +292,16 @@ export function InventoryStockScreen() {
   useEffect(() => {
     if (globalBranchId) {
       setBranchId(globalBranchId);
-    } else if (isOrgWide() && branches.length > 1) {
+    } else if (showBranchFilter && branches.length > 1) {
       setBranchId("");
     } else if (branches.length === 1) {
       setBranchId(String(branches[0].id));
-    } else if (!isOrgWide() && user?.branch_id != null) {
+    } else if (user?.branch_id != null) {
       setBranchId(String(user.branch_id));
     } else {
       setBranchId(defaultProductBranchId(capabilities, user, branches, globalBranchId));
     }
-  }, [branches, capabilities, globalBranchId, isOrgWide, user]);
+  }, [branches, capabilities, globalBranchId, showBranchFilter, user]);
 
   const loadStock = useCallback(async () => {
     if (!branchId) return;

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "@/lib/toast";
+import { useAuth } from "@/contexts/auth-context";
 import { businessLabel, featuresFor } from "@/lib/spa/format";
 import { useSpa } from "@/lib/spa/store";
 import { Button, Card, Field, PageHeader, inputClass, pillClass, textAreaClass } from "@/components/spa/ui";
@@ -19,6 +20,8 @@ const FEATURES = [
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function SettingsScreen({ embedded = false }) {
+  const { isOrgAdmin } = useAuth();
+  const canSwitchBranches = Boolean(isOrgAdmin?.());
   const spa = useSpa();
   const [tab, setTab] = useState("Profile");
   const [profile, setProfile] = useState(spa.profile);
@@ -35,7 +38,7 @@ export function SettingsScreen({ embedded = false }) {
     <div>
       {embedded ? null : <PageHeader title="SPA, Salon & Kinyozi" detail={`${businessLabel()} · ${spa.branch}`} />}
       <div className="mb-4 flex flex-wrap gap-2">
-        {TABS.map((item) => (
+        {TABS.filter((item) => item !== "Branches" || canSwitchBranches).map((item) => (
           <button key={item} type="button" className={pillClass(tab === item)} onClick={() => setTab(item)}>{item}</button>
         ))}
       </div>
@@ -49,7 +52,7 @@ export function SettingsScreen({ embedded = false }) {
           <Button onClick={() => { const error = spa.saveProfile(profile); if (error) toast.error(error); else toast.success("Profile saved."); }}>Save profile</Button>
         </Card>
       ) : null}
-      {tab === "Branches" ? (
+      {tab === "Branches" && canSwitchBranches ? (
         <Card className="max-w-xl">
           <p className="theme-subtext mb-3 text-sm">Organisation branches, phones, and addresses are managed in the SPA workspace <Link className="font-medium text-[var(--theme-accent-text)]" href="/spa/admin/branches">Administration → Branches</Link>. The list below is which shop this till is using.</p>
           <ul className="space-y-2 text-sm">{spa.branches.map((branch) => <li key={branch} className="flex justify-between"><span>{branch}</span>{branch === spa.branch ? <span className="text-[var(--theme-accent-text)]">Current</span> : <button type="button" className="text-[var(--theme-accent-text)]" onClick={() => spa.setBranch(branch)}>Use</button>}</li>)}</ul>

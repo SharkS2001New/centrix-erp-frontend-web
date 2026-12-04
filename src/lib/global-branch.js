@@ -85,7 +85,7 @@ export function setGlobalBranchId(branchId, userId, organizationId, branchName =
 export function selectedGlobalBranchId() {
   const user = getStoredUser();
   const organization = getStoredOrganization();
-  if ((user?.access_scope ?? "org") !== "org" && !user?.is_admin) return "";
+  if (!user?.is_admin) return "";
   return getGlobalBranchId(user?.id, organization?.id);
 }
 

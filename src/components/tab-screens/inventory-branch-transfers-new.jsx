@@ -48,10 +48,10 @@ export function InventoryBranchTransfersNewScreen() {
   const [qty, setQty] = useState("1");
   const [saving, setSaving] = useState(false);
   useEffect(() => {
-    if (!multiBranch) {
+    if (!multiBranch || !orgWide) {
       router.replace("/inventory/transfers");
     }
-  }, [multiBranch, router]);
+  }, [multiBranch, orgWide, router]);
 
   useEffect(() => {
     const defaultLocation = defaultStockLocation(capabilities, "store");
@@ -60,7 +60,7 @@ export function InventoryBranchTransfersNewScreen() {
   }, [availableLocations, capabilities, fromLocation, toLocation]);
 
   useEffect(() => {
-    if (!multiBranch) return;
+    if (!multiBranch || !orgWide) return;
     const orgId = user?.organization_id;
     Promise.all([
       fetchBranchesCached(orgId),
@@ -94,10 +94,14 @@ export function InventoryBranchTransfersNewScreen() {
     setQty("1");
   }, []);
 
-  if (!multiBranch) {
+  if (!multiBranch || !orgWide) {
     return (
       <InventoryPageShell title="Inter-branch transfer" subtitle="Redirecting…">
-        <p className="text-sm text-slate-500">Inter-branch transfers require more than one branch.</p>
+        <p className="text-sm text-slate-500">
+          {!multiBranch
+            ? "Inter-branch transfers require more than one branch."
+            : "Inter-branch transfers require organization-wide branch access."}
+        </p>
       </InventoryPageShell>
     );
   }

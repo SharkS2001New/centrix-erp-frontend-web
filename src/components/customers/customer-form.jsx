@@ -31,12 +31,11 @@ export const EMPTY_CUSTOMER_FORM = {
 };
 
 export function isAdminUser(user) {
-  return user?.is_admin === true || user?.is_admin === 1;
+  return user?.is_admin === true || user?.is_admin === 1 || user?.is_super_admin === true;
 }
 
-export function shouldShowBranchSelect(user, branches, orgWide = isAdminUser(user)) {
-  // Only org-wide users in a multi-branch organization choose a customer's branch.
-  return (orgWide || isAdminUser(user)) && branches.length > 1;
+export function shouldShowBranchSelect(user, branches, canSwitchBranches = isAdminUser(user)) {
+  return (canSwitchBranches || isAdminUser(user)) && branches.length > 1;
 }
 
 export function defaultBranchId(
@@ -45,7 +44,9 @@ export function defaultBranchId(
   orgWide = isAdminUser(user) || (user?.access_scope ?? "org") === "org",
   globalBranchId = selectedGlobalBranchId(),
 ) {
-  if (globalBranchId) return globalBranchId;
+  const isAdmin = isAdminUser(user);
+  if (isAdmin && globalBranchId) return globalBranchId;
+  if (!isAdmin && user?.branch_id != null) return String(user.branch_id);
   if (branches.length === 1) return String(branches[0].id);
   if (orgWide && branches.length > 1) return "";
   if (user?.branch_id != null) return String(user.branch_id);
@@ -124,7 +125,7 @@ export function updateCustomerFormField(form, key, value, { routeCustomersOnly =
 }
 
 export function useCustomerFormResources() {
-  const { user, isOrgWide } = useAuth();
+  const { user, isOrgWide, isOrgAdmin } = useAuth();
   const globalBranchId = useGlobalBranchId();
   const [routes, setRoutes] = useState([]);
   const [branches, setBranches] = useState([]);
@@ -150,8 +151,8 @@ export function useCustomerFormResources() {
   }, [load]);
 
   const showBranchSelect = useMemo(
-    () => shouldShowBranchSelect(user, branches, isOrgWide()),
-    [user, branches, isOrgWide],
+    () => shouldShowBranchSelect(user, branches, Boolean(isOrgAdmin?.())),
+    [user, branches, isOrgAdmin],
   );
 
   const defaultBranch = useMemo(
@@ -237,7 +238,7 @@ export function CustomerFormFields({
         )}
       </Field>
 
-      {showBranchSelect && (
+      {showBranchSelect ? (
         <div className="md:col-span-2 xl:col-span-3">
           <Field label="Branch" required>
             <SearchableSelect
@@ -255,7 +256,16 @@ export function CustomerFormFields({
             />
           </Field>
         </div>
-      )}
+      ) : branches.length > 0 && form.branch_id ? (
+        <div className="md:col-span-2 xl:col-span-3">
+          <Field label="Branch">
+            <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+              {branches.find((branch) => String(branch.id) === String(form.branch_id))?.branch_name ??
+                `Branch #${form.branch_id}`}
+            </p>
+          </Field>
+        </div>
+      ) : null}
 
       <Field label="Phone">
         <input

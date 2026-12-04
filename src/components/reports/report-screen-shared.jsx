@@ -80,9 +80,11 @@ export function ReportFilterBar({
   loading = false,
   showBranchFilter: requestedBranchFilter = true,
 }) {
-  const { isOrgWide } = useAuth();
+  const { isOrgAdmin } = useAuth();
   const showBranchFilter =
-    requestedBranchFilter && isOrgWide() && (Array.isArray(branches) ? branches.length > 1 : false);
+    requestedBranchFilter &&
+    Boolean(isOrgAdmin?.()) &&
+    (Array.isArray(branches) ? branches.length > 1 : false);
   const hasQueryFilters = Boolean(
     reportKey && onQueryFilterChange && (REPORT_EXTRA_FILTERS[reportKey]?.length ?? 0) > 0,
   );

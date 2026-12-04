@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { apiRequest } from "@/lib/api"
 import { fetchBranchesCached } from "@/lib/reference-data-cache";
 import { useAuth } from "@/contexts/auth-context";
+import { isOrgAdministrator } from "@/lib/admin-scope";
 import { useGlobalBranchId } from "@/hooks/use-global-branch-id";
 import {
   invalidateTabAwareDataLoad,
@@ -128,7 +129,8 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
         },
   );
   const [branches, setBranches] = useState([]);
-  const showBranchFilter = isOrgWide() && branches.length > 1;
+  const showBranchFilter =
+    isOrgAdministrator(user, capabilities) && branches.length > 1;
   const [aiOpen, setAiOpen] = useState(false);
 
   const showDateFilters = reportShowsDateRange(reportKey);

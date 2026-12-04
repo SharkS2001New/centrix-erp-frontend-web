@@ -68,7 +68,7 @@ export function StructuredReportScreen({ definition }) {
 }
 
 function StandardReportScreen({ definition }) {
-  const { user, isOrgWide, capabilities } = useAuth();
+  const { user, isOrgWide, isOrgAdmin, capabilities } = useAuth();
   const globalBranchId = useGlobalBranchId();
   const { paneHref } = useTabPaneActive();
   const capabilitiesRef = useRef(capabilities);
@@ -537,7 +537,11 @@ function StandardReportScreen({ definition }) {
         onFilter={applyFilters}
         onReset={resetFilters}
         loading={loading}
-        showBranchFilter={multiBranch && !reportHidesBranchFilter(definition.key)}
+        showBranchFilter={
+          multiBranch &&
+          Boolean(isOrgAdmin?.()) &&
+          !reportHidesBranchFilter(definition.key)
+        }
       />
 
       {reportRefresh.showInitialLoading ? (

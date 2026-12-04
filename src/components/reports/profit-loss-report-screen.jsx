@@ -33,7 +33,7 @@ function initialBranchId(user, isOrgWide) {
 }
 
 export function ProfitLossReportScreen({ definition }) {
-  const { user, capabilities, isOrgWide } = useAuth();
+  const { user, capabilities, isOrgWide, isOrgAdmin } = useAuth();
   const { paneHref } = useTabPaneActive();
   const multiBranch = isMultiBranchCatalog(capabilities);
   const defaultRange = useMemo(
@@ -250,7 +250,7 @@ export function ProfitLossReportScreen({ definition }) {
           setApplied({ fromDate: range.from, toDate: range.to, branchId: bid });
         }}
         loading={loading}
-        showBranchFilter={multiBranch}
+        showBranchFilter={multiBranch && Boolean(isOrgAdmin?.())}
       />
 
       {!loading ? <ReportKpiGrid items={kpis} /> : null}

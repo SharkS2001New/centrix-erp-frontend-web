@@ -10,9 +10,10 @@ import { invalidateReferenceDataCache } from "@/lib/reference-data-cache";
 import { setGlobalBranchId } from "@/lib/global-branch";
 
 export function GlobalBranchSwitcher() {
-  const { user, organization, isOrgWide } = useAuth();
+  const { user, organization, isOrgWide, isOrgAdmin } = useAuth();
   const { branches } = useBranchScope();
   const orgWide = isOrgWide();
+  const orgAdmin = Boolean(isOrgAdmin?.());
   const selectedBranchId = useGlobalBranchId();
   const branchOptions = useMemo(
     () => branches.filter((branch) => branch.is_active == null || !["0", "false"].includes(String(branch.is_active).toLowerCase())),
@@ -20,16 +21,16 @@ export function GlobalBranchSwitcher() {
   );
 
   useEffect(() => {
-    if (!orgWide) {
+    if (!orgWide || !orgAdmin) {
       if (selectedBranchId) setGlobalBranchId("", user?.id, organization?.id);
       return;
     }
     if (selectedBranchId && !branchOptions.some((branch) => String(branch.id) === selectedBranchId)) {
       setGlobalBranchId("", user?.id, organization?.id);
     }
-  }, [branchOptions, organization?.id, orgWide, selectedBranchId, user?.id]);
+  }, [branchOptions, organization?.id, orgAdmin, orgWide, selectedBranchId, user?.id]);
 
-  if (!orgWide || branchOptions.length < 2) return null;
+  if (!orgAdmin || !orgWide || branchOptions.length < 2) return null;
 
   function changeBranch(event) {
     const branchId = event.target.value;

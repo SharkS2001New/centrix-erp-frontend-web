@@ -600,7 +600,7 @@ export const ProductFormFields = memo(function ProductFormFields({
   onImageUrlChange,
   onImageRemove,
 }) {
-  const { capabilities, user, isOrgWide } = useAuth();
+  const { capabilities, user, isOrgWide, isOrgAdmin } = useAuth();
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
@@ -618,7 +618,10 @@ export const ProductFormFields = memo(function ProductFormFields({
   );
   const openingStockLocations = availableStockLocations(capabilities);
   const activeBranches = useMemo(() => activeProductBranches(branches), [branches]);
-  const showBranchSelection = canSelectProductCatalogScope(isOrgWide(), activeBranches);
+  const showBranchSelection = canSelectProductCatalogScope(Boolean(isOrgAdmin?.()), activeBranches);
+  const selectedProductBranch = activeBranches.find(
+    (branch) => String(branch.id) === String(form.branch_id),
+  );
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
   const weightEnabled = isLoadTonnageEnabled(capabilities);
   const categoryById = useMemo(
@@ -1153,7 +1156,9 @@ export const ProductFormFields = memo(function ProductFormFields({
             </div>
           ) : (
             <p className="mt-3 text-sm font-medium text-slate-700">
-              {activeBranches[0].branch_name} (only active branch; assigned automatically)
+              {selectedProductBranch?.branch_name ??
+                (form.branch_id ? `Branch #${form.branch_id}` : "Assigned branch")}
+              {activeBranches.length === 1 ? " (only active branch; assigned automatically)" : ""}
             </p>
           )}
         </div>

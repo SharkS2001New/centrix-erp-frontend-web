@@ -36,7 +36,7 @@ function lineFromProduct(product, stockLocation = "shop") {
 
 export function InventoryDamagesNewScreen() {
   const { exitTo } = useTabFormExit(tabAddTitle("damage"));
-  const { user, capabilities, hasPermission, isOrgWide } = useAuth();
+  const { user, capabilities, hasPermission, isOrgAdmin } = useAuth();
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const defaultLocation = defaultStockLocation(capabilities, "shop");
   const locationOptions = availableLocations.map((location) => ({
@@ -77,12 +77,13 @@ export function InventoryDamagesNewScreen() {
         const list = rows ?? [];
         setBranches(list);
         setBranchId(
-          globalBranchId ||
-            (!isOrgWide() && user?.branch_id != null
+          isOrgAdmin?.()
+            ? globalBranchId || (list.length === 1 ? String(list[0].id) : "")
+            : user?.branch_id != null
               ? String(user.branch_id)
               : list.length === 1
                 ? String(list[0].id)
-                : ""),
+                : "",
         );
       })
       .catch(() => {
@@ -91,10 +92,10 @@ export function InventoryDamagesNewScreen() {
     return () => {
       cancelled = true;
     };
-  }, [globalBranchId, isOrgWide, user?.organization_id, user?.branch_id]);
+  }, [globalBranchId, isOrgAdmin, user?.organization_id, user?.branch_id]);
 
   const { uomById } = useInventoryCatalogMaps(uoms);
-  const canPickBranch = typeof isOrgWide === "function" ? isOrgWide() : !user?.branch_id;
+  const canPickBranch = Boolean(isOrgAdmin?.());
 
   function addProduct(product) {
     const code = product.product_code;
@@ -173,26 +174,34 @@ export function InventoryDamagesNewScreen() {
         className="space-y-5 theme-panel rounded-xl border p-6 shadow-sm"
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          {canPickBranch && branches.length > 1 ? <Field label="Branch">
-            <SearchableSelect
-              className={inputClassName()}
-              value={branchId}
-              onChange={(v) => {
-                setBranchId(v);
-                setLines([]);
-              }}
-              disabled={!canPickBranch && Boolean(user?.branch_id)}
-              required
-              placeholder="Select branch…"
-              options={[
-                { value: "", label: "Select branch…" },
-                ...branches.map((b) => ({
-                  value: String(b.id),
-                  label: b.branch_name ?? b.name ?? b.branch_code ?? `Branch ${b.id}`,
-                })),
-              ]}
-            />
-          </Field> : null}
+          {branches.length > 0 ? (
+            <Field label="Branch">
+              {canPickBranch && branches.length > 1 ? (
+                <SearchableSelect
+                  className={inputClassName()}
+                  value={branchId}
+                  onChange={(v) => {
+                    setBranchId(v);
+                    setLines([]);
+                  }}
+                  required
+                  placeholder="Select branch…"
+                  options={[
+                    { value: "", label: "Select branch…" },
+                    ...branches.map((b) => ({
+                      value: String(b.id),
+                      label: b.branch_name ?? b.name ?? b.branch_code ?? `Branch ${b.id}`,
+                    })),
+                  ]}
+                />
+              ) : (
+                <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                  {branches.find((branch) => String(branch.id) === String(branchId))?.branch_name ??
+                    (branchId ? `Branch #${branchId}` : "Assigned branch")}
+                </p>
+              )}
+            </Field>
+          ) : null}
           <Field label="Reason">
             <input
               className={inputClassName()}

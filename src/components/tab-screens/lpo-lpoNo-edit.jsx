@@ -21,7 +21,7 @@ import {
 
 export function LpoLpoNoEditScreen() {
   const params = useParams();
-  const { user, isOrgWide } = useAuth();
+  const { user, isOrgWide, isOrgAdmin } = useAuth();
   const lpoNo = params.lpoNo;
   const { exitTo } = useTabFormExit(tabEditTitle("purchase order", `PO-${lpoNo}`));
 
@@ -127,7 +127,7 @@ export function LpoLpoNoEditScreen() {
           onChange={setForm}
           suppliers={suppliers}
           branches={branches}
-          canSelectBranch={isOrgWide()}
+          canSelectBranch={Boolean(isOrgAdmin?.())}
           uomById={uomById}
           vatById={vatById}
           branchAddress={branchAddress}

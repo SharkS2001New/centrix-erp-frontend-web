@@ -37,7 +37,7 @@ import {
 const CACHE_SLOT = "custom-report";
 
 export function CustomReportScreen({ templateId }) {
-  const { user, organization, capabilities, hasPermission, hasNavPermission, isModuleEnabled, isSuperAdmin } =
+  const { user, organization, capabilities, hasPermission, hasNavPermission, isModuleEnabled, isSuperAdmin, isOrgAdmin } =
     useAuth();
   const { paneHref } = useTabPaneActive();
   const workspaceId =
@@ -325,7 +325,7 @@ export function CustomReportScreen({ templateId }) {
         onFilter={applyFilters}
         onReset={resetFilters}
         loading={loading}
-        showBranchFilter={multiBranch}
+        showBranchFilter={multiBranch && Boolean(isOrgAdmin?.())}
       />
 
       {!loading ? <ReportKpiGrid items={kpis} /> : null}

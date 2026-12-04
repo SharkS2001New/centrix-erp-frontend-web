@@ -21,8 +21,8 @@ export function activeProductBranches(branches) {
   );
 }
 
-export function canSelectProductCatalogScope(isOrgWide, branches) {
-  return Boolean(isOrgWide && activeProductBranches(branches).length > 1);
+export function canSelectProductCatalogScope(canSwitchBranches, branches) {
+  return Boolean(canSwitchBranches && activeProductBranches(branches).length > 1);
 }
 
 export function productScopeLabel(product) {
@@ -47,17 +47,18 @@ export function defaultProductBranchId(
   globalBranchId = selectedGlobalBranchId(),
 ) {
   const list = activeProductBranches(branches);
+  const isAdmin = Boolean(user?.is_admin || user?.is_super_admin);
   const orgWide =
-    Boolean(user?.is_admin || user?.is_super_admin) ||
+    isAdmin ||
     (capabilities?.access_scope ?? user?.access_scope ?? "org") === "org";
-  if (globalBranchId && list.some((branch) => String(branch.id) === String(globalBranchId))) {
+  if (isAdmin && globalBranchId && list.some((branch) => String(branch.id) === String(globalBranchId))) {
     return String(globalBranchId);
   }
-  if (!orgWide && user?.branch_id) {
+  if (!isAdmin && user?.branch_id != null) {
     return String(user.branch_id);
   }
   if (list.length === 1) return String(list[0].id);
-  if (orgWide && list.length > 1) {
+  if (isAdmin && orgWide && list.length > 1) {
     return "";
   }
   const meta = catalogMetaFromCapabilities(capabilities);
