@@ -453,7 +453,7 @@ export function buildOrderContextMenuItems({
   onConvertToPaid,
   onConvertToUnpaid,
   includePrint = true,
-  hasExternalPos = false,
+  orderDocumentType = "receipt",
   disableWorkflowActions = false,
 }) {
   const items = [
@@ -525,7 +525,7 @@ export function buildOrderContextMenuItems({
     });
   }
   if (includePrint && isPrintInvoiceVisible(sale, capabilities)) {
-    if (hasExternalPos) {
+    if (orderDocumentType === "receipt" || orderDocumentType === "both") {
       items.push({
         key: "print-thermal",
         label: "Print (Thermal)",
@@ -535,18 +535,10 @@ export function buildOrderContextMenuItems({
         detach: true,
         onClick: onPrintThermal,
       });
+    }
+    if (orderDocumentType === "invoice" || orderDocumentType === "both") {
       items.push({
         key: "print-a4",
-        label: "Print A4 Invoice",
-        processingLabel: "Printing…",
-        icon: "print",
-        disabled: busy,
-        detach: true,
-        onClick: onPrintA4,
-      });
-    } else {
-      items.push({
-        key: "print",
         label: "Print A4 Invoice",
         processingLabel: "Printing…",
         icon: "print",

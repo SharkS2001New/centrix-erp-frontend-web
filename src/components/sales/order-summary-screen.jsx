@@ -780,7 +780,6 @@ export function OrderSummaryScreen({ saleId, backHref = "/sales/orders" }) {
 
     const cachedType = defaultOrderListPrintDocumentType(
       capabilities?.module_settings,
-      capabilities,
     );
     const printWindow = openSaleOrderPrintWindow(cachedType);
     if (isSaleOrderBrowserPrintWindowRequired(cachedType) && !printWindow) {
@@ -950,7 +949,7 @@ export function OrderSummaryScreen({ saleId, backHref = "/sales/orders" }) {
     fulfillment.requestTransition(sale, targetStatus);
   }
 
-  const printLabel = orderDocumentPrintLabel(capabilities?.module_settings, capabilities);
+  const printLabel = orderDocumentPrintLabel(capabilities?.module_settings);
   const showDiscountColumn = shouldShowSalesDiscountColumn(capabilities?.module_settings);
   const createReturnHref =
     sale?.id && isCustomerReturnAllowedForOrder(sale, capabilities)

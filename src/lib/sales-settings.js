@@ -1279,27 +1279,22 @@ export function resolveOrderPrintDocumentType(moduleSettings, explicitType) {
   return configured;
 }
 
-export function orderDocumentPrintLabel(moduleSettings, capabilities = null) {
-  const hasExternalPos = Boolean(capabilities?.modules?.["sales.pos"]);
-  if (!hasExternalPos) {
-    return "Print A4 Invoice";
-  }
+export function orderDocumentPrintLabel(moduleSettings) {
   const type = getOrderDocumentType(moduleSettings);
   if (type === "both") return "Print";
   if (type === "invoice") return "Print A4 Invoice";
   return "Print receipt";
 }
 
-/** Orders list / row print — A4 invoice unless External POS is enabled. */
-export function defaultOrderListPrintDocumentType(moduleSettings, capabilities) {
-  if (!capabilities?.modules?.["sales.pos"]) {
-    return "invoice";
-  }
-  return resolveOrderPrintDocumentType(moduleSettings) ?? "receipt";
+/** Orders list / row print follows the configured order document format. */
+export function defaultOrderListPrintDocumentType(moduleSettings) {
+  return getOrderDocumentType(moduleSettings);
 }
 
-export function orderListPrintAriaLabel(capabilities) {
-  return capabilities?.modules?.["sales.pos"] ? "Print receipt" : "Print A4 Invoice";
+export function orderListPrintAriaLabel(moduleSettings) {
+  const type = getOrderDocumentType(moduleSettings);
+  if (type === "both") return "Choose print format";
+  return type === "receipt" ? "Print receipt" : "Print A4 Invoice";
 }
 
 export function orderDocumentTitle(moduleSettings, documentType = null) {

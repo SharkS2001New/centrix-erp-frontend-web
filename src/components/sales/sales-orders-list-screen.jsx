@@ -80,12 +80,12 @@ import { businessTerminology } from "@/lib/business-terminology";
 function loadSaleOrderPrint() {
   return import("@/components/sales/sale-order-print");
 }
-import { isExternalPosEnabled } from "@/lib/nav-feature-gates";
 import { isPlatformWhatsappEnabled } from "@/lib/platform-org-features";
 import { routeOrderSourcesText } from "@/lib/distribution-settings";
 import {
   ORDER_LIST_COLUMN_OPTIONS,
   defaultOrderListPrintDocumentType,
+  getOrderDocumentType,
   getOrdersListVisibleColumns,
   getOrdersListSort,
   isOrgMobileSalesEnabled,
@@ -1645,7 +1645,6 @@ export default function SalesOrdersListScreen({
     try {
       let documentType = defaultOrderListPrintDocumentType(
         capabilities?.module_settings,
-        capabilities,
       );
       if (!documentType || documentType === "both") {
         const { resolveOrderPrintType } = await loadSaleOrderPrint();
@@ -1695,14 +1694,27 @@ export default function SalesOrdersListScreen({
             ? appliedFromDate
             : `${appliedFromDate} → ${appliedToDate}`
           : "the selected dates";
+      const configuredDocumentType = defaultOrderListPrintDocumentType(
+        capabilities?.module_settings,
+      );
+      const configuredFormatLabel =
+        configuredDocumentType === "invoice" ? "A4 invoice" : "thermal receipt";
 
       setBatchBusy(null);
       const ok = await confirm({
         title: "Print all orders",
         message:
           printable.length === 1
-            ? `Print 1 order for ${dateLabel} with the current filters? You will choose thermal or A4 next.`
-            : `Print ${printable.length} orders for ${dateLabel} with the current filters? You will choose thermal or A4 next.`,
+            ? `Print 1 order for ${dateLabel} with the current filters? ${
+                configuredDocumentType === "both"
+                  ? "You will choose thermal or A4 next."
+                  : `The configured ${configuredFormatLabel} will be used.`
+              }`
+            : `Print ${printable.length} orders for ${dateLabel} with the current filters? ${
+                configuredDocumentType === "both"
+                  ? "You will choose thermal or A4 next."
+                  : `The configured ${configuredFormatLabel} will be used.`
+              }`,
         confirmLabel: printable.length === 1 ? "Continue" : `Continue (${printable.length})`,
       });
       if (!ok) {
@@ -1710,7 +1722,10 @@ export default function SalesOrdersListScreen({
         return;
       }
 
-      const documentType = await requestOrderPrintType();
+      const documentType =
+        configuredDocumentType === "both"
+          ? await requestOrderPrintType()
+          : configuredDocumentType;
       if (!documentType) {
         setActionMessage(null);
         return;
@@ -1852,8 +1867,10 @@ export default function SalesOrdersListScreen({
     void expandAllOnPage(pageSlice);
   }
 
-  const hasExternalPos = useMemo(() => isExternalPosEnabled(capabilities), [capabilities]);
-  const orderPrintAriaLabel = useMemo(() => orderListPrintAriaLabel(capabilities), [capabilities]);
+  const orderPrintAriaLabel = useMemo(
+    () => orderListPrintAriaLabel(capabilities?.module_settings),
+    [capabilities?.module_settings],
+  );
 
   const printJobBusy = isPrintBatchBusy(batchBusy);
   const blockingBatchBusy = Boolean(batchBusy) && !printJobBusy;
@@ -1871,7 +1888,7 @@ export default function SalesOrdersListScreen({
       capabilities,
       busy: transitionBusyId === sale.id || fulfillment.busy,
       includePrint: contextMenu.includePrint !== false,
-      hasExternalPos,
+      orderDocumentType: getOrderDocumentType(capabilities?.module_settings),
       canEdit: isOrderEditActionVisible(sale, workflow, capabilities),
       canReturn: isCustomerReturnAllowedForOrder(sale, capabilities),
       balanceDue: saleBalanceDue(sale),
@@ -1913,7 +1930,7 @@ export default function SalesOrdersListScreen({
           ? null
           : () => void handleAdvance(sale, "cancelled"),
     });
-  }, [contextMenu, capabilities, transitionBusyId, fulfillment.busy, hasExternalPos, routeOrdersOnly, paymentQueueSlug, router, canCollectPayments, hasPermission]);
+  }, [contextMenu, capabilities, transitionBusyId, fulfillment.busy, routeOrdersOnly, paymentQueueSlug, router, canCollectPayments, hasPermission]);
 
   useEffect(() => {
     setPage(1);

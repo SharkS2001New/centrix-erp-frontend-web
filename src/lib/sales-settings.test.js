@@ -3,7 +3,10 @@ import {
   applyDiscountApprovalFormUpdates,
   canApproveDiscountRequests,
   defaultBackofficeCheckoutOnCreate,
+  defaultOrderListPrintDocumentType,
   getCheckoutPaymentConfig,
+  orderDocumentPrintLabel,
+  orderListPrintAriaLabel,
   getPosSalesConfig,
   isDiscountApprovalEnabled,
   isDiscountApprovalEnabledForChannel,
@@ -31,6 +34,25 @@ import {
   sanitizeSalesOrganizationFormForModules,
   posChannelFromStockSource,
 } from "@/lib/sales-settings";
+
+describe("order print format", () => {
+  it("uses the configured thermal format without requiring External POS", () => {
+    const settings = { sales: { order_document_type: "receipt" } };
+    const capabilities = { modules: { "sales.pos": false } };
+
+    expect(defaultOrderListPrintDocumentType(settings, capabilities)).toBe("receipt");
+    expect(orderDocumentPrintLabel(settings, capabilities)).toBe("Print receipt");
+    expect(orderListPrintAriaLabel(settings)).toBe("Print receipt");
+  });
+
+  it("offers both formats when both are configured", () => {
+    const settings = { sales: { order_document_type: "both" } };
+
+    expect(defaultOrderListPrintDocumentType(settings)).toBe("both");
+    expect(orderDocumentPrintLabel(settings)).toBe("Print");
+    expect(orderListPrintAriaLabel(settings)).toBe("Choose print format");
+  });
+});
 
 describe("organization shop debtors setting", () => {
   it("defaults on for existing organizations and preserves an explicit off value", () => {
