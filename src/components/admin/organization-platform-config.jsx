@@ -2114,6 +2114,7 @@ export function OrganizationConfigTabs({
   organization,
   organizationId,
   isActive,
+  billingCyclePreference,
   onStatusChange,
   adminPanel,
 }) {
@@ -2224,6 +2225,7 @@ export function OrganizationConfigTabs({
         <OrganizationStatusPanel
           organization={organization}
           isActive={isActive}
+          billingCyclePreference={billingCyclePreference}
           onChange={onStatusChange}
         />
       ) : null}
@@ -3434,8 +3436,18 @@ function OrganizationUserRow({
   );
 }
 
-export function OrganizationStatusPanel({ organization, isActive: isActiveProp, onChange }) {
+export function OrganizationStatusPanel({
+  organization,
+  isActive: isActiveProp,
+  billingCyclePreference: billingCyclePreferenceProp,
+  onChange,
+}) {
   const isActive = isActiveProp ?? organization?.is_active !== false;
+  const billingCyclePreference =
+    billingCyclePreferenceProp ??
+    (["monthly", "yearly"].includes(organization?.billing_cycle_preference)
+      ? organization.billing_cycle_preference
+      : "both");
   const organizationId = organization?.id;
 
   return (
@@ -3460,6 +3472,30 @@ export function OrganizationStatusPanel({ organization, isActive: isActiveProp, 
               ? "Users can sign in normally."
               : "All users are signed out and cannot sign in until you re-enable this organization."}
           </span>
+        </span>
+      </label>
+    </PlatformFormSection>
+
+    <PlatformFormSection
+      title="Billing cycle restriction"
+      description="Choose which billing cycle this organization can use for subscription checkout."
+    >
+      <label className="block max-w-md">
+        <span className="text-xs font-medium text-slate-600">Allowed billing cycle</span>
+        <select
+          className={inputClass}
+          value={billingCyclePreference}
+          onChange={(event) =>
+            onChange?.({ billing_cycle_preference: event.target.value })
+          }
+        >
+          <option value="both">Monthly or yearly (not locked)</option>
+          <option value="monthly">Monthly only</option>
+          <option value="yearly">Yearly only</option>
+        </select>
+        <span className="mt-1 block text-xs text-slate-500">
+          Select monthly or yearly to lock this organization to that cycle. Existing subscriptions are not changed.
+          Save configuration to apply.
         </span>
       </label>
     </PlatformFormSection>

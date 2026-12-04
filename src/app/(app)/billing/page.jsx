@@ -6,7 +6,7 @@ import { apiRequest, ApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/auth-context";
 import { CatalogPageShell } from "@/components/catalog/catalog-shared";
 import { formatBillingDate, formatBillingMoney, planModuleLabels } from "@/lib/platform-billing";
-import { licenseAccessMode, rememberLicenceReturn, subscriptionRenewalOpen } from "@/lib/organization-license";
+import { licenseAccessMode, normalizeAvailableBillingCycles, rememberLicenceReturn, subscriptionRenewalOpen } from "@/lib/organization-license";
 
 function money(amount, currency = "KES") {
   if (amount == null || amount === "") return "Price not published";
@@ -38,9 +38,17 @@ export default function OrganizationBillingPage() {
 
   const license = payload?.license ?? organizationLicense;
   const mode = licenseAccessMode(license);
+  const availableBillingCycles = normalizeAvailableBillingCycles({
+    billing_cycle_preference:
+      payload?.billing_cycle_preference ?? license?.billing_cycle_preference,
+    available_billing_cycles:
+      payload?.available_billing_cycles ?? license?.available_billing_cycles,
+  });
+  const canBillMonthly = availableBillingCycles.includes("monthly");
+  const canBillYearly = availableBillingCycles.includes("yearly");
   const plans = Array.isArray(payload?.plans) ? payload.plans : [];
-  const monthlyPlans = plans.filter((plan) => Number(plan.monthly_price) > 0);
-  const annualPlans = plans.filter((plan) => Number(plan.yearly_price) > 0);
+  const monthlyPlans = canBillMonthly ? plans.filter((plan) => Number(plan.monthly_price) > 0) : [];
+  const annualPlans = canBillYearly ? plans.filter((plan) => Number(plan.yearly_price) > 0) : [];
   const subscription = payload?.subscription;
   const usage = payload?.usage ?? { users: 0, branches: 0 };
   const invoices = Array.isArray(payload?.invoices) ? payload.invoices : [];
@@ -76,25 +84,31 @@ export default function OrganizationBillingPage() {
           />
         ) : (
         <div className="space-y-6">
-          <section className="grid gap-4 lg:grid-cols-2">
-            <ModelCard
-              title="Monthly"
-              active={activeModel === "monthly"}
-              price={monthlyPlans[0] ? money(monthlyPlans[0].monthly_price, monthlyPlans[0].currency) : "No monthly plan"}
-              period={monthlyPlans.length > 1 ? `${monthlyPlans.length} published plans` : "per month"}
-              summary={monthlyPlans[0]?.description || "A monthly plan keeps Centrix open for the features published on that plan."}
-              points={planPoints(monthlyPlans)}
-              action="Choose a monthly plan"
-            />
-            <ModelCard
-              title="Annual"
-              active={activeModel === "annual"}
-              price={annualPlans[0] ? money(annualPlans[0].yearly_price, annualPlans[0].currency) : "No yearly price"}
-              period="per year"
-              summary="A yearly price is taken from a published plan."
-              points={planPoints(annualPlans, "yearly_price")}
-              action="Choose a yearly plan"
-            />
+          <section className={`grid gap-4 ${canBillMonthly && canBillYearly ? "lg:grid-cols-2" : ""}`}>
+            {canBillMonthly ? (
+              <ModelCard
+                title="Monthly"
+                billing="monthly"
+                active={activeModel === "monthly"}
+                price={monthlyPlans[0] ? money(monthlyPlans[0].monthly_price, monthlyPlans[0].currency) : "No monthly plan"}
+                period={monthlyPlans.length > 1 ? `${monthlyPlans.length} published plans` : "per month"}
+                summary={monthlyPlans[0]?.description || "A monthly plan keeps Centrix open for the features published on that plan."}
+                points={planPoints(monthlyPlans)}
+                action="Choose a monthly plan"
+              />
+            ) : null}
+            {canBillYearly ? (
+              <ModelCard
+                title="Annual"
+                billing="yearly"
+                active={activeModel === "annual"}
+                price={annualPlans[0] ? money(annualPlans[0].yearly_price, annualPlans[0].currency) : "No yearly price"}
+                period="per year"
+                summary="A yearly price is taken from a published plan."
+                points={planPoints(annualPlans, "yearly_price")}
+                action="Choose a yearly plan"
+              />
+            ) : null}
           </section>
 
           <section className="theme-panel rounded-xl border shadow-sm">
@@ -253,7 +267,7 @@ function planPoints(plans, priceKey = "monthly_price") {
   return plans.slice(0, 4).map((plan) => `${plan.name} · ${money(plan[priceKey], plan.currency)}`);
 }
 
-function ModelCard({ title, price, period, summary, points, action, active }) {
+function ModelCard({ title, billing, price, period, summary, points, action, active }) {
   return (
     <article className={`theme-panel flex flex-col rounded-xl border p-5 shadow-sm ${active ? "ring-2 ring-[#185FA5]" : ""}`}>
       <div className="flex items-center justify-between gap-2">
@@ -268,7 +282,7 @@ function ModelCard({ title, price, period, summary, points, action, active }) {
           <li key={point}>{point}</li>
         ))}
       </ul>
-      <Link href="/subscribe" onClick={() => rememberLicenceReturn("/billing")} className="theme-primary-btn mt-4 inline-flex w-fit items-center rounded-lg px-4 py-2 text-sm font-medium">
+      <Link href={`/subscribe?billing=${billing}`} onClick={() => rememberLicenceReturn("/billing")} className="theme-primary-btn mt-4 inline-flex w-fit items-center rounded-lg px-4 py-2 text-sm font-medium">
         {action}
       </Link>
     </article>

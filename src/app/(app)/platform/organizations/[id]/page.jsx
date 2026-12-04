@@ -54,6 +54,7 @@ export default function ManageOrganizationPage() {
   const [payrollPlatform, setPayrollPlatform] = useState(null);
   const [orgActive, setOrgActive] = useState(true);
   const [orgLive, setOrgLive] = useState(false);
+  const [billingCyclePreference, setBillingCyclePreference] = useState("both");
 
   const [orgName, setOrgName] = useState("");
   const [orgEmail, setOrgEmail] = useState("");
@@ -113,6 +114,11 @@ export default function ManageOrganizationPage() {
       setPayrollPlatform(payrollPlatformFromApi(orgRes.payroll_platform));
       setOrgActive(org.is_active !== false);
       setOrgLive(org.is_live === true);
+      setBillingCyclePreference(
+        ["monthly", "yearly"].includes(org.billing_cycle_preference)
+          ? org.billing_cycle_preference
+          : "both",
+      );
       setOrgName(org.org_name ?? "");
       setOrgEmail(org.org_email ?? "");
       setPrimaryTel(org.primary_tel ?? "");
@@ -220,6 +226,7 @@ export default function ManageOrganizationPage() {
           sales_platform: salesPlatform,
           payroll_platform: payrollPlatformToApi(payrollPlatform ?? defaultPayrollPlatformState()),
           is_active: orgActive,
+          billing_cycle_preference: billingCyclePreference,
           // Applications payload is the org customization; never wipe from setup type on save.
           apply_setup_defaults: false,
         },
@@ -233,6 +240,11 @@ export default function ManageOrganizationPage() {
       setSalesPlatform(salesPlatformFromApi(res.sales_platform));
       setPayrollPlatform(payrollPlatformFromApi(res.payroll_platform));
       setOrgActive(org?.is_active !== false);
+      setBillingCyclePreference(
+        ["monthly", "yearly"].includes(org?.billing_cycle_preference)
+          ? org.billing_cycle_preference
+          : billingCyclePreference,
+      );
       setOrgName(org?.org_name ?? orgName);
       setOrgEmail(org?.org_email ?? orgEmail);
       setPrimaryTel(org?.primary_tel ?? primaryTel);
@@ -567,7 +579,13 @@ export default function ManageOrganizationPage() {
               organization={organization}
               organizationId={orgId}
               isActive={orgActive}
-              onStatusChange={({ is_active }) => setOrgActive(is_active)}
+              billingCyclePreference={billingCyclePreference}
+              onStatusChange={({ is_active, billing_cycle_preference: nextBillingCyclePreference }) => {
+                if (typeof is_active === "boolean") setOrgActive(is_active);
+                if (["both", "monthly", "yearly"].includes(nextBillingCyclePreference)) {
+                  setBillingCyclePreference(nextBillingCyclePreference);
+                }
+              }}
             />
 
             <div className="flex flex-wrap gap-3">

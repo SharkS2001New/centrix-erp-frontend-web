@@ -78,6 +78,32 @@ describe("organization license", () => {
     expect(isLicenseExpiringSoon(yearlyNotSoon)).toBe(false);
   });
 
+  it("preserves organization billing-cycle restrictions for the frontend", () => {
+    const monthly = resolveOrganizationLicense({
+      license: {
+        status: "active",
+        billing_cycle_preference: "monthly",
+        available_billing_cycles: ["monthly", "yearly"],
+      },
+    });
+    const yearly = resolveOrganizationLicense({
+      license: {
+        status: "active",
+        billing_cycle_preference: "yearly",
+        available_billing_cycles: ["monthly", "yearly"],
+      },
+    });
+    const unrestricted = resolveOrganizationLicense({
+      license: {
+        status: "active",
+      },
+    });
+
+    expect(monthly.available_billing_cycles).toEqual(["monthly"]);
+    expect(yearly.available_billing_cycles).toEqual(["yearly"]);
+    expect(unrestricted.available_billing_cycles).toEqual(["monthly", "yearly"]);
+  });
+
   it("opens renewal during the final 30 days for a paid monthly subscription", () => {
     const expires = new Date(Date.now() + 25 * 86400000).toISOString();
     const license = resolveOrganizationLicense({

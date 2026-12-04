@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, LogOut } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
 import { apiRequest, ApiError } from "@/lib/api";
 import { formatBillingMoney } from "@/lib/platform-billing";
-import { dismissLicenseWarning, freePlanHome, isFreePlanPath, licenceNeedsPayment, licenseAccessMode, requiresPaymentOnly, subscriptionRenewalOpen, takeLicenceReturnPath } from "@/lib/organization-license";
+import { dismissLicenseWarning, freePlanHome, isFreePlanPath, licenceNeedsPayment, licenseAccessMode, normalizeAvailableBillingCycles, requiresPaymentOnly, subscriptionRenewalOpen, takeLicenceReturnPath } from "@/lib/organization-license";
 import { resolveHomePath } from "@/lib/access-control";
 import { getStoredWorkspace } from "@/lib/auth-storage";
 import { isTerminalWorkspace, workspaceHomePath } from "@/lib/workspaces";
@@ -36,6 +36,12 @@ function renewalCharge(license) {
       ],
     },
   };
+}
+
+function billingCycleForBilling(billing) {
+  if (billing === "monthly" || billing === "prepaid") return "monthly";
+  if (billing === "yearly" || billing === "installment") return "yearly";
+  return null;
 }
 
 function getPaymentSteps(instructions, fallback) {
@@ -96,13 +102,23 @@ export default function SubscribePage({ presentation = "page", locked = false })
   const mode = licenseAccessMode(organizationLicense);
   const plans = Array.isArray(organizationLicense?.plans) ? organizationLicense.plans : EMPTY_PLANS;
   const discount = organizationLicense?.duration_discount ?? DEFAULT_DISCOUNT;
+  const [billingPolicy, setBillingPolicy] = useState(null);
+  const [billingPolicyLoaded, setBillingPolicyLoaded] = useState(false);
+  const availableBillingCycles = useMemo(
+    () => normalizeAvailableBillingCycles(billingPolicy ?? organizationLicense),
+    [billingPolicy, organizationLicense],
+  );
   const renewOpen = canPay && subscriptionRenewalOpen(organizationLicense);
   const renewRequested = searchParams.get("renew") === "1";
   const autoRenewExpired = mode === "expired" && renewOpen && !requestedPlanId;
   const [charge, setCharge] = useState(() => (
     (renewRequested && renewOpen) || autoRenewExpired ? renewalCharge(organizationLicense) : null
   ));
-  const [yearly, setYearly] = useState(false);
+  const [yearly, setYearly] = useState(() => requestedBilling === "yearly" || requestedBilling === "installment");
+  const selectedYearly =
+    availableBillingCycles.length === 1
+      ? availableBillingCycles[0] === "yearly"
+      : yearly;
   const [quoteNotice, setQuoteNotice] = useState("");
   const [step, setStep] = useState((renewRequested && renewOpen) || autoRenewExpired ? "checkout" : "plans");
   const [phone, setPhone] = useState(user?.phone || organizationLicense?.paybill?.account_phone || "");
@@ -123,12 +139,26 @@ export default function SubscribePage({ presentation = "page", locked = false })
   const stkPromptInFlight = useRef(false);
 
   useEffect(() => {
-    if (!requestedPlanId || purchaseIntentHandled.current || !canPay || plans.length === 0) return;
+    if (
+      !requestedPlanId
+      || purchaseIntentHandled.current
+      || !canPay
+      || !billingPolicyLoaded
+      || plans.length === 0
+    ) return;
 
     const plan = plans.find((item) => Number(item.id) === requestedPlanId);
     if (!plan) {
       purchaseIntentHandled.current = true;
       setNotice("That plan is not available for this organisation. Choose a plan below.");
+      return;
+    }
+
+    const requestedCycle = billingCycleForBilling(requestedBilling);
+    if (requestedCycle && !availableBillingCycles.includes(requestedCycle)) {
+      purchaseIntentHandled.current = true;
+      setYearly(requestedCycle === "yearly");
+      setNotice(`This organization is restricted to ${availableBillingCycles[0]} billing. Choose an available package.`);
       return;
     }
 
@@ -153,14 +183,30 @@ export default function SubscribePage({ presentation = "page", locked = false })
     } else {
       setNotice("That billing option is no longer available for this plan. Choose another option below.");
     }
-  }, [canPay, discount, plans, requestedBilling, requestedPlanId]);
+  }, [
+    availableBillingCycles,
+    billingPolicyLoaded,
+    canPay,
+    discount,
+    plans,
+    requestedBilling,
+    requestedPlanId,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
+    setBillingPolicyLoaded(false);
     apiRequest("/erp/organization/billing?payment_options=1", { loading: false })
       .then((res) => {
         if (cancelled) return;
         const billing = res.data ?? {};
+        setBillingPolicy({
+          billing_cycle_preference:
+            billing.billing_cycle_preference ?? organizationLicense?.billing_cycle_preference,
+          available_billing_cycles:
+            billing.available_billing_cycles ?? organizationLicense?.available_billing_cycles,
+        });
+        setBillingPolicyLoaded(true);
         const paybillDetails = billing.paybill ?? organizationLicense?.paybill ?? null;
         const equityDetails = billing.equity ?? null;
         const configuredMethods = billing.payment_methods ?? {};
@@ -185,6 +231,7 @@ export default function SubscribePage({ presentation = "page", locked = false })
       })
       .catch((err) => {
         if (!cancelled) {
+          setBillingPolicyLoaded(true);
           setNotice(err instanceof ApiError ? err.message : "Could not load payment options.");
           setPaymentMethods({
             mpesa_manual: Boolean(organizationLicense?.paybill?.short_code),
@@ -197,7 +244,11 @@ export default function SubscribePage({ presentation = "page", locked = false })
     return () => {
       cancelled = true;
     };
-  }, [organizationLicense?.paybill]);
+  }, [
+    organizationLicense?.available_billing_cycles,
+    organizationLicense?.billing_cycle_preference,
+    organizationLicense?.paybill,
+  ]);
 
   const due = Number(charge?.amount) || 0;
   const paybill = organizationLicense?.paybill;
@@ -565,6 +616,11 @@ export default function SubscribePage({ presentation = "page", locked = false })
 
   function openCheckout(offer) {
     if (!offer) return;
+    const offerCycle = billingCycleForBilling(offer.billing);
+    if (offerCycle && !availableBillingCycles.includes(offerCycle)) {
+      setNotice(`This organization is restricted to ${availableBillingCycles[0]} billing.`);
+      return;
+    }
     setCharge(offer);
     setNotice("");
     setStep("checkout");
@@ -672,8 +728,9 @@ export default function SubscribePage({ presentation = "page", locked = false })
             plans={plans}
             discount={discount}
             forPos={forPos}
-            yearly={yearly}
+            yearly={selectedYearly}
             setYearly={setYearly}
+            availableBillingCycles={availableBillingCycles}
             mode={mode}
             currentName={mode === "full" || mode === "trial" ? organizationLicense?.plan_name || "" : ""}
             currentPlanId={mode === "full" || mode === "trial" ? organizationLicense?.plan_id || null : null}
@@ -699,6 +756,7 @@ function PlansStep({
   discount,
   yearly = false,
   setYearly,
+  availableBillingCycles = ["monthly", "yearly"],
   mode,
   currentName,
   currentPlanId = null,
@@ -713,8 +771,16 @@ function PlansStep({
   quoteNotice,
   forPos = false,
 }) {
-  const monthlyPlans = plans.filter((plan) => plan.interval !== "yearly" && Number(plan.monthly_price) > 0);
-  const yearlyPlans = plans.filter((plan) => plan.interval === "yearly" && Number(plan.yearly_price) > 0);
+  const canBillMonthly = availableBillingCycles.includes("monthly");
+  const canBillYearly = availableBillingCycles.includes("yearly");
+  const selectedYearly = canBillYearly && (!canBillMonthly || yearly);
+  const showBillingSwitch = canBillMonthly && canBillYearly;
+  const monthlyPlans = canBillMonthly
+    ? plans.filter((plan) => plan.interval !== "yearly" && Number(plan.monthly_price) > 0)
+    : [];
+  const yearlyPlans = canBillYearly
+    ? plans.filter((plan) => plan.interval === "yearly" && Number(plan.yearly_price) > 0)
+    : [];
   const prepaid = monthlyPlans.map((plan) => prepaidOffer(plan, discount));
   const once = yearlyPlans.filter((plan) => plan.yearly_billing !== "subscription" && plan.yearly_billing !== "installments").map(onceOffer);
   const yearSubs = yearlyPlans.filter((plan) => plan.yearly_billing === "subscription").map((plan) => ({
@@ -725,7 +791,7 @@ function PlansStep({
     .filter((plan) => plan.yearly_billing === "installments")
     .map(installmentOffer);
   const monthly = monthlyPlans.map(monthOffer);
-  const offers = yearly ? [...prepaid, ...yearSubs, ...once, ...installments] : monthly;
+  const offers = selectedYearly ? [...prepaid, ...yearSubs, ...once, ...installments] : monthly;
   const saving = prepaid.some((offer) => offer.percent > 0);
   const quoteCard = (
     <OneTimeQuoteCard busy={quoteBusy} canPay={canPay} onQuote={onQuote} notice={quoteNotice} />
@@ -734,7 +800,7 @@ function PlansStep({
   const freeCard = <FreePlanCard pages={freePages} name={freeLabel} current={packageCurrent} />;
   const intro = mode === "expired"
     ? `Your trial or paid period has ended. This organisation is on ${freeLabel} until you choose a plan again.`
-    : yearly
+    : selectedYearly
       ? (saving
         ? "Turn Yearly on to pay for a whole year now. Duration discount is taken off where it applies."
         : "Turn Yearly on to see the price for a whole year on each package.")
@@ -743,7 +809,13 @@ function PlansStep({
   return (
     <div>
       <h1 className="theme-heading text-center text-3xl font-semibold tracking-tight">Choose a plan</h1>
-      <YearlyBillingSwitch yearly={yearly} onChange={setYearly} />
+      {showBillingSwitch ? (
+        <YearlyBillingSwitch yearly={selectedYearly} onChange={setYearly} />
+      ) : (
+        <p className="theme-subtext mx-auto mt-7 text-center text-sm">
+          Billing is restricted to {canBillYearly ? "yearly" : "monthly"} for this organization.
+        </p>
+      )}
       {forPos ? (
         <p className="theme-subtext mx-auto mt-4 max-w-2xl text-center text-sm">
           External POS needs a monthly or yearly subscription.
@@ -767,7 +839,7 @@ function PlansStep({
               trailing={quoteCard}
             />
             <p className="theme-panel theme-text-muted mx-auto max-w-lg rounded-2xl border p-4 text-center text-sm">
-              {yearly
+              {selectedYearly
                 ? "No yearly prices are published for this industry yet. A platform administrator sets the price under Self-serve plans."
                 : "No monthly plans are published for this industry yet. A platform administrator sets the price under Self-serve plans."}
             </p>

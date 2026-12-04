@@ -14,6 +14,17 @@ import { formatBillingDate } from "@/lib/platform-billing";
 /** Monthly plans and free trials warn two days before expiry. */
 export const LICENSE_WARNING_DAYS = 2;
 export const YEARLY_LICENSE_WARNING_DAYS = 7;
+const BILLING_CYCLES = ["monthly", "yearly"];
+
+export function normalizeAvailableBillingCycles(raw) {
+  const preference = String(raw?.billing_cycle_preference ?? "").toLowerCase();
+  if (BILLING_CYCLES.includes(preference)) return [preference];
+
+  const available = Array.isArray(raw?.available_billing_cycles)
+    ? [...new Set(raw.available_billing_cycles.filter((cycle) => BILLING_CYCLES.includes(cycle)))]
+    : [];
+  return available.length > 0 ? available : [...BILLING_CYCLES];
+}
 
 /** API error codes that mean the org licence is expired (web + mobile). */
 export const LICENSE_EXPIRED_API_CODES = [
@@ -132,6 +143,13 @@ export function resolveOrganizationLicense(source = null) {
   const isTrial = access === "trial" || (access == null && Boolean(raw.is_trial || status === "trialing"));
   const billingCycle =
     raw.billing_cycle === "yearly" || raw.billing_cycle === "monthly" ? raw.billing_cycle : null;
+  const billingCyclePreference = ["monthly", "yearly"].includes(raw.billing_cycle_preference)
+    ? raw.billing_cycle_preference
+    : "both";
+  const availableBillingCycles = normalizeAvailableBillingCycles({
+    billing_cycle_preference: billingCyclePreference,
+    available_billing_cycles: raw.available_billing_cycles,
+  });
   const warningDays = !isTrial && billingCycle === "yearly"
     ? YEARLY_LICENSE_WARNING_DAYS
     : LICENSE_WARNING_DAYS;
@@ -164,6 +182,8 @@ export function resolveOrganizationLicense(source = null) {
       raw.duration_discount && typeof raw.duration_discount === "object" ? raw.duration_discount : null,
     free_plan: raw.free_plan && typeof raw.free_plan === "object" ? raw.free_plan : null,
     billing_cycle: billingCycle,
+    billing_cycle_preference: billingCyclePreference,
+    available_billing_cycles: availableBillingCycles,
     plan_id: raw.plan_id != null ? Number(raw.plan_id) : null,
     renewal_amount: raw.renewal_amount != null && Number(raw.renewal_amount) > 0 ? Number(raw.renewal_amount) : null,
     currency: raw.currency ? String(raw.currency) : null,
