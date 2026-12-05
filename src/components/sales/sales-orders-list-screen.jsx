@@ -81,6 +81,7 @@ function loadSaleOrderPrint() {
   return import("@/components/sales/sale-order-print");
 }
 import { isPlatformWhatsappEnabled } from "@/lib/platform-org-features";
+import { isExternalPosEnabled } from "@/lib/nav-feature-gates";
 import { routeOrderSourcesText } from "@/lib/distribution-settings";
 import {
   ORDER_LIST_COLUMN_OPTIONS,
