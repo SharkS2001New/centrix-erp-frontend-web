@@ -388,6 +388,7 @@ export const KENYA_STATUTORY_DEDUCTIONS = [
 
 export const EMPTY_PAYROLL_RUN_FORM = {
   pay_period_id: "",
+  branch_id: "",
   run_date: new Date().toISOString().slice(0, 10),
   department_id: "",
   /** When true, every eligible employee is paid. When false, pick people to skip. */

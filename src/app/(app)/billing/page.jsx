@@ -7,6 +7,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { CatalogPageShell } from "@/components/catalog/catalog-shared";
 import { formatBillingDate, formatBillingMoney, planModuleLabels } from "@/lib/platform-billing";
 import { licenseAccessMode, normalizeAvailableBillingCycles, rememberLicenceReturn, subscriptionRenewalOpen } from "@/lib/organization-license";
+import { annualizedMonthlyOffer } from "@/components/platform/upgrade-plan-cards";
 
 function money(amount, currency = "KES") {
   if (amount == null || amount === "") return "Price not published";
@@ -49,6 +50,19 @@ export default function OrganizationBillingPage() {
   const plans = Array.isArray(payload?.plans) ? payload.plans : [];
   const monthlyPlans = canBillMonthly ? plans.filter((plan) => Number(plan.monthly_price) > 0) : [];
   const annualPlans = canBillYearly ? plans.filter((plan) => Number(plan.yearly_price) > 0) : [];
+  const yearlyLocked = canBillYearly && !canBillMonthly;
+  const durationDiscount = payload?.duration_discount ?? license?.duration_discount ?? { percent: 0, min_months: 3 };
+  const annualOptions = [
+    ...annualPlans.map((plan) => ({ plan, price: Number(plan.yearly_price) })),
+    ...(yearlyLocked
+      ? plans
+        .filter((plan) => !["annual", "yearly"].includes(plan.interval) && Number(plan.monthly_price) > 0)
+        .map((plan) => ({
+          plan,
+          price: annualizedMonthlyOffer(plan, durationDiscount).amount,
+        }))
+      : []),
+  ];
   const subscription = payload?.subscription;
   const usage = payload?.usage ?? { users: 0, branches: 0 };
   const invoices = Array.isArray(payload?.invoices) ? payload.invoices : [];
@@ -102,10 +116,14 @@ export default function OrganizationBillingPage() {
                 title="Annual"
                 billing="yearly"
                 active={activeModel === "annual"}
-                price={annualPlans[0] ? money(annualPlans[0].yearly_price, annualPlans[0].currency) : "No yearly price"}
+                price={annualOptions[0] ? money(annualOptions[0].price, annualOptions[0].plan.currency) : "No yearly price"}
                 period="per year"
-                summary="A yearly price is taken from a published plan."
-                points={planPoints(annualPlans, "yearly_price")}
+                summary={yearlyLocked
+                  ? "Monthly packages are charged upfront for 12 months. A platform administrator sets the renewal amount."
+                  : "A yearly price is taken from a published plan."}
+                points={annualOptions.length > 0
+                  ? annualOptions.slice(0, 4).map(({ plan, price: annualPrice }) => `${plan.name} · ${money(annualPrice, plan.currency)}`)
+                  : ["A platform administrator publishes this price on Self-serve plans."]}
                 action="Choose a yearly plan"
               />
             ) : null}

@@ -34,8 +34,6 @@ import {
   formatHrKesFull,
   formatPeriodRange,
   isAdminUser,
-  payPeriodRunnableToday,
-  eligiblePayPeriodsForRun,
   payrollRunCanDelete,
   payrollRunDeleteLockHint,
   payrollRunIsCompleted,
@@ -59,7 +57,12 @@ export function HrPayrollScreen({ basePath = "/hr/payroll" }) {
   const router = useRouter();
   const confirm = useConfirm();
   const { user, capabilities, hasPermission } = useAuth();
-  const { branches: scopeBranches, showBranchFilter } = useBranchScope();
+  const {
+    branches: scopeBranches,
+    effectiveBranchId,
+    lockedBranchId,
+    showBranchFilter,
+  } = useBranchScope();
   const organizationId = user?.organization_id ?? capabilities?.organization_id;
   const admin = isAdminUser(user);
   const canDeletePayrollRuns =
@@ -81,6 +84,7 @@ export function HrPayrollScreen({ basePath = "/hr/payroll" }) {
   const [refreshing, setRefreshing] = useState(false);
   const [runDrawerOpen, setRunDrawerOpen] = useState(false);
   const [runForm, setRunForm] = useState(EMPTY_PAYROLL_RUN_FORM);
+  const [runAvailablePeriods, setRunAvailablePeriods] = useState([]);
   const [runSaving, setRunSaving] = useState(false);
   const [runPreparing, setRunPreparing] = useState(false);
   const [runError, setRunError] = useState(null);
@@ -233,27 +237,14 @@ export function HrPayrollScreen({ basePath = "/hr/payroll" }) {
       ? runSchedule.enforce_month_end_run_schedule
       : hrSettings.enforce_month_end_run_schedule !== false;
 
-  const runnablePeriods = useMemo(() => {
-    const eligibleId = runSchedule?.next_eligible_period_id;
-    if (eligibleId != null) {
-      const match = orgPeriods.find((p) => Number(p.id) === Number(eligibleId));
-      if (match) return [match];
-    }
-
-    return eligiblePayPeriodsForRun(orgPeriods, {
-      runs,
-      date: new Date(),
-      graceDays,
-      scheduleEnforced,
-      runnablePeriodCodes: runSchedule?.runnable_period_codes ?? [],
-    });
-  }, [orgPeriods, runs, runSchedule, graceDays, scheduleEnforced]);
-
-  const ensurePayPeriodForRun = useCallback(async () => {
+  const ensurePayPeriodForRun = useCallback(async (branchId) => {
     if (!organizationId) {
       throw new Error("Your user account has no organization. Contact an administrator.");
     }
-    const res = await apiRequest("/pay-periods/ensure-runnable", { method: "POST" });
+    const res = await apiRequest("/pay-periods/ensure-runnable", {
+      method: "POST",
+      body: branchId ? { branch_id: Number(branchId) } : {},
+    });
     const ensured = res.data ?? res.periods ?? [];
     const schedule = res.schedule ?? runSchedule;
     setRunSchedule(schedule);
@@ -262,47 +253,22 @@ export function HrPayrollScreen({ basePath = "/hr/payroll" }) {
       for (const p of ensured) byId.set(p.id, p);
       return [...byId.values()];
     });
+    return ensured;
+  }, [organizationId, runSchedule]);
 
-    if (ensured.length > 0) {
-      return ensured;
-    }
-
-    const all = await apiRequest("/pay-periods", { searchParams: { per_page: 50 } });
-    const list = (all.data ?? []).filter(
-      (p) => Number(p.organization_id) === Number(organizationId),
-    );
-    setPeriods(list);
-
-    return eligiblePayPeriodsForRun(list, {
-      runs,
-      date: new Date(),
-      graceDays: payrollGraceDays(capabilities?.module_settings, schedule),
-      scheduleEnforced:
-        typeof schedule?.enforce_month_end_run_schedule === "boolean"
-          ? schedule.enforce_month_end_run_schedule
-          : hrSettings.enforce_month_end_run_schedule !== false,
-      runnablePeriodCodes: schedule?.runnable_period_codes ?? [],
-    });
-  }, [
-    capabilities?.module_settings,
-    hrSettings.enforce_month_end_run_schedule,
-    organizationId,
-    runSchedule,
-    runs,
-  ]);
-
-  async function openGenerateDrawer() {
-    setRunError(null);
+  async function prepareRunForBranch(branchId) {
     setRunPreparing(true);
-    setRunEmpSearch("");
+    setRunError(null);
+    setRunAvailablePeriods([]);
     try {
       const [available, empRes] = await Promise.all([
-        ensurePayPeriodForRun(),
+        ensurePayPeriodForRun(branchId),
         apiRequest("/employees", {
           searchParams: {
             per_page: 200,
             fields: "lean",
             is_active: 1,
+            ...(branchId ? { "filter[branch_id]": branchId } : {}),
           },
         }).catch(() => ({ data: [] })),
       ]);
@@ -313,30 +279,35 @@ export function HrPayrollScreen({ basePath = "/hr/payroll" }) {
           Number(e?.base_salary ?? 0) > 0,
       );
       setRunEmployees(employees);
-      setRunForm({
-        ...EMPTY_PAYROLL_RUN_FORM,
-        ...payrollRunFormDefaults(capabilities?.module_settings),
-        include_all_employees: true,
-        exclude_employee_ids: [],
+      setRunAvailablePeriods(available);
+      setRunForm((previous) => ({
+        ...previous,
         pay_period_id: String(available[0]?.id ?? ""),
-      });
-      setRunDrawerOpen(true);
-    } catch (err) {
-      // Still open the drawer so the user can see the schedule rules and why
-      // no period is selectable today (instead of a dead "Run payroll" button).
-      setRunError(null);
-      setRunForm({
-        ...EMPTY_PAYROLL_RUN_FORM,
-        ...payrollRunFormDefaults(capabilities?.module_settings),
-        include_all_employees: true,
-        exclude_employee_ids: [],
-      });
-      setRunDrawerOpen(true);
-      if (err instanceof Error && err.message) {
-        console.info("Payroll run prepare:", err.message);
-      }
+      }));
+    } catch (error) {
+      setRunError(error instanceof Error ? error.message : "Could not prepare payroll for this branch.");
     } finally {
       setRunPreparing(false);
+    }
+  }
+
+  async function openGenerateDrawer() {
+    setRunError(null);
+    setRunEmpSearch("");
+    setRunAvailablePeriods([]);
+    const branchId = showBranchFilter
+      ? branchFilter || effectiveBranchId || ""
+      : lockedBranchId || "";
+    setRunForm({
+      ...EMPTY_PAYROLL_RUN_FORM,
+      ...payrollRunFormDefaults(capabilities?.module_settings),
+      include_all_employees: true,
+      exclude_employee_ids: [],
+      branch_id: branchId,
+    });
+    setRunDrawerOpen(true);
+    if (branchId || !showBranchFilter) {
+      await prepareRunForBranch(branchId);
     }
   }
 
@@ -419,6 +390,10 @@ export function HrPayrollScreen({ basePath = "/hr/payroll" }) {
       setRunError("Please select a pay period.");
       return;
     }
+    if (showBranchFilter && !runForm.branch_id) {
+      setRunError("Please select a branch for this payroll run.");
+      return;
+    }
     const excludeIds = runForm.include_all_employees
       ? []
       : (runForm.exclude_employee_ids ?? [])
@@ -435,6 +410,7 @@ export function HrPayrollScreen({ basePath = "/hr/payroll" }) {
         method: "POST",
         body: {
           pay_period_id: Number(runForm.pay_period_id),
+          ...(runForm.branch_id ? { branch_id: Number(runForm.branch_id) } : {}),
           run_date: runForm.run_date,
           total_gross: 0,
           total_net: 0,
@@ -455,6 +431,7 @@ export function HrPayrollScreen({ basePath = "/hr/payroll" }) {
         ...EMPTY_PAYROLL_RUN_FORM,
         ...payrollRunFormDefaults(capabilities?.module_settings),
       });
+      setRunAvailablePeriods([]);
       if (created.status === "pending_approval") {
         router.push(`${basePath}/runs/${created.id}`);
         return;
@@ -765,7 +742,16 @@ export function HrPayrollScreen({ basePath = "/hr/payroll" }) {
         open={runDrawerOpen}
         onClose={() => setRunDrawerOpen(false)}
         onSubmit={(e) => {
-          if (runnablePeriods.length === 0) {
+          if (runPreparing) {
+            e.preventDefault();
+            return;
+          }
+          if (showBranchFilter && !runForm.branch_id) {
+            e.preventDefault();
+            setRunError("Please select a branch for this payroll run.");
+            return;
+          }
+          if (runAvailablePeriods.length === 0) {
             e.preventDefault();
             setRunDrawerOpen(false);
             return;
@@ -774,11 +760,52 @@ export function HrPayrollScreen({ basePath = "/hr/payroll" }) {
         }}
         saving={runSaving}
         error={runError}
-        submitLabel={runnablePeriods.length ? "Generate" : "Close"}
+        submitLabel={
+          runPreparing
+            ? "Preparing…"
+            : showBranchFilter && !runForm.branch_id
+              ? "Select branch"
+              : runAvailablePeriods.length
+                ? "Generate"
+                : "Close"
+        }
         wide
       >
+        {showBranchFilter ? (
+          <Field label="Payroll branch">
+            <SearchableSelect
+              value={runForm.branch_id}
+              onChange={(branchId) => {
+                setRunForm((previous) => ({
+                  ...previous,
+                  branch_id: branchId,
+                  pay_period_id: "",
+                  department_id: "",
+                  exclude_employee_ids: [],
+                }));
+                setRunEmployees([]);
+                setRunAvailablePeriods([]);
+                if (branchId) void prepareRunForBranch(branchId);
+              }}
+              required
+              className={inputClassName()}
+              placeholder="Select the branch for this payroll run"
+              options={[
+                { value: "", label: "Select a branch" },
+                ...scopeBranches.map((branch) => ({
+                  value: String(branch.id),
+                  label: branch.branch_name,
+                })),
+              ]}
+            />
+          </Field>
+        ) : null}
         <Field label="Pay period">
-          {runnablePeriods.length === 0 ? (
+          {showBranchFilter && !runForm.branch_id ? (
+            <p className="text-sm text-slate-500">Select a branch to load its eligible pay period.</p>
+          ) : runPreparing ? (
+            <p className="text-sm text-slate-500">Loading branch payroll data…</p>
+          ) : runAvailablePeriods.length === 0 ? (
             <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900">
               <p className="font-medium">No pay period can be processed today.</p>
               <p>
@@ -796,7 +823,7 @@ export function HrPayrollScreen({ basePath = "/hr/payroll" }) {
                 required
                 className={inputClassName()}
                 placeholder="Select the period to run"
-                options={runnablePeriods.map((p) => ({
+                options={runAvailablePeriods.map((p) => ({
                   value: String(p.id),
                   label: `${periodLabel(p)} (${formatPeriodRange(p)})`,
                 }))}

@@ -83,6 +83,14 @@ export function prepaidOffer(plan, discount) {
   };
 }
 
+export function annualizedMonthlyOffer(plan, discount) {
+  return {
+    ...prepaidOffer(plan, discount),
+    billing: "yearly",
+    kind: "year_locked",
+  };
+}
+
 export function onceOffer(plan) {
   return {
     plan,
@@ -430,7 +438,9 @@ function PlanCard({
     }`}>
       <div className="flex items-center justify-between gap-3">
         <p className="theme-subtext text-sm">
-          {offer.kind === "prepaid"
+          {offer.kind === "year_locked"
+            ? "Yearly · 12 months"
+            : offer.kind === "prepaid"
             ? "12 months"
             : offer.kind === "year_sub"
               ? "Yearly subscription"
@@ -452,7 +462,11 @@ function PlanCard({
             : yearly ? " / year" : " / month"}
         </span>
       </p>
-      {offer.kind === "prepaid" && offer.discount > 0 ? (
+      {offer.kind === "year_locked" ? (
+        <p className="theme-subtext mt-1 text-sm">
+          Renewal amount set by your platform administrator.
+        </p>
+      ) : offer.kind === "prepaid" && offer.discount > 0 ? (
         <p className="theme-subtext mt-1 text-sm">
           <span className="line-through">{formatBillingMoney(offer.gross, offer.currency)}</span>
           <span className="ml-2 text-[var(--theme-primary)]">Save {offer.percent}%</span>
@@ -505,7 +519,7 @@ function PlanCard({
 
 function cardDraft(offer, modules = []) {
   const access = initialPackageAccess(offer.plan, modules);
-  const yearly = ["once", "year_sub", "installment"].includes(offer.kind);
+  const yearly = ["once", "year_sub", "installment", "year_locked"].includes(offer.kind);
   const price = yearly ? offer.plan.yearly_price : offer.plan.monthly_price;
   const features = Array.isArray(offer.plan.feature_details) && offer.plan.feature_details.length > 0
     ? offer.plan.feature_details.map((row) => ({

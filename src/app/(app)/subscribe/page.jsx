@@ -11,7 +11,7 @@ import { resolveHomePath } from "@/lib/access-control";
 import { getStoredWorkspace } from "@/lib/auth-storage";
 import { isTerminalWorkspace, workspaceHomePath } from "@/lib/workspaces";
 import { recallWorkspaceTabLandingPath } from "@/lib/tab-workspace";
-import { featureTitle, FreePlanCard, installmentOffer, monthOffer, onceOffer, OneTimeQuoteCard, PlanGroup, prepaidOffer, YearlyBillingSwitch } from "@/components/platform/upgrade-plan-cards";
+import { annualizedMonthlyOffer, featureTitle, FreePlanCard, installmentOffer, monthOffer, onceOffer, OneTimeQuoteCard, PlanGroup, prepaidOffer, YearlyBillingSwitch } from "@/components/platform/upgrade-plan-cards";
 
 const EMPTY_PLANS = [];
 const DEFAULT_DISCOUNT = { percent: 0, min_months: 3 };
@@ -108,6 +108,8 @@ export default function SubscribePage({ presentation = "page", locked = false })
     () => normalizeAvailableBillingCycles(billingPolicy ?? organizationLicense),
     [billingPolicy, organizationLicense],
   );
+  const yearlyBillingLocked =
+    availableBillingCycles.length === 1 && availableBillingCycles[0] === "yearly";
   const renewOpen = canPay && subscriptionRenewalOpen(organizationLicense);
   const renewRequested = searchParams.get("renew") === "1";
   const autoRenewExpired = mode === "expired" && renewOpen && !requestedPlanId;
@@ -170,6 +172,13 @@ export default function SubscribePage({ presentation = "page", locked = false })
         ...onceOffer(plan),
         kind: plan.yearly_billing === "subscription" ? "year_sub" : "once",
       };
+    } else if (
+      requestedBilling === "yearly"
+      && yearlyBillingLocked
+      && Number(plan.monthly_price) > 0
+      && !["annual", "yearly"].includes(plan.interval)
+    ) {
+      offer = annualizedMonthlyOffer(plan, discount);
     } else if (requestedBilling === "installment" && Number(plan.installment_amount) > 0) {
       offer = installmentOffer(plan);
     } else if (requestedBilling === "monthly" && Number(plan.monthly_price) > 0) {
@@ -191,6 +200,7 @@ export default function SubscribePage({ presentation = "page", locked = false })
     plans,
     requestedBilling,
     requestedPlanId,
+    yearlyBillingLocked,
   ]);
 
   useEffect(() => {
@@ -775,13 +785,20 @@ function PlansStep({
   const canBillYearly = availableBillingCycles.includes("yearly");
   const selectedYearly = canBillYearly && (!canBillMonthly || yearly);
   const showBillingSwitch = canBillMonthly && canBillYearly;
-  const monthlyPlans = canBillMonthly
-    ? plans.filter((plan) => plan.interval !== "yearly" && Number(plan.monthly_price) > 0)
-    : [];
+  const monthlyCatalogPlans = plans.filter(
+    (plan) => !["annual", "yearly"].includes(plan.interval) && Number(plan.monthly_price) > 0,
+  );
+  const monthlyPlans = canBillMonthly ? monthlyCatalogPlans : [];
   const yearlyPlans = canBillYearly
-    ? plans.filter((plan) => plan.interval === "yearly" && Number(plan.yearly_price) > 0)
+    ? plans.filter((plan) => ["annual", "yearly"].includes(plan.interval) && Number(plan.yearly_price) > 0)
     : [];
-  const prepaid = monthlyPlans.map((plan) => prepaidOffer(plan, discount));
+  const prepaid = selectedYearly
+    ? (canBillMonthly ? monthlyPlans : monthlyCatalogPlans).map((plan) =>
+        canBillMonthly
+          ? prepaidOffer(plan, discount)
+          : annualizedMonthlyOffer(plan, discount),
+      )
+    : [];
   const once = yearlyPlans.filter((plan) => plan.yearly_billing !== "subscription" && plan.yearly_billing !== "installments").map(onceOffer);
   const yearSubs = yearlyPlans.filter((plan) => plan.yearly_billing === "subscription").map((plan) => ({
     ...onceOffer(plan),
@@ -801,7 +818,9 @@ function PlansStep({
   const intro = mode === "expired"
     ? `Your trial or paid period has ended. This organisation is on ${freeLabel} until you choose a plan again.`
     : selectedYearly
-      ? (saving
+      ? (!canBillMonthly
+        ? "Yearly billing is locked. Pay for 12 months upfront; any renewal amount is set by your platform administrator."
+        : saving
         ? "Turn Yearly on to pay for a whole year now. Duration discount is taken off where it applies."
         : "Turn Yearly on to see the price for a whole year on each package.")
       : "Free sits first. Paid packages bill each month, or turn Yearly on to pay for the year.";
@@ -900,6 +919,8 @@ function CheckoutStep({
     ? (charge.plan?.features?.[0]?.includes("installment")
       ? `${charge.months}-month installment renewal`
       : `${charge.months === 12 ? "Yearly" : "Monthly"} renewal`)
+    : charge?.kind === "year_locked"
+      ? "12-month yearly payment"
     : charge?.kind === "once"
       ? "Yearly one-time payment"
       : charge?.kind === "year_sub"
