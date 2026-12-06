@@ -39,7 +39,9 @@ export function ProductsNewScreen() {
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
   const addTabTitle = hotelCatalogue ? tabAddTitle("menu product") : tabAddTitle("product");
   const { exitTo } = useTabFormExit(addTabTitle);
-  const allowDiscounts = Boolean(mergeSalesSettings(capabilities?.module_settings).allow_discounts);
+  const salesSettings = mergeSalesSettings(capabilities?.module_settings);
+  const allowDiscounts = Boolean(salesSettings.allow_discounts);
+  const intermediaryPriceEnabled = Boolean(salesSettings.sales_rep_stock_enabled);
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
   const {
     categories,
@@ -232,6 +234,7 @@ export function ProductsNewScreen() {
         openingStockBranchId: resolveOpeningStockBranchId(form, user),
         includeShelfLocation,
         hotelCatalogue,
+        intermediaryPriceEnabled,
       });
       const res = await apiRequest("/products", { method: "POST", body });
       const saved = res.data ?? res;

@@ -48,7 +48,9 @@ export function ProductsCodeEditScreen() {
     capabilities?.module_settings?.sales?.serialized_inventory_enabled,
   );
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
-  const allowDiscounts = Boolean(mergeSalesSettings(capabilities?.module_settings).allow_discounts);
+  const salesSettings = mergeSalesSettings(capabilities?.module_settings);
+  const allowDiscounts = Boolean(salesSettings.allow_discounts);
+  const intermediaryPriceEnabled = Boolean(salesSettings.sales_rep_stock_enabled);
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
   const productCode = decodeURIComponent(params.code);
 
@@ -304,7 +306,12 @@ export function ProductsCodeEditScreen() {
     setFormError(null);
     try {
       const uom = uoms.find((u) => String(u.id) === String(form.unit_id)) ?? null;
-      const body = buildProductBody(form, uom, { allowDiscounts, includeShelfLocation, hotelCatalogue });
+      const body = buildProductBody(form, uom, {
+        allowDiscounts,
+        includeShelfLocation,
+        hotelCatalogue,
+        intermediaryPriceEnabled,
+      });
       await apiRequest(`/products/${encodeURIComponent(productCode)}`, {
         method: "PUT",
         body,

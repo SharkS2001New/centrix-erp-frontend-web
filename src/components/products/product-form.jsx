@@ -66,6 +66,7 @@ export const EMPTY_PRODUCT_FORM = {
   unit_id: "",
   last_cost_price: "",
   unit_price: "",
+  intermediary_wholesale_price: "",
   discount_type: "percentage",
   discount_percentage: "",
   discount_value: "",
@@ -220,6 +221,10 @@ export function productToForm(product, retailPackage = null, uom = null) {
     last_cost_price:
       product.last_cost_price != null ? String(product.last_cost_price) : "",
     unit_price: product.unit_price != null ? String(product.unit_price) : "",
+    intermediary_wholesale_price:
+      product.intermediary_wholesale_price != null
+        ? String(product.intermediary_wholesale_price)
+        : "",
     discount_type: discountType,
     discount_percentage:
       product.discount_percentage != null ? String(product.discount_percentage) : "",
@@ -255,7 +260,7 @@ export function productToForm(product, retailPackage = null, uom = null) {
   };
 }
 
-export function buildProductBody(form, uom = null, { allowDiscounts = true, openingStockBranchId = null, includeShelfLocation = false, hotelCatalogue = false } = {}) {
+export function buildProductBody(form, uom = null, { allowDiscounts = true, openingStockBranchId = null, includeShelfLocation = false, hotelCatalogue = false, intermediaryPriceEnabled = false } = {}) {
   const amountMode = !hotelCatalogue && Boolean(form.sell_by_amount);
   const manageStock = amountMode ? Boolean(form.manage_stock) : true;
   const unitPrice = amountMode ? null : parseDecimalInput(form.unit_price);
@@ -265,6 +270,13 @@ export function buildProductBody(form, uom = null, { allowDiscounts = true, open
     subcategory_id: Number(form.subcategory_id),
     unit_id: Number(form.unit_id),
     unit_price: unitPrice,
+    ...(intermediaryPriceEnabled
+      ? {
+          intermediary_wholesale_price: String(form.intermediary_wholesale_price ?? "").trim()
+            ? parseDecimalInput(form.intermediary_wholesale_price)
+            : null,
+        }
+      : {}),
     last_selling_price: unitPrice,
     last_cost_price: parseDecimalInput(form.last_cost_price),
     discount_type: "percentage",
@@ -607,6 +619,7 @@ export const ProductFormFields = memo(function ProductFormFields({
   const salesSettings = mergeSalesSettings(capabilities?.module_settings);
   const retailPricingEnabled = Boolean(salesSettings.enable_retail_pricing);
   const retailPackageSellingEnabled = Boolean(salesSettings.enable_retail_package_selling);
+  const salesRepStockEnabled = Boolean(salesSettings.sales_rep_stock_enabled);
   const retailControlVisibility = productRetailControlVisibility({
     retailPricingEnabled,
     retailPackageSellingEnabled,
@@ -1077,6 +1090,22 @@ export const ProductFormFields = memo(function ProductFormFields({
             {hotelCatalogue
               ? `What you pay per ${packLabel} (ingredient or purchase cost).`
               : `What you pay suppliers per ${packLabel}.`}
+          </p>
+        </Field>
+      ) : null}
+
+      {!hotelCatalogue && salesRepStockEnabled ? (
+        <Field label={`Intermediary wholesale price per ${packLabel} (KES)`}>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={form.intermediary_wholesale_price}
+            onChange={(e) => onChange("intermediary_wholesale_price", e.target.value)}
+            className={inputClassName()}
+            placeholder="Uses selling price when blank"
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            Transfer value charged to an intermediary for each {packLabel}. Leave blank to use the selling price.
           </p>
         </Field>
       ) : null}

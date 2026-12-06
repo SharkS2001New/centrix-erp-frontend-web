@@ -31,6 +31,49 @@ const fullOnlyPieceUom = {
   uses_small_packaging: false,
 };
 
+describe("intermediary wholesale product price", () => {
+  it("round-trips an optional intermediary price without changing legacy product defaults", () => {
+    const form = {
+      ...EMPTY_PRODUCT_FORM,
+      product_code: "WHOLESALE-1",
+      product_name: "Wholesale item",
+      subcategory_id: "1",
+      unit_id: "1",
+      unit_price: "25",
+      intermediary_wholesale_price: "18.5",
+      vat_id: "1",
+    };
+
+    expect(
+      buildProductBody(form, pieceUom, { intermediaryPriceEnabled: true })
+        .intermediary_wholesale_price,
+    ).toBe(18.5);
+    expect(buildProductBody(form, pieceUom)).not.toHaveProperty("intermediary_wholesale_price");
+    expect(
+      productToForm(
+        {
+          product_code: "WHOLESALE-1",
+          product_name: "Wholesale item",
+          intermediary_wholesale_price: 18.5,
+        },
+        null,
+        pieceUom,
+      ).intermediary_wholesale_price,
+    ).toBe("18.5");
+    expect(
+      buildProductBody(
+        { ...form, intermediary_wholesale_price: "" },
+        pieceUom,
+        { intermediaryPriceEnabled: true },
+      ).intermediary_wholesale_price,
+    ).toBeNull();
+    expect(
+      productToForm({ product_code: "LEGACY-1", product_name: "Legacy item" }, null, pieceUom)
+        .intermediary_wholesale_price,
+    ).toBe("");
+  });
+});
+
 describe("retail package-only configuration", () => {
   it("shows product controls only when the matching organization settings are enabled", () => {
     expect(

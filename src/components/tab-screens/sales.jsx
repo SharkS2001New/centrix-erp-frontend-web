@@ -31,6 +31,7 @@ import { useAuth } from "@/contexts/auth-context";
 const SALES_LINKS = [
   { href: "/sales/pos", title: "Create order", desc: "Search products, build a cart, and checkout" },
   { href: "/sales/orders", title: "Orders", desc: "Search and manage sales orders" },
+  { href: "/reports/intermediary-sales", title: "Intermediary settlements", desc: "Review intermediary sales, earnings, and amounts due" },
   { href: "/sales/reservations", title: "Reservations", desc: "Stock held for pending orders" },
   { href: "/sales/returns", title: "Returns", desc: "Manage customer sale returns" },
 ];
@@ -114,7 +115,13 @@ export function SalesScreen() {
     >
       <div className="space-y-8">
         <DashboardSection title="Sales tools">
-          <DashboardQuickLinks links={SALES_LINKS} />
+          <DashboardQuickLinks
+            links={SALES_LINKS.filter(
+              (link) =>
+                link.href !== "/reports/intermediary-sales" ||
+                Boolean(capabilities?.module_settings?.sales?.sales_rep_stock_enabled),
+            )}
+          />
         </DashboardSection>
 
         {loading ? (

@@ -47,6 +47,11 @@ const INVENTORY_LINKS = [
     title: "Sales rep stock transfers",
     desc: "Search IMEI-level rep allocation and transfer history",
   },
+  {
+    href: "/reports/intermediary-sales",
+    title: "Intermediary sales & settlements",
+    desc: "Review intermediary earnings, wholesaler profit, and amounts due",
+  },
   { href: "/inventory/damages", title: "Damages", desc: "Write-offs and damaged stock" },
   { href: "/inventory/stock-take", title: "Stock take", desc: "Physical count and reconciliation" },
   { href: "/reports/low-stock", title: "Low stock report", desc: "Items at or below reorder" },
@@ -197,6 +202,10 @@ export function InventoryDashboardContent() {
     .filter((link) => !(serializedInventoryEnabled && link.href === "/inventory/stock-take"))
     .filter((link) =>
       link.href !== "/reports/sales-rep-stock-movements" ||
+      Boolean(capabilities?.module_settings?.sales?.sales_rep_stock_enabled),
+    )
+    .filter((link) =>
+      link.href !== "/reports/intermediary-sales" ||
       Boolean(capabilities?.module_settings?.sales?.sales_rep_stock_enabled),
     )
     .map((link) =>

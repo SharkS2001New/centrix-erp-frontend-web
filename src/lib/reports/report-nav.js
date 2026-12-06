@@ -36,6 +36,7 @@ const LABEL_OVERRIDES = {
   "vat-collected": "VAT collected",
   "audit-trail": "Audit trail",
   "sales-rep-stock-movements": "Sales rep stock transfers",
+  "intermediary-sales": "Intermediary Sales & Settlements",
 };
 
 export function lookupReportLabel(key) {
