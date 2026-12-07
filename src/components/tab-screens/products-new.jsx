@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { apiRequest, ApiError, importProductImageFromUrl, uploadProductImage } from "@/lib/api";
 import { useAuth } from "@/contexts/auth-context";
 import { isVatEnabled, mergeSalesSettings } from "@/lib/sales-settings";
@@ -29,14 +30,19 @@ import { TabFormCancelButton } from "@/components/layout/tab-form-exit-button";
 import { useTabWorkspace } from "@/contexts/tab-workspace-context";
 import { formDraftKey } from "@/stores/form-drafts";
 import { isFormValuesEqual, useFormDraft } from "@/hooks/use-form-draft";
-import { isHotelCatalogueContext, productImagesEnabled } from "@/lib/catalog-mode";
+import {
+  isHotelCatalogueContext,
+  isStyleSizeCatalogue,
+  productImagesEnabled,
+} from "@/lib/catalog-mode";
 import { defaultProductBranchId } from "@/lib/catalog-scope";
 import { isImportableImageUrl } from "@/components/products/product-image-field";
 
 export function ProductsNewScreen() {
-  const { capabilities, user, isOrgWide } = useAuth();
+  const { capabilities, organization, user, isOrgWide } = useAuth();
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
+  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
   const addTabTitle = hotelCatalogue ? tabAddTitle("menu product") : tabAddTitle("product");
   const { exitTo } = useTabFormExit(addTabTitle);
@@ -301,6 +307,15 @@ export function ProductsNewScreen() {
       ) : null}
       {loading ? (
         <p className="mb-3 text-xs text-slate-500">Loading dropdown options…</p>
+      ) : null}
+      {!hotelCatalogue && styleSizeCatalogue ? (
+        <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          This form adds a single product without sizes. To add a product with sizes,{" "}
+          <Link href="/products/styles/new" className="font-semibold underline">
+            create a style &amp; sizes
+          </Link>
+          .
+        </div>
       ) : null}
       <>
           <ProductFormCard
