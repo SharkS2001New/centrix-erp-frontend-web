@@ -40,6 +40,30 @@ describe("products navigation active state", () => {
     });
   });
 
+  describe("product sizes navigation", () => {
+    const item = navSections
+      .find((section) => section.id === "products")
+      .items.find((navItem) => navItem.href === "/product-sizes");
+
+    it("hides the link for Normal and IMEI catalogues", () => {
+      expect(
+        isNavItemVisible(item, {
+          capabilities: { product_catalogue_mode: "standard" },
+          hasPermission: () => true,
+        }),
+      ).toBe(false);
+    });
+
+    it("shows the link only for Size setup catalogues", () => {
+      expect(
+        isNavItemVisible(item, {
+          capabilities: { product_catalogue_mode: "style_size" },
+          hasPermission: () => true,
+        }),
+      ).toBe(true);
+    });
+  });
+
   describe("Backoffice till operations navigation", () => {
     const capabilities = {
       modules: { "sales.backend": true, "sales.pos": false },

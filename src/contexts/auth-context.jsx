@@ -184,6 +184,30 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
+  const completePinChange = useCallback(async (res) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const next = {
+        ...prev,
+        ...(res?.user ?? {}),
+        must_change_pin: false,
+        has_login_pin: true,
+      };
+      patchStoredUser({
+        must_change_pin: false,
+        has_login_pin: true,
+        ...(res?.user ?? {}),
+      });
+      return next;
+    });
+    if (res?.capabilities) {
+      setCapabilities(res.capabilities);
+      setStoredCapabilities(res.capabilities);
+      return res.capabilities;
+    }
+    return getStoredCapabilities();
+  }, []);
+
   const updateProfile = useCallback((userUpdates) => {
     setUser((prev) => {
       if (!prev) return prev;
@@ -472,6 +496,10 @@ export function AuthProvider({ children }) {
         router.replace("/change-password?reason=expired");
         return caps;
       }
+      if (res.must_change_pin || res.user?.must_change_pin) {
+        router.replace("/change-pin");
+        return caps;
+      }
       const ctx = buildAccessContext({
         user: res.user,
         organization: res.organization,
@@ -508,6 +536,10 @@ export function AuthProvider({ children }) {
       }
       if (res.password_expiry?.forced) {
         router.replace("/change-password?reason=expired");
+        return caps;
+      }
+      if (res.must_change_pin || res.user?.must_change_pin) {
+        router.replace("/change-pin");
         return caps;
       }
       const ctx = buildAccessContext({
@@ -642,6 +674,10 @@ export function AuthProvider({ children }) {
         router.replace("/change-password?reason=expired");
         return caps;
       }
+      if (res.must_change_pin || res.user?.must_change_pin) {
+        router.replace("/change-pin");
+        return caps;
+      }
       const ctx = buildAccessContext({
         user: res.user,
         organization: res.organization,
@@ -748,6 +784,7 @@ export function AuthProvider({ children }) {
       updateProfile,
       applyPasswordExpiry,
       completePasswordChange,
+      completePinChange,
       skipPasswordExpiry,
       passwordExpiry,
       organizationLicense,
@@ -797,6 +834,7 @@ export function AuthProvider({ children }) {
       updateProfile,
       applyPasswordExpiry,
       completePasswordChange,
+      completePinChange,
       skipPasswordExpiry,
       passwordExpiry,
       organizationLicense,

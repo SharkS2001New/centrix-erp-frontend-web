@@ -10,6 +10,7 @@ import { shouldPromptPasswordExpiry, isPasswordExpiryForced } from "@/lib/securi
 import { PasswordExpiryPromptModal } from "@/components/auth/password-expiry-prompt-modal";
 
 const CHANGE_PASSWORD_PATH = "/change-password";
+const CHANGE_PIN_PATH = "/change-pin";
 const PROFILE_PATH = "/profile";
 
 export function PasswordExpiryGuard({ children }) {
@@ -22,11 +23,14 @@ export function PasswordExpiryGuard({ children }) {
   const wasPasswordLockedRef = useRef(false);
 
   const mustChange = Boolean(user?.must_change_password);
+  const mustChangePin = Boolean(user?.must_change_pin);
   const expiryForced = isPasswordExpiryForced(user, passwordExpiry);
   const canPrompt = shouldPromptPasswordExpiry(user, passwordExpiry);
   const onChangePasswordPage = pathname === CHANGE_PASSWORD_PATH;
+  const onChangePinPage = pathname === CHANGE_PIN_PATH;
   const onProfilePage = pathname === PROFILE_PATH;
   const passwordLocked = mustChange || expiryForced;
+  const credentialLocked = passwordLocked || mustChangePin;
 
   useEffect(() => {
     if (loading || !hasAuthSession()) return;
@@ -38,8 +42,22 @@ export function PasswordExpiryGuard({ children }) {
 
     if (expiryForced && !onChangePasswordPage && !onProfilePage) {
       router.replace(`${CHANGE_PASSWORD_PATH}?reason=expired`);
+      return;
     }
-  }, [expiryForced, loading, mustChange, onChangePasswordPage, onProfilePage, router]);
+
+    if (mustChangePin && !onChangePinPage && !onProfilePage && !mustChange && !expiryForced) {
+      router.replace(CHANGE_PIN_PATH);
+    }
+  }, [
+    expiryForced,
+    loading,
+    mustChange,
+    mustChangePin,
+    onChangePasswordPage,
+    onChangePinPage,
+    onProfilePage,
+    router,
+  ]);
 
   useEffect(() => {
     if (loading || !hasAuthSession()) return;
@@ -74,15 +92,26 @@ export function PasswordExpiryGuard({ children }) {
       loading ||
       !hasAuthSession() ||
       onChangePasswordPage ||
+      onChangePinPage ||
       onProfilePage ||
       mustChange ||
+      mustChangePin ||
       expiryForced
     ) {
       setPromptOpen(false);
       return;
     }
     setPromptOpen(canPrompt);
-  }, [canPrompt, expiryForced, loading, mustChange, onChangePasswordPage, onProfilePage]);
+  }, [
+    canPrompt,
+    expiryForced,
+    loading,
+    mustChange,
+    mustChangePin,
+    onChangePasswordPage,
+    onChangePinPage,
+    onProfilePage,
+  ]);
 
   async function handleSkip() {
     setSkipBusy(true);
@@ -99,7 +128,13 @@ export function PasswordExpiryGuard({ children }) {
     router.push(`${CHANGE_PASSWORD_PATH}?reason=expired`);
   }
 
-  if (!loading && passwordLocked && !onChangePasswordPage && !onProfilePage) {
+  if (
+    !loading &&
+    credentialLocked &&
+    !onChangePasswordPage &&
+    !onChangePinPage &&
+    !onProfilePage
+  ) {
     return null;
   }
 

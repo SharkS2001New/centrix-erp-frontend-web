@@ -154,6 +154,10 @@ function LoginForm() {
         router.replace("/change-password");
         return;
       }
+      if (storedUser?.must_change_pin) {
+        router.replace("/change-pin");
+        return;
+      }
       const cached = readCachedAuthSnapshot();
       const homePath = resolveHomePath(
         buildAccessContext({

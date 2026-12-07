@@ -18,7 +18,12 @@ import {
 
 const STORAGE_PREFIX = "pos_erp_workspace_routes";
 
-const SKIP_PATHS = new Set(["/choose-workspace", "/login", "/change-password"]);
+const SKIP_PATHS = new Set([
+  "/choose-workspace",
+  "/login",
+  "/change-password",
+  "/change-pin",
+]);
 
 /** Backoffice first-visit landing when overview permission is granted. */
 export const BACKOFFICE_DEFAULT_LANDING_PATH = "/dashboard";
@@ -53,6 +58,7 @@ export function shouldRememberWorkspacePath(pathname, workspaceId) {
   if (!pathname || !workspaceId) return false;
   if (SKIP_PATHS.has(pathname)) return false;
   if (pathname.startsWith("/change-password")) return false;
+  if (pathname.startsWith("/change-pin")) return false;
   return pathBelongsToWorkspace(pathname, workspaceId);
 }
 

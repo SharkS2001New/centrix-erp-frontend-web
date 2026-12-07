@@ -1006,6 +1006,10 @@ function match_uoms(pathname) {
   return pathname === "/uoms";
 }
 
+function match_product_sizes(pathname) {
+  return pathname === "/product-sizes";
+}
+
 function match_users(pathname) {
   return pathname === "/users";
 }
@@ -2335,6 +2339,12 @@ export const SCREEN_REGISTRY = [
     title: "Uoms",
     route: "/uoms",
     match: match_uoms,
+  },
+  {
+    id: "product-sizes",
+    title: "Product sizes",
+    route: "/product-sizes",
+    match: match_product_sizes,
   },
   {
     id: "users",

@@ -109,12 +109,14 @@ export function validateSecurityForm(form) {
 
 export function isPasswordExpiryForced(user, passwordExpiry) {
   if (user?.must_change_password) return false;
+  if (user?.must_change_pin) return false;
   if (passwordExpiry?.reason === "must_change_password") return false;
   return Boolean(passwordExpiry?.forced);
 }
 
 export function shouldPromptPasswordExpiry(user, passwordExpiry) {
   if (user?.must_change_password) return false;
+  if (user?.must_change_pin) return false;
   if (!passwordExpiry?.enabled) return false;
   if (!passwordExpiry?.expired) return false;
   return !passwordExpiry?.forced;

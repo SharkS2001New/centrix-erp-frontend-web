@@ -39,6 +39,7 @@ export function shouldKeepTabPaneMounted({ entryId, isActive, inactiveKeepRank }
 /** Routes that always use full-page navigation without the tab bar. */
 export const TAB_WORKSPACE_EXCLUDED_PREFIXES = [
   "/change-password",
+  "/change-pin",
   "/login",
   "/platform",
   "/subscribe",

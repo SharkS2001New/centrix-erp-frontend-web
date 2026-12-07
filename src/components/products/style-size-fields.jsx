@@ -4,6 +4,15 @@ import { useMemo, useState } from "react";
 import { DEFAULT_STYLE_SIZE_OPTIONS } from "@/lib/catalog-mode";
 import { Field, inputClassName } from "@/components/catalog/catalog-shared";
 
+/** Prefer org catalogue sizes; fall back to hardcoded defaults. */
+export function resolveStyleSizeChipOptions(sizeOptions) {
+  const source =
+    Array.isArray(sizeOptions) && sizeOptions.length > 0
+      ? sizeOptions
+      : DEFAULT_STYLE_SIZE_OPTIONS;
+  return [...new Set(source.map((s) => String(s).trim()).filter(Boolean))];
+}
+
 /**
  * Shared size chips + custom size entry for style & size catalogue create/edit.
  */
@@ -13,8 +22,11 @@ export function StyleSizeFields({
   styleCode = "",
   onStyleCodeChange,
   idPrefix = "style-size",
+  sizeOptions = null,
+  onCustomSizeAdded = null,
 }) {
   const [customSize, setCustomSize] = useState("");
+  const chipOptions = useMemo(() => resolveStyleSizeChipOptions(sizeOptions), [sizeOptions]);
   const selected = useMemo(() => new Set((sizes || []).map((s) => String(s))), [sizes]);
 
   function toggle(size) {
@@ -24,7 +36,7 @@ export function StyleSizeFields({
     onChange?.([...next].sort((a, b) => Number(a) - Number(b) || String(a).localeCompare(String(b))));
   }
 
-  function addCustom(event) {
+  async function addCustom(event) {
     event.preventDefault();
     const label = String(customSize || "").trim();
     if (!label) return;
@@ -32,6 +44,13 @@ export function StyleSizeFields({
       onChange?.([...selected, label].sort((a, b) => Number(a) - Number(b) || String(a).localeCompare(String(b))));
     }
     setCustomSize("");
+    if (typeof onCustomSizeAdded === "function") {
+      try {
+        await onCustomSizeAdded(label);
+      } catch {
+        // Best-effort: style form still keeps the local chip.
+      }
+    }
   }
 
   return (
@@ -46,7 +65,7 @@ export function StyleSizeFields({
         <Field label="Style code (optional)">
           <input
             id={`${idPrefix}-style-code`}
-            className={inputClassName}
+            className={inputClassName()}
             value={styleCode}
             onChange={(e) => onStyleCodeChange(e.target.value.toUpperCase())}
             placeholder="Auto from name"
@@ -54,7 +73,7 @@ export function StyleSizeFields({
         </Field>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        {DEFAULT_STYLE_SIZE_OPTIONS.map((size) => {
+        {chipOptions.map((size) => {
           const active = selected.has(size);
           return (
             <button
@@ -72,7 +91,7 @@ export function StyleSizeFields({
           );
         })}
         {[...selected]
-          .filter((size) => !DEFAULT_STYLE_SIZE_OPTIONS.includes(size))
+          .filter((size) => !chipOptions.includes(size))
           .map((size) => (
             <button
               key={size}
@@ -86,7 +105,7 @@ export function StyleSizeFields({
       </div>
       <form className="flex flex-wrap gap-2" onSubmit={addCustom}>
         <input
-          className={`${inputClassName} max-w-[10rem]`}
+          className={`${inputClassName()} max-w-[10rem]`}
           value={customSize}
           onChange={(e) => setCustomSize(e.target.value)}
           placeholder="Custom size"

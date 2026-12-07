@@ -667,6 +667,11 @@ export const SCREEN_COMPONENTS = {
   "uoms": lazy(() =>
     import("@/components/tab-screens/uoms").then((m) => ({ default: m.UomsScreen })),
   ),
+  "product-sizes": lazy(() =>
+    import("@/components/tab-screens/product-sizes").then((m) => ({
+      default: m.ProductSizesScreen,
+    })),
+  ),
   "users": lazy(() =>
     import("@/components/tab-screens/users").then((m) => ({ default: m.UsersScreen })),
   ),

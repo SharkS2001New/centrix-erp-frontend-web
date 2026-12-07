@@ -39,6 +39,7 @@ export function StyleProductForm({ styleCode = null }) {
   const { user, isOrgAdmin } = useAuth();
   const [form, setForm] = useState(emptyForm);
   const [refs, setRefs] = useState({ subcategories: [], uoms: [], vats: [], suppliers: [], branches: [] });
+  const [sizeOptions, setSizeOptions] = useState([]);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(Boolean(styleCode));
   const isEdit = Boolean(styleCode);
@@ -49,12 +50,13 @@ export function StyleProductForm({ styleCode = null }) {
     let cancelled = false;
     (async () => {
       try {
-        const [subcategories, uoms, vats, suppliers, branches] = await Promise.all([
+        const [subcategories, uoms, vats, suppliers, branches, optionsRes] = await Promise.all([
           fetchSubCategoriesCached(),
           fetchUomsCached(),
           fetchVatsCached(),
           fetchSuppliersCached(),
           fetchBranchesCached(),
+          apiRequest("/product-styles/options").catch(() => null),
         ]);
         if (cancelled) return;
         setRefs({
@@ -64,6 +66,10 @@ export function StyleProductForm({ styleCode = null }) {
           suppliers: suppliers || [],
           branches: branches || [],
         });
+        const optionData = optionsRes?.data ?? optionsRes ?? {};
+        const orgSizes = Array.isArray(optionData.sizes) ? optionData.sizes : [];
+        const defaults = Array.isArray(optionData.default_sizes) ? optionData.default_sizes : [];
+        setSizeOptions(orgSizes.length > 0 ? orgSizes.map(String) : defaults.map(String));
         if (styleCode) {
           const res = await apiRequest(`/product-styles/${encodeURIComponent(styleCode)}`);
           const style = res?.data;
@@ -106,6 +112,23 @@ export function StyleProductForm({ styleCode = null }) {
       cancelled = true;
     };
   }, [styleCode, user]);
+
+  async function persistCustomSize(label) {
+    const trimmed = String(label || "").trim();
+    if (!trimmed) return;
+    if (sizeOptions.includes(trimmed)) return;
+    try {
+      await apiRequest("/product-sizes", {
+        method: "POST",
+        body: { size_label: trimmed, is_active: true },
+      });
+      setSizeOptions((current) =>
+        current.includes(trimmed) ? current : [...current, trimmed],
+      );
+    } catch {
+      // Best-effort sync into the master list; local chip already selected.
+    }
+  }
 
   const branchOptions = useMemo(
     () =>
@@ -276,6 +299,8 @@ export function StyleProductForm({ styleCode = null }) {
           onChange={(sizes) => setForm((c) => ({ ...c, sizes }))}
           styleCode={form.style_code}
           onStyleCodeChange={isEdit ? undefined : (style_code) => setForm((c) => ({ ...c, style_code }))}
+          sizeOptions={sizeOptions}
+          onCustomSizeAdded={persistCustomSize}
         />
 
         <div className="flex flex-wrap gap-2">

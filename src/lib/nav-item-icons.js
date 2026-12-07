@@ -47,6 +47,7 @@ export const NAV_HREF_ICONS = {
   "/products/deleted": "archive",
   "/categories": "folder",
   "/uoms": "measure",
+  "/product-sizes": "measure",
   "/retail-package-settings": "package",
 
   // POS

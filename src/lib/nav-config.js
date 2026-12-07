@@ -16,6 +16,7 @@ import {
   shouldShowLoadingListNav,
 } from "@/lib/sales-settings";
 import { isMultiBranchCatalog } from "@/lib/catalog-scope";
+import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
 import { isSerializedInventoryEnabled } from "@/lib/inventory-settings";
 import { userHasMobileChannel } from "@/lib/mobile-order-scope";
 import {
@@ -153,6 +154,13 @@ const NAV_SECTION_DEFINITIONS = [
         label: "Units of measure",
         module: null,
         permission: P.catalogue.uoms.view,
+      },
+      {
+        href: "/product-sizes",
+        label: "Product sizes",
+        module: null,
+        permission: P.catalogue.products.view,
+        requireStyleSizeCatalogue: true,
       },
       {
         href: "/retail-package-settings",
@@ -1713,6 +1721,9 @@ export function isNavItemVisible(item, { isModuleEnabled, hasPermission, hasNavP
     item.requireRetailPricing &&
     !mergeSalesSettings(capabilities?.module_settings).enable_retail_pricing
   ) {
+    return false;
+  }
+  if (item.requireStyleSizeCatalogue && !isStyleSizeCatalogue(capabilities, organization)) {
     return false;
   }
   if (item.superAdminOnly && !superAdmin()) return false;
