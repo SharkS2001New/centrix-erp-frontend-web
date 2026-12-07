@@ -252,6 +252,50 @@ export function setStoredCapabilities(capabilities) {
   }
 }
 
+/**
+ * True when the capabilities payload names a different organization than the session.
+ * Missing ids are not a mismatch — callers decide whether an unscoped payload is usable.
+ */
+export function sessionOrganizationMismatch(capabilities, organization, user = null) {
+  const sessionOrg = Number(organization?.id ?? user?.organization_id ?? 0);
+  const capsOrg = Number(capabilities?.organization_id ?? capabilities?.organization?.id ?? 0);
+  return sessionOrg > 0 && capsOrg > 0 && sessionOrg !== capsOrg;
+}
+
+/**
+ * User fields safe to merge after an in-session credential update.
+ * A payload that names another organization is ignored so it cannot retarget
+ * branch, role, or organization on the stored user.
+ */
+export function authUserPatchForOrganization(currentUser, incomingUser, { pinChange = false } = {}) {
+  const pinFlags = pinChange ? { must_change_pin: false, has_login_pin: true } : {};
+  const incoming = incomingUser && typeof incomingUser === "object" ? incomingUser : null;
+  if (!incoming) return pinFlags;
+  const currentOrg = Number(currentUser?.organization_id ?? 0);
+  const incomingOrg = Number(incoming.organization_id ?? 0);
+  if (currentOrg > 0 && incomingOrg > 0 && incomingOrg !== currentOrg) {
+    return pinFlags;
+  }
+  return { ...incoming, ...pinFlags };
+}
+
+/**
+ * Capabilities safe to apply for the session organization.
+ * An explicit other-organization payload is rejected. A payload with no
+ * organization id is stamped with the session org so it cannot be stored globally.
+ */
+export function capabilitiesForOrganization(capabilities, organizationId) {
+  if (!capabilities || typeof capabilities !== "object" || Array.isArray(capabilities)) return null;
+  const current = Number(organizationId ?? 0);
+  if (!Number.isFinite(current) || current <= 0) return null;
+  const capsOrg = Number(capabilities.organization_id ?? capabilities.organization?.id ?? 0);
+  if (Number.isFinite(capsOrg) && capsOrg > 0 && capsOrg !== current) return null;
+  if (!Number.isFinite(capsOrg) || capsOrg <= 0) {
+    return { ...capabilities, organization_id: current };
+  }
+  return capabilities;
+}
+
 export function canSeeServerErrorDetail() {
   const user = getStoredUser();
   const capabilities = getStoredCapabilities();

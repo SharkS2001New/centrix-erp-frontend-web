@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppRouter } from "@/lib/use-app-router";
 import { apiRequest, ApiError } from "@/lib/api";
 import { toast } from "@/lib/toast";
+import { rowIdInOrganization, rowsForActiveOrganization } from "@/lib/admin";
 import { Field, inputClassName } from "@/components/catalog/catalog-shared";
 import { SearchableSelect } from "@/components/catalog/searchable-select";
 import { CustomerFormPageShell } from "@/components/customers/customer-form";
-import { StyleSizeFields } from "@/components/products/style-size-fields";
+import { sizeLabelsFromStyleOptions, StyleSizeFields } from "@/components/products/style-size-fields";
 import {
   fetchBranchesCached,
   fetchSubCategoriesCached,
@@ -34,11 +35,15 @@ const emptyForm = {
   sell_on_retail: true,
 };
 
+const emptyRefs = { subcategories: [], uoms: [], vats: [], suppliers: [], branches: [] };
+
 export function StyleProductForm({ styleCode = null }) {
   const router = useAppRouter();
-  const { user, isOrgAdmin } = useAuth();
+  const { user, organization, isOrgAdmin } = useAuth();
+  const orgId = organization?.id ?? user?.organization_id ?? null;
+  const seenOrgRef = useRef(orgId);
   const [form, setForm] = useState(emptyForm);
-  const [refs, setRefs] = useState({ subcategories: [], uoms: [], vats: [], suppliers: [], branches: [] });
+  const [refs, setRefs] = useState(emptyRefs);
   const [sizeOptions, setSizeOptions] = useState([]);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(Boolean(styleCode));
@@ -47,57 +52,110 @@ export function StyleProductForm({ styleCode = null }) {
   const showBranchSelection = canSelectProductCatalogScope(Boolean(isOrgAdmin?.()), activeBranches);
 
   useEffect(() => {
+    const orgChanged = seenOrgRef.current !== orgId;
+    seenOrgRef.current = orgId;
+    if (orgChanged) {
+      setForm({ ...emptyForm });
+      setSizeOptions([]);
+      setRefs({ ...emptyRefs });
+    }
+    if (!orgId) {
+      setSizeOptions([]);
+      setRefs({ ...emptyRefs });
+      setLoading(false);
+      return undefined;
+    }
+
     let cancelled = false;
     (async () => {
       try {
         const [subcategories, uoms, vats, suppliers, branches, optionsRes] = await Promise.all([
-          fetchSubCategoriesCached(),
-          fetchUomsCached(),
-          fetchVatsCached(),
-          fetchSuppliersCached(),
-          fetchBranchesCached(),
+          fetchSubCategoriesCached(orgId),
+          fetchUomsCached(orgId),
+          fetchVatsCached(orgId),
+          fetchSuppliersCached(orgId),
+          fetchBranchesCached(orgId),
           apiRequest("/product-styles/options").catch(() => null),
         ]);
         if (cancelled) return;
+        const scoped = (rows) => rowsForActiveOrganization(rows || [], orgId);
+        const scopedBranches = scoped(branches);
+        const scopedSubcategories = scoped(subcategories);
+        const scopedUoms = scoped(uoms);
+        const scopedVats = scoped(vats);
+        const scopedSuppliers = scoped(suppliers);
         setRefs({
-          subcategories: subcategories || [],
-          uoms: uoms || [],
-          vats: vats || [],
-          suppliers: suppliers || [],
-          branches: branches || [],
+          subcategories: scopedSubcategories,
+          uoms: scopedUoms,
+          vats: scopedVats,
+          suppliers: scopedSuppliers,
+          branches: scopedBranches,
         });
         const optionData = optionsRes?.data ?? optionsRes ?? {};
-        const orgSizes = Array.isArray(optionData.sizes) ? optionData.sizes : [];
-        const defaults = Array.isArray(optionData.default_sizes) ? optionData.default_sizes : [];
-        setSizeOptions(orgSizes.length > 0 ? orgSizes.map(String) : defaults.map(String));
+        setSizeOptions(sizeLabelsFromStyleOptions(optionData, orgId));
         if (styleCode) {
           const res = await apiRequest(`/product-styles/${encodeURIComponent(styleCode)}`);
           const style = res?.data;
-          if (!cancelled && style) {
+          if (cancelled) return;
+          if (
+            style?.organization_id != null &&
+            style.organization_id !== "" &&
+            String(style.organization_id) !== String(orgId)
+          ) {
+            toast.error("That style is not in this organisation.");
+            return;
+          }
+          if (style) {
+            const branchAllowed = rowIdInOrganization(scopedBranches, style.branch_id, orgId);
             setForm({
               product_name: style.product_name || "",
               style_code: style.style_code || "",
-              sizes: (style.sizes || []).map((row) => String(row.size_label)),
+              sizes: (style.sizes || [])
+                .map((row) => {
+                  if (typeof row === "string" || typeof row === "number") return String(row).trim();
+                  return String(row?.size_label ?? "").trim();
+                })
+                .filter(Boolean),
               unit_price: style.unit_price ?? "",
               last_cost_price: style.last_cost_price ?? "",
-              subcategory_id: style.subcategory_id ? String(style.subcategory_id) : "",
-              unit_id: style.unit_id ? String(style.unit_id) : "",
-              vat_id: style.vat_id ? String(style.vat_id) : "",
-              supplier_id: style.supplier_id ? String(style.supplier_id) : "",
-              catalog_scope: style.branch_id ? "branch" : "organization",
-              branch_id: style.branch_id ? String(style.branch_id) : "",
+              subcategory_id: rowIdInOrganization(scopedSubcategories, style.subcategory_id, orgId)
+                ? String(style.subcategory_id)
+                : "",
+              unit_id: rowIdInOrganization(scopedUoms, style.unit_id, orgId) ? String(style.unit_id) : "",
+              vat_id: rowIdInOrganization(scopedVats, style.vat_id, orgId) ? String(style.vat_id) : "",
+              supplier_id: rowIdInOrganization(scopedSuppliers, style.supplier_id, orgId)
+                ? String(style.supplier_id)
+                : "",
+              catalog_scope: style.branch_id && branchAllowed ? "branch" : "organization",
+              branch_id: branchAllowed ? String(style.branch_id) : "",
               manage_stock: true,
               sell_on_retail: true,
             });
           }
         } else {
-          const branchOptions = activeProductBranches(branches || []);
+          const branchOptions = activeProductBranches(scopedBranches);
           setForm((current) => ({
             ...current,
-            branch_id: current.branch_id || (branchOptions[0] ? String(branchOptions[0].id) : ""),
-            vat_id: current.vat_id || (vats?.[0] ? String(vats[0].id) : ""),
-            unit_id: current.unit_id || (uoms?.[0] ? String(uoms[0].id) : ""),
-            subcategory_id: current.subcategory_id || (subcategories?.[0] ? String(subcategories[0].id) : ""),
+            branch_id: rowIdInOrganization(branchOptions, current.branch_id, orgId)
+              ? current.branch_id
+              : branchOptions[0]
+                ? String(branchOptions[0].id)
+                : "",
+            vat_id: rowIdInOrganization(scopedVats, current.vat_id, orgId)
+              ? current.vat_id
+              : scopedVats[0]
+                ? String(scopedVats[0].id)
+                : "",
+            unit_id: rowIdInOrganization(scopedUoms, current.unit_id, orgId)
+              ? current.unit_id
+              : scopedUoms[0]
+                ? String(scopedUoms[0].id)
+                : "",
+            subcategory_id: rowIdInOrganization(scopedSubcategories, current.subcategory_id, orgId)
+              ? current.subcategory_id
+              : scopedSubcategories[0]
+                ? String(scopedSubcategories[0].id)
+                : "",
           }));
         }
       } catch (error) {
@@ -111,11 +169,11 @@ export function StyleProductForm({ styleCode = null }) {
     return () => {
       cancelled = true;
     };
-  }, [styleCode, user]);
+  }, [styleCode, orgId]);
 
   async function persistCustomSize(label) {
     const trimmed = String(label || "").trim();
-    if (!trimmed) return;
+    if (!trimmed || !orgId) return;
     if (sizeOptions.includes(trimmed)) return;
     try {
       await apiRequest("/product-sizes", {
@@ -149,6 +207,32 @@ export function StyleProductForm({ styleCode = null }) {
       toast.error("Select at least one size.");
       return;
     }
+    if (!orgId) {
+      toast.error("Organisation context is missing.");
+      return;
+    }
+    if (!rowIdInOrganization(refs.subcategories, form.subcategory_id, orgId)) {
+      toast.error("Choose a category in this organisation.");
+      return;
+    }
+    if (!rowIdInOrganization(refs.uoms, form.unit_id, orgId)) {
+      toast.error("Choose a unit in this organisation.");
+      return;
+    }
+    if (!rowIdInOrganization(refs.vats, form.vat_id, orgId)) {
+      toast.error("Choose a VAT rate in this organisation.");
+      return;
+    }
+    if (form.supplier_id && !rowIdInOrganization(refs.suppliers, form.supplier_id, orgId)) {
+      toast.error("Choose a supplier in this organisation.");
+      return;
+    }
+    const branchAllowed =
+      form.catalog_scope === "branch" && rowIdInOrganization(activeBranches, form.branch_id, orgId);
+    if (form.catalog_scope === "branch" && !branchAllowed) {
+      toast.error("Choose a branch in this organisation.");
+      return;
+    }
     setSaving(true);
     try {
       const body = {
@@ -162,7 +246,7 @@ export function StyleProductForm({ styleCode = null }) {
         vat_id: Number(form.vat_id),
         supplier_id: form.supplier_id ? Number(form.supplier_id) : null,
         catalog_scope: form.catalog_scope,
-        branch_id: form.catalog_scope === "branch" && form.branch_id ? Number(form.branch_id) : null,
+        branch_id: branchAllowed ? Number(form.branch_id) : null,
         manage_stock: Boolean(form.manage_stock),
         sell_on_retail: Boolean(form.sell_on_retail),
       };

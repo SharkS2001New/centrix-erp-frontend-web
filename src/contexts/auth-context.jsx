@@ -24,6 +24,8 @@ import {
   getToken,
   hasAuthSession,
   isScreenLocked,
+  authUserPatchForOrganization,
+  capabilitiesForOrganization,
   patchStoredUser,
   setSession,
   setStoredCapabilities,
@@ -185,25 +187,16 @@ export function AuthProvider({ children }) {
   }, []);
 
   const completePinChange = useCallback(async (res) => {
-    setUser((prev) => {
-      if (!prev) return prev;
-      const next = {
-        ...prev,
-        ...(res?.user ?? {}),
-        must_change_pin: false,
-        has_login_pin: true,
-      };
-      patchStoredUser({
-        must_change_pin: false,
-        has_login_pin: true,
-        ...(res?.user ?? {}),
-      });
-      return next;
-    });
-    if (res?.capabilities) {
-      setCapabilities(res.capabilities);
-      setStoredCapabilities(res.capabilities);
-      return res.capabilities;
+    const currentUser = getStoredUser();
+    const patch = authUserPatchForOrganization(currentUser, res?.user, { pinChange: true });
+    patchStoredUser(patch);
+    setUser((prev) => (prev ? { ...prev, ...patch } : prev));
+    const orgId = getStoredOrganization()?.id ?? currentUser?.organization_id;
+    const accepted = capabilitiesForOrganization(res?.capabilities, orgId);
+    if (accepted) {
+      setCapabilities(accepted);
+      setStoredCapabilities(accepted);
+      return accepted;
     }
     return getStoredCapabilities();
   }, []);

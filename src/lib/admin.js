@@ -51,6 +51,30 @@ export function filterByOrganization(rows, organizationId) {
   return (rows ?? []).filter((row) => Number(row.organization_id) === Number(organizationId));
 }
 
+/**
+ * Rows for the organization currently on screen.
+ * No scope id yields nothing, so a caller cannot render an unscoped list.
+ * Rows that omit organization_id stay — those payloads are session-scoped.
+ * Rows that name a different organization are dropped.
+ */
+export function rowsForActiveOrganization(rows, organizationId) {
+  if (organizationId == null || organizationId === "") return [];
+  const orgId = Number(organizationId);
+  if (!Number.isFinite(orgId) || orgId <= 0) return [];
+  return (rows ?? []).filter((row) => {
+    if (!row || typeof row !== "object") return false;
+    const raw = row.organization_id;
+    if (raw == null || raw === "") return true;
+    const rowOrg = Number(raw);
+    return Number.isFinite(rowOrg) && rowOrg === orgId;
+  });
+}
+
+export function rowIdInOrganization(rows, id, organizationId) {
+  if (id == null || id === "") return false;
+  return rowsForActiveOrganization(rows, organizationId).some((row) => String(row.id) === String(id));
+}
+
 function permissionAction(permissionCode) {
   const action = String(permissionCode ?? "").split(".").pop()?.toLowerCase() ?? "";
   if (action === "manage") return "edit";

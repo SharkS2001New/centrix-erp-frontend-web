@@ -4,6 +4,7 @@ import { Suspense, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/auth-context";
 import { apiRequest, ApiError } from "@/lib/api";
+import { getStoredUser } from "@/lib/auth-storage";
 import { buildAccessContext, resolveTillFloatNavFlag } from "@/lib/access-control";
 import { navigateAfterAuthSessionReady } from "@/lib/post-auth-navigation";
 import {
@@ -44,12 +45,7 @@ function ChangePinForm() {
         },
       });
       const caps = (await completePinChange(res)) ?? null;
-      const nextUser = {
-        ...user,
-        ...(res?.user ?? {}),
-        must_change_pin: false,
-        has_login_pin: true,
-      };
+      const nextUser = getStoredUser() ?? user;
       const ctx = buildAccessContext({
         user: nextUser,
         organization,

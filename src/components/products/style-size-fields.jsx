@@ -4,6 +4,40 @@ import { useMemo, useState } from "react";
 import { DEFAULT_STYLE_SIZE_OPTIONS } from "@/lib/catalog-mode";
 import { Field, inputClassName } from "@/components/catalog/catalog-shared";
 
+function declaredOrganizationId(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  return entry.organization_id ?? entry.organization?.id ?? null;
+}
+
+function matchesOrganization(declared, organizationId) {
+  if (organizationId == null || organizationId === "") return true;
+  if (declared == null || declared === "") return true;
+  return String(declared) === String(organizationId);
+}
+
+function styleSizeLabel(entry, organizationId) {
+  if (typeof entry === "string" || typeof entry === "number") return String(entry).trim();
+  if (entry && typeof entry === "object") {
+    if (!matchesOrganization(declaredOrganizationId(entry), organizationId)) return "";
+    return String(entry.size_label ?? entry.label ?? "").trim();
+  }
+  return "";
+}
+
+/**
+ * Size labels from the style-options payload.
+ * Only label text is kept. A payload that names another organization yields nothing
+ * so that catalogue's custom sizes are not shown as chips.
+ */
+export function sizeLabelsFromStyleOptions(optionData, organizationId) {
+  const data =
+    optionData && typeof optionData === "object" && !Array.isArray(optionData) ? optionData : {};
+  if (!matchesOrganization(declaredOrganizationId(data), organizationId)) return [];
+  const preferred = Array.isArray(data.sizes) && data.sizes.length > 0 ? data.sizes : null;
+  const raw = preferred ?? (Array.isArray(data.default_sizes) ? data.default_sizes : []);
+  return [...new Set(raw.map((entry) => styleSizeLabel(entry, organizationId)).filter(Boolean))];
+}
+
 /** Prefer org catalogue sizes; fall back to hardcoded defaults. */
 export function resolveStyleSizeChipOptions(sizeOptions) {
   const source =

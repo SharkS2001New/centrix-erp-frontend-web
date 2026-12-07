@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest, ApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/auth-context";
 import { useTabAwareDataLoad } from "@/contexts/tab-pane-activity-context";
 import { useAdminApi } from "@/contexts/admin-api-context";
+import { orgListParams, rowsForActiveOrganization } from "@/lib/admin";
+import { sessionOrganizationMismatch } from "@/lib/auth-storage";
 import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
 import { P } from "@/lib/permission-codes";
 import {
@@ -33,10 +35,23 @@ const EMPTY_FORM = {
 };
 
 export function ProductSizesScreen() {
-  const { adminPath, isPlatformManaged } = useAdminApi();
-  const { hasPermission, capabilities, organization } = useAuth();
+  const {
+    adminPath,
+    isPlatformManaged,
+    organizationId: platformOrgId,
+    tenantCapabilities,
+    organizationProfile,
+  } = useAdminApi();
+  const { hasPermission, capabilities, organization, user } = useAuth();
   const confirm = useConfirm();
-  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
+  const capabilityOrgMismatch =
+    !isPlatformManaged && sessionOrganizationMismatch(capabilities, organization, user);
+  const styleSizeCatalogue = isPlatformManaged
+    ? isStyleSizeCatalogue(tenantCapabilities, organizationProfile)
+    : isStyleSizeCatalogue(capabilityOrgMismatch ? null : capabilities, organization);
+  const scopeOrganizationId = isPlatformManaged
+    ? platformOrgId ?? null
+    : organization?.id ?? user?.organization_id ?? null;
   const canCreate =
     isPlatformManaged ||
     hasPermission?.(P.catalogue.products.create) ||
@@ -49,26 +64,43 @@ export function ProductSizesScreen() {
   const [drawerMode, setDrawerMode] = useState("create");
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const loadGen = useRef(0);
+  const scopeOrgRef = useRef(scopeOrganizationId);
+
+  useEffect(() => {
+    scopeOrgRef.current = scopeOrganizationId;
+    setRows([]);
+    setDrawerOpen(false);
+    setEditingId(null);
+    setFormError(null);
+    setLoading(true);
+  }, [scopeOrganizationId]);
 
   const loadData = useCallback(async () => {
-    if (!styleSizeCatalogue) {
-      setRows([]);
-      setLoading(false);
+    const gen = ++loadGen.current;
+    const orgId = scopeOrganizationId;
+    if (!styleSizeCatalogue || !orgId) {
+      if (gen === loadGen.current) {
+        setRows([]);
+        setLoading(false);
+      }
       return;
     }
     setLoading(true);
     try {
       const res = await apiRequest(adminPath("/product-sizes"), {
-        searchParams: { per_page: 200 },
+        searchParams: { per_page: 200, ...orgListParams(orgId) },
       });
+      if (gen !== loadGen.current) return;
       const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
-      setRows(list);
+      setRows(rowsForActiveOrganization(list, orgId));
     } catch (error) {
+      if (gen !== loadGen.current) return;
       toast.error(error instanceof ApiError ? error.message : "Failed to load product sizes");
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current) setLoading(false);
     }
-  }, [adminPath, styleSizeCatalogue]);
+  }, [adminPath, scopeOrganizationId, styleSizeCatalogue]);
 
   useTabAwareDataLoad(loadData);
 
@@ -122,6 +154,22 @@ export function ProductSizesScreen() {
   async function saveForm(event) {
     event.preventDefault();
     setFormError(null);
+    const orgAtSave = scopeOrganizationId;
+    if (!orgAtSave) {
+      setFormError("Organisation context is missing.");
+      return;
+    }
+    if (
+      drawerMode !== "create" &&
+      !rows.some((row) => String(row.id) === String(editingId))
+    ) {
+      setFormError("This size is not in the current organisation.");
+      return;
+    }
+    if (scopeOrgRef.current !== orgAtSave) {
+      setFormError("Organisation changed. Reload sizes and try again.");
+      return;
+    }
     setSaving(true);
     const body = {
       size_label: form.size_label.trim(),
@@ -145,13 +193,15 @@ export function ProductSizesScreen() {
   }
 
   async function deleteRow(row) {
+    const orgAtDelete = scopeOrganizationId;
     const ok = await confirm({
       title: "Delete product size",
       message: `Delete size "${row.size_label}"? Styles that already use this label keep their stored size until edited.`,
       confirmLabel: "Delete",
       destructive: true,
     });
-    if (!ok) return;
+    if (!ok || scopeOrgRef.current !== orgAtDelete) return;
+    if (!rowsForActiveOrganization([row], orgAtDelete).length) return;
     try {
       await apiRequest(adminPath(`/product-sizes/${row.id}`), { method: "DELETE" });
       if (editingId === row.id) closeDrawer();
