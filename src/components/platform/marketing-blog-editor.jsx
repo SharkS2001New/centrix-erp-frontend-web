@@ -161,12 +161,25 @@ export function MarketingBlogEditor({ value, onChange, disabled = false }) {
   const ref = useRef(null);
   const fileRef = useRef(null);
   const [uploading, setUploading] = useState(false);
+  /** True while we push an editor change up — skips the next value→DOM sync. */
   const syncing = useRef(false);
+  /** Last HTML we emitted or applied from props (already sanitized). */
+  const lastValueRef = useRef(null);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || syncing.current) return;
-    const next = sanitizeEditorHtml(value || "");
+    if (!el) return;
+
+    if (syncing.current) {
+      syncing.current = false;
+      return;
+    }
+
+    const incoming = value || "";
+    if (incoming === lastValueRef.current) return;
+
+    const next = sanitizeEditorHtml(incoming);
+    lastValueRef.current = next;
     if (el.innerHTML !== next) {
       el.innerHTML = next;
     }
@@ -179,11 +192,10 @@ export function MarketingBlogEditor({ value, onChange, disabled = false }) {
     if (el.innerHTML !== clean) {
       el.innerHTML = clean;
     }
+    if (clean === lastValueRef.current) return;
+    lastValueRef.current = clean;
     syncing.current = true;
     onChange(clean);
-    queueMicrotask(() => {
-      syncing.current = false;
-    });
   }, [onChange]);
 
   function run(cmd, arg) {

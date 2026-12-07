@@ -28,7 +28,11 @@ import {
   productDisplayName,
 } from "@/lib/catalog-mode";
 import { StyleSizePickerModal } from "@/components/products/style-size-picker-modal";
-import { availableStockLocations, stockLocationOptionsFor } from "@/lib/inventory-settings";
+import {
+  availableStockLocations,
+  isSerializedInventoryEnabled,
+  stockLocationOptionsFor,
+} from "@/lib/inventory-settings";
 import { useTabWorkspace } from "@/contexts/tab-workspace-context";
 import {
   fetchBranchesCached,
@@ -193,18 +197,19 @@ function readStoredColumnIds() {
 }
 
 export function InventoryStockScreen() {
-  const { user, capabilities, hasPermission } = useAuth();
+  const { user, capabilities, organization, hasPermission } = useAuth();
   const globalBranchId = useGlobalBranchId();
   const { showBranchFilter } = useBranchScope();
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
-  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities);
+  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
   const stockLabels = catalogueStockColumnLabels(hotelCatalogue);
   const [styleSizePicker, setStyleSizePicker] = useState(null);
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const availableLocationSet = useMemo(() => new Set(availableLocations), [availableLocations]);
   const singleLocation = availableLocations.length === 1 ? availableLocations[0] : null;
   const repStockEnabled = Boolean(capabilities?.module_settings?.sales?.sales_rep_stock_enabled);
+  const serializedInventoryEnabled = isSerializedInventoryEnabled(capabilities);
   const isOrgAdmin = Boolean(user?.is_admin);
   const canManageRepStock =
     repStockEnabled && Boolean(user?.is_admin) && hasPermission("inventory.manage");
@@ -697,20 +702,24 @@ export function InventoryStockScreen() {
                 </div>
               </div>
             ) : null}
-            {(repStockEnabled && row.track_imei) || canManageRepStock ? (
+            {((serializedInventoryEnabled || repStockEnabled) && row.track_imei) || canManageRepStock ? (
               <div className="mt-1 flex flex-wrap items-center gap-2">
-                {repStockEnabled && row.track_imei ? (
+                {(serializedInventoryEnabled || repStockEnabled) && row.track_imei ? (
                   <button
                     type="button"
                     aria-expanded={expandedImeiProductCode === row.product_code}
-                    aria-label={`${expandedImeiProductCode === row.product_code ? "Hide" : "Show"} allocated IMEIs for ${row.product_name}`}
+                    aria-label={`${expandedImeiProductCode === row.product_code ? "Hide" : "Show"} IMEIs for ${row.product_name}`}
                     onClick={(event) => {
                       event.stopPropagation();
                       toggleImeiExpansion(row.product_code);
                     }}
                     className="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-[#185FA5] hover:bg-blue-50"
                   >
-                    {expandedImeiProductCode === row.product_code ? "Hide allocated IMEIs" : "Show allocated IMEIs"}
+                    {expandedImeiProductCode === row.product_code
+                      ? "Hide IMEIs"
+                      : repStockEnabled
+                        ? "Show allocated IMEIs"
+                        : "Show IMEIs"}
                   </button>
                 ) : null}
                 {canManageRepStock ? (
@@ -1076,7 +1085,8 @@ export function InventoryStockScreen() {
                     </tr>
                   ) : (
                     pageSlice.map((row) => {
-                      const canExpandImei = repStockEnabled && row.track_imei;
+                      const canExpandImei =
+                        (serializedInventoryEnabled || repStockEnabled) && row.track_imei;
                       const isExpanded = expandedImeiProductCode === row.product_code;
                       return (
                         <Fragment key={row.product_code}>

@@ -304,7 +304,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const deletedMode = mode === "deleted";
   const router = useAppRouter();
   const confirm = useConfirm();
-  const { capabilities, user, isOrgWide } = useAuth();
+  const { capabilities, organization, user, isOrgWide } = useAuth();
   const retailPricingEnabled = Boolean(
     mergeSalesSettings(capabilities?.module_settings).enable_retail_pricing,
   );
@@ -312,7 +312,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const { showBranchFilter } = useBranchScope();
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
-  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities);
+  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
   const listCopy = deletedMode

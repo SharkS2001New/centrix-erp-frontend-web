@@ -344,7 +344,22 @@ export function OrganizationTenantProfile({
               })}
               nativeEvent
               onChange={(e) => {
-                const applied = applyBusinessStockSetup(e.target.value);
+                const nextSetup = e.target.value;
+                const currentSetup = resolveBusinessStockSetup({
+                  productCatalogueMode: values.product_catalogue_mode,
+                  serializedInventoryEnabled: Boolean(salesPlatform?.serialized_inventory_enabled),
+                });
+                if (
+                  currentSetup === "imei" &&
+                  nextSetup !== "imei" &&
+                  Boolean(salesPlatform?.serialized_inventory_enabled)
+                ) {
+                  // Backend also blocks disable while track_imei products exist.
+                  window.alert(
+                    "Switching away from IMEI setup turns off org IMEI capability. Save will fail if any product is still IMEI-tracked — remove or leave those products tracked first.",
+                  );
+                }
+                const applied = applyBusinessStockSetup(nextSetup);
                 onChange("product_catalogue_mode", applied.product_catalogue_mode);
                 onSalesPlatformChange?.({
                   serialized_inventory_enabled: applied.serialized_inventory_enabled,

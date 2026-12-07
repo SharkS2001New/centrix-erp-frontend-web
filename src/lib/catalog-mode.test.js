@@ -16,6 +16,14 @@ describe("style & size catalogue helpers", () => {
     expect(isStyleSizeCatalogue({ product_catalogue_mode: "style_size" })).toBe(true);
   });
 
+  it("falls back to organization.product_catalogue_mode when capabilities omit it", () => {
+    expect(isStyleSizeCatalogue({}, { product_catalogue_mode: "style_size" })).toBe(true);
+    expect(isStyleSizeCatalogue(null, { product_catalogue_mode: "style_size" })).toBe(true);
+    expect(isStyleSizeCatalogue({ product_catalogue_mode: "standard" }, { product_catalogue_mode: "style_size" })).toBe(
+      false,
+    );
+  });
+
   it("maps platform stock setup dropdown to catalogue mode and IMEI flag", () => {
     expect(resolveBusinessStockSetup({})).toBe("normal");
     expect(

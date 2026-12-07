@@ -659,7 +659,7 @@ export function ClassicPosCartTable({
                         ? swapLinePreview.qtyUnit || lineQtyUnit?.(line) || ""
                         : lineQtyUnit?.(line) ?? ""
                     }
-                    busy={busy}
+                    busy={busy || Boolean(line.serial_unit_id || line.serial_unit?.id)}
                     lineBusy={lineBusy}
                     onSetQty={onSetQty}
                     onFocusLine={onQtyFocus}

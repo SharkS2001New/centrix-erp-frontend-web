@@ -7071,11 +7071,11 @@ export function PosScreen({ standalone = false }) {
     /** Persist before setCart — classic qty Enter waits on IndexedDB / TemporaryCart. */
     skipOptimisticPaint = false,
   }) {
-    if (serializedInventoryEnabled && (!standalone || !serialUnit)) {
+    if (Boolean(product?.track_imei) && (!standalone || !serialUnit)) {
       setStatusMessage(
         standalone
-          ? "Search by IMEI to add devices to the sale."
-          : "IMEI-only selling is available in the standard POS.",
+          ? "Search by IMEI to add this device to the sale."
+          : "IMEI device selling is available in the standard POS.",
       );
       return false;
     }
@@ -8594,8 +8594,8 @@ export function PosScreen({ standalone = false }) {
 
   async function pickProduct(product, opts = {}) {
     if (!product) return;
-    if (serializedInventoryEnabled) {
-      setStatusMessage("Search by IMEI to add devices to the sale.");
+    if (Boolean(product?.track_imei) && !opts.serialUnit && !opts.sizeResolved) {
+      setStatusMessage("Search by IMEI to add this device to the sale.");
       return;
     }
     if (paymentOpenRef.current || openCompletePaymentInFlightRef.current) {
@@ -19156,6 +19156,7 @@ export function PosScreen({ standalone = false }) {
                     serializedSearching={serializedSearching}
                     serializedSearchError={serializedSearchError}
                     onSerializedUnitSelect={addSerializedUnitFromSearch}
+                    onProductSelect={pickProduct}
                     canSellSerializedUnits={standalone}
                   />
                 ) : (
@@ -19850,6 +19851,7 @@ export function PosScreen({ standalone = false }) {
                       serializedSearching={serializedSearching}
                       serializedSearchError={serializedSearchError}
                       onSerializedUnitSelect={addSerializedUnitFromSearch}
+                      onProductSelect={pickProduct}
                       canSellSerializedUnits={standalone}
                     />
                   ) : (

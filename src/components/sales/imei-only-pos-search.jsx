@@ -10,26 +10,29 @@ export function ImeiOnlyPosSearch({
   serializedSearching = false,
   serializedSearchError = "",
   onSerializedUnitSelect,
+  onProductSelect,
   canSellSerializedUnits = true,
 }) {
   const hasQuery = Boolean(String(query ?? "").trim());
   const searching = productSearching || serializedSearching;
   const hasResults = products.length > 0 || serializedUnits.length > 0;
+  const quantityProducts = products.filter((product) => !product?.track_imei);
+  const imeiProducts = products.filter((product) => Boolean(product?.track_imei));
 
   return (
     <div className="relative space-y-1">
       <label className="block text-[10px] font-bold uppercase tracking-wide text-[var(--theme-accent-text)]">
-        Search by IMEI
+        Search by IMEI or product
       </label>
       <input
         ref={inputRef}
-        aria-label="Search by IMEI"
+        aria-label="Search by IMEI or product"
         autoComplete="off"
         autoCapitalize="off"
         autoCorrect="off"
         className="w-full rounded-lg border border-[var(--theme-border)] bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[var(--theme-primary)] focus:ring-2 focus:ring-[var(--theme-primary-subtle)]"
         onChange={(event) => onQueryChange?.(event.target.value)}
-        placeholder="Enter at least 4 IMEI digits…"
+        placeholder="IMEI (4+ digits) or product name/code…"
         type="search"
         value={query}
       />
@@ -90,13 +93,43 @@ export function ImeiOnlyPosSearch({
               </ul>
             </section>
           ) : null}
-          {products.length > 0 ? (
-            <section aria-label="Product matches">
+          {quantityProducts.length > 0 ? (
+            <section aria-label="Quantity products">
               <h3 className="border-y border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">
-                Product matches · view only
+                Accessories &amp; quantity products
               </h3>
               <ul className="divide-y divide-slate-100">
-                {products.map((product) => (
+                {quantityProducts.map((product) => (
+                  <li key={product.product_code}>
+                    <button
+                      className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs hover:bg-[var(--theme-hover)]"
+                      onClick={() => onProductSelect?.(product)}
+                      type="button"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-slate-900">
+                          {product.product_name}
+                        </span>
+                        <span className="block font-mono text-[10px] text-slate-600">
+                          {product.product_code}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-xs font-semibold text-[var(--theme-accent-text)]">
+                        Add
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {imeiProducts.length > 0 ? (
+            <section aria-label="IMEI-tracked product matches">
+              <h3 className="border-y border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">
+                IMEI-tracked products · search by device IMEI to add
+              </h3>
+              <ul className="divide-y divide-slate-100">
+                {imeiProducts.map((product) => (
                   <li
                     className="flex items-center justify-between gap-3 px-3 py-2 text-xs text-slate-600"
                     key={product.product_code}
@@ -124,7 +157,7 @@ export function ImeiOnlyPosSearch({
           ) : null}
           {searching && products.length === 0 && serializedUnits.length === 0 ? (
             <p className="theme-subtext px-3 pb-3 text-center text-[10px]">
-              Product name/code results are view-only. Enter at least four IMEI digits to add a device.
+              Enter at least four IMEI digits for devices, or a product name/code for accessories.
             </p>
           ) : null}
         </div>

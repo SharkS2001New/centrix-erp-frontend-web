@@ -102,7 +102,7 @@ function seedAdjustCountsForProduct(product, uomById, prev = {}) {
 export function InventoryAdjustmentsNewScreen() {
   const { exitTo } = useTabFormExit(tabAddTitle("stock adjustment"));
   const searchParams = useSearchParams();
-  const { user, capabilities, hasPermission } = useAuth();
+  const { user, capabilities, organization, hasPermission } = useAuth();
   const { branches, showBranchFilter, effectiveBranchId, globalBranchId } = useBranchScope();
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const defaultLocation = defaultStockLocation(capabilities, "shop");
@@ -111,7 +111,7 @@ export function InventoryAdjustmentsNewScreen() {
     label: location === "shop" ? "Shop" : "Store",
   }));
   const presetProductCode = searchParams.get("product")?.trim() ?? "";
-  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities);
+  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
   const [styleSizePicker, setStyleSizePicker] = useState(null);
 
   const [selectedBranchId, setSelectedBranchId] = useState("");

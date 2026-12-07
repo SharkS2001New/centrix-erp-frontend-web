@@ -176,9 +176,23 @@ export function InventoryTransfersNewScreen() {
     }
   }, [availableLocations, capabilities, fromLocation, toOptions, toLocation]);
 
+  function isImeiTrackedProduct(product) {
+    return (
+      product?.track_imei === true ||
+      product?.track_imei === 1 ||
+      product?.track_imei === "1"
+    );
+  }
+
   function addProduct(product) {
     if (!branchId) {
       notifyError("Select a branch before adding products.");
+      return;
+    }
+    if (isImeiTrackedProduct(product)) {
+      notifyError(
+        "IMEI-tracked products cannot use quantity transfers. Move devices via sales-rep allocation or stock adjustments.",
+      );
       return;
     }
     const code = product.product_code;
@@ -193,8 +207,17 @@ export function InventoryTransfersNewScreen() {
     }
     const existing = new Set(lines.map((l) => l.product_code));
     const toAdd = products.filter((p) => !existing.has(p.product_code));
-    if (!toAdd.length) return;
-    setLines((prev) => [...prev, ...toAdd.map((product) => lineFromProduct(product))]);
+    const blocked = toAdd.filter((p) => isImeiTrackedProduct(p));
+    const allowed = toAdd.filter((p) => !isImeiTrackedProduct(p));
+    if (blocked.length) {
+      notifyError(
+        blocked.length === 1
+          ? "IMEI-tracked products cannot use quantity transfers. Move devices via sales-rep allocation or stock adjustments."
+          : `${blocked.length} IMEI-tracked products were skipped. Move devices via sales-rep allocation or stock adjustments.`,
+      );
+    }
+    if (!allowed.length) return;
+    setLines((prev) => [...prev, ...allowed.map((product) => lineFromProduct(product))]);
   }
 
   function updateLine(index, patch) {
