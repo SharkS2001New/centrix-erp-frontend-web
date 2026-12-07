@@ -18,6 +18,7 @@ import { PasswordExpiryGuard } from "@/components/auth/password-expiry-guard";
 import { LicenseExpiryGuard } from "@/components/auth/license-expiry-guard";
 import { HotelBarPosAuthGuard } from "@/components/auth/hotel-bar-pos-auth-guard";
 import { WorkspaceNavigationTracker } from "@/components/layout/workspace-navigation-tracker";
+import { OrganizationScopeReset } from "@/components/layout/organization-scope-reset";
 import { NetworkStatusBanner } from "@/components/shared/network-status-banner";
 import { LicenseExpiryBanner } from "@/components/shared/license-expiry-banner";
 import { WhatsNewLoginModal } from "@/components/shared/whats-new-login-modal";
@@ -117,7 +118,9 @@ export function HotelBarPosShell({ children }) {
               <div className="flex h-screen min-h-0 flex-col overflow-hidden app-main-bg">
                 <NetworkStatusBanner />
                 <LicenseExpiryBanner />
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                  <OrganizationScopeReset>{children}</OrganizationScopeReset>
+                </div>
                 <WhatsNewLoginModal />
               </div>
             </HotelBarPosWorkspaceGuard>

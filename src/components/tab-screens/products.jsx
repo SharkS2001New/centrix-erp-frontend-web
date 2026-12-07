@@ -60,6 +60,7 @@ import {
   retailCatalogueListCopy,
 } from "@/lib/catalog-mode";
 import { useTabAwareDataLoad } from "@/contexts/tab-pane-activity-context";
+import { useClearOnScopeChange } from "@/hooks/use-clear-on-scope-change";
 import { loadReferenceDataPhased } from "@/lib/paginated-fetch";
 import {
   fetchBranchesCached,
@@ -305,6 +306,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const router = useAppRouter();
   const confirm = useConfirm();
   const { capabilities, organization, user, isOrgWide } = useAuth();
+  const organizationId = organization?.id ?? user?.organization_id ?? null;
   const retailPricingEnabled = Boolean(
     mergeSalesSettings(capabilities?.module_settings).enable_retail_pricing,
   );
@@ -705,6 +707,10 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
 
   const loadProducts = useCallback(async () => {
     const requestId = ++loadSeqRef.current;
+    if (organizationId == null) {
+      if (requestId === loadSeqRef.current) setListLoading(false);
+      return;
+    }
     setListLoading(true);
     setError(null);
     try {
@@ -775,6 +781,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     sort,
     sortDir,
     hotelCatalogue,
+    organizationId,
   ]);
 
   const reloadAll = useCallback(async () => {
@@ -787,7 +794,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
 
   useTabAwareDataLoad(loadReferenceData);
 
-  const productsDepsKey = `${filterKey}|${queryPage}|${pageSize}|${sort}|${sortDir}`;
+  const productsDepsKey = `${organizationId ?? ""}|${filterKey}|${queryPage}|${pageSize}|${sort}|${sortDir}`;
   useTabAwareDataLoad(loadProducts, {
     depsKey: productsDepsKey,
     hasData: hasLoadedOnce || products.length > 0,
@@ -795,6 +802,14 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   });
 
   useTabAwareDataLoad(loadCatalogStats, { softEvictMs: 30_000 });
+
+  useClearOnScopeChange(`${organizationId ?? ""}:${effectiveStockBranchId ?? ""}`, () => {
+    setProducts([]);
+    setRetailPackages([]);
+    setCatalogStats(null);
+    setTotalProducts(0);
+    setSuppliers([]);
+  });
 
   function openDeleteDialog(product) {
     setDeletingProduct(product);

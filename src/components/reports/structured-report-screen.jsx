@@ -11,6 +11,7 @@ import {
   useTabAwareDataLoad,
   useTabPaneActive,
 } from "@/contexts/tab-pane-activity-context";
+import { useClearOnScopeChange } from "@/hooks/use-clear-on-scope-change";
 import { isMultiBranchCatalog } from "@/lib/catalog-scope";
 import { PaginationBar } from "@/components/catalog/catalog-shared";
 import { useReportRefreshUi } from "@/lib/list-refresh-ui";
@@ -205,8 +206,11 @@ function StandardReportScreen({ definition }) {
     }
   }, [cacheMatchesDefinition, cachedBundle?.depsKey, depsKey, paneHref]);
 
+  const reportRequestRef = useRef(0);
+
   const loadReport = useCallback(async () => {
     if (!pageSizeReady) return;
+    const requestId = ++reportRequestRef.current;
     setLoading(true);
     setError(null);
     const currentApplied = appliedRef.current;
@@ -225,6 +229,7 @@ function StandardReportScreen({ definition }) {
         searchParams.date_column = definition.dateColumn;
       }
       const res = await apiRequest(definition.apiPath, { searchParams, loading: false });
+      if (requestId !== reportRequestRef.current) return;
       let centrixRows = normalizeReportRows(res);
       if (filterRowsRef.current) {
         centrixRows = filterRowsRef.current(centrixRows, currentApplied.extraFilters);
@@ -255,12 +260,13 @@ function StandardReportScreen({ definition }) {
       });
       markTabAwareDataLoaded(paneHref, depsKey);
     } catch (e) {
+      if (requestId !== reportRequestRef.current) return;
       setError(e instanceof Error ? e.message : "Failed to load report");
       setRows([]);
       setReportMeta(null);
       setReportSummary(null);
     } finally {
-      setLoading(false);
+      if (requestId === reportRequestRef.current) setLoading(false);
     }
   }, [definition.key, definition.apiPath, definition.dateColumn, page, pageSize, pageSizeReady, paneHref, depsKey]);
 
@@ -276,6 +282,12 @@ function StandardReportScreen({ definition }) {
       Boolean(cacheMatchesDefinition && cachedBundle?.depsKey === depsKey));
 
   useTabAwareDataLoad(loadReport, { depsKey, hasData });
+  useClearOnScopeChange(`${user?.organization_id ?? ""}:${applied.branchId ?? ""}`, () => {
+    setRows([]);
+    setReportMeta(null);
+    setReportSummary(null);
+    setChartRows([]);
+  });
 
   function refreshReport() {
     clearTabPaneCache(paneHref, CACHE_SLOT);

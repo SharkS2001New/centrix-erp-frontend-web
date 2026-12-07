@@ -1,6 +1,10 @@
+import { activeOrganizationId } from "@/lib/organization-scope";
+
 /**
  * In-memory cache for keep-alive / remounted tab panes.
  * Survives React remounts for the same pane within a browser session.
+ * Entries are scoped to the signed-in organization so a switch cannot restore
+ * another organization's rows.
  */
 
 /** @type {Map<string, { savedAt: number, data: unknown }>} */
@@ -30,7 +34,7 @@ function paneStoreKey(paneHref) {
 function entryKey(paneHref, slot) {
   const pane = paneStoreKey(paneHref);
   if (!pane || slot == null || slot === "") return null;
-  return `${pane}::${slot}`;
+  return `${activeOrganizationId() ?? "0"}::${pane}::${slot}`;
 }
 
 /**
@@ -68,12 +72,18 @@ export function writeTabPaneCache(paneHref, slot, data) {
 export function clearTabPaneCache(paneHref, slot) {
   const pane = paneStoreKey(paneHref);
   if (!pane) return;
+  const org = activeOrganizationId() ?? "0";
   if (slot != null && slot !== "") {
-    store.delete(`${pane}::${slot}`);
+    store.delete(`${org}::${pane}::${slot}`);
     return;
   }
-  const prefix = `${pane}::`;
+  const prefix = `${org}::${pane}::`;
   for (const key of store.keys()) {
     if (key.startsWith(prefix)) store.delete(key);
   }
+}
+
+/** Drop every pane cache. Call on organization switch. */
+export function clearAllTabPaneCaches() {
+  store.clear();
 }

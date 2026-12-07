@@ -1,7 +1,7 @@
 "use client";
 
 import { notifyError, notifySuccess } from "@/lib/notify";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { apiRequest } from "@/lib/api";
 import { buildPageParams, parsePaginator } from "@/lib/paginated-api";
@@ -10,6 +10,7 @@ import { useListPageSize } from "@/lib/use-list-page-controls";
 import { useAuth } from "@/contexts/auth-context";
 import { useGlobalBranchId } from "@/hooks/use-global-branch-id";
 import { useTabAwareDataLoad } from "@/contexts/tab-pane-activity-context";
+import { useClearOnScopeChange } from "@/hooks/use-clear-on-scope-change";
 import {
   Field,
   FilterSelect,
@@ -198,6 +199,8 @@ function readStoredColumnIds() {
 
 export function InventoryStockScreen() {
   const { user, capabilities, organization, hasPermission } = useAuth();
+  const organizationId = organization?.id ?? user?.organization_id ?? null;
+  const stockRequestRef = useRef(0);
   const globalBranchId = useGlobalBranchId();
   const { showBranchFilter } = useBranchScope();
   const { workspaceId } = useTabWorkspace();
@@ -319,7 +322,11 @@ export function InventoryStockScreen() {
   }, [branches, capabilities, globalBranchId, showBranchFilter, user]);
 
   const loadStock = useCallback(async () => {
-    if (!branchId) return;
+    if (!branchId || organizationId == null) {
+      stockRequestRef.current += 1;
+      return;
+    }
+    const requestId = ++stockRequestRef.current;
     setListLoading(true);
     try {
       const listExtra = {
@@ -337,6 +344,7 @@ export function InventoryStockScreen() {
         extra: listExtra,
       });
       const stockRes = await apiRequest("/reports/stock-on-hand", { searchParams, loading: false });
+      if (requestId !== stockRequestRef.current) return;
       const parsed = parsePaginator(stockRes);
       setStockRows(parsed.items);
       setTotalStockRows(parsed.total);
@@ -350,6 +358,7 @@ export function InventoryStockScreen() {
             { branch_id: branchId, product_codes: codes.join(",") },
             { perPage: 200 },
           );
+          if (requestId !== stockRequestRef.current) return;
           const byProduct = {};
           const byUser = new Map();
           for (const allocation of allocations ?? []) {
@@ -383,6 +392,7 @@ export function InventoryStockScreen() {
           setRepAllocationsByProduct(normalizedByProduct);
           setRepTotalsByUser([...byUser.values()].sort((a, b) => a.name.localeCompare(b.name)));
         } catch (error) {
+          if (requestId !== stockRequestRef.current) return;
           setRepAllocationsByProduct({});
           setRepTotalsByUser([]);
           notifyError(error instanceof Error ? error.message : "Could not load sales rep stock totals");
@@ -395,6 +405,7 @@ export function InventoryStockScreen() {
       if (codes.length) {
         void fetchRetailPackagesForProductCodes(codes)
           .then((rows) => {
+            if (requestId !== stockRequestRef.current) return;
             setRetailPackages((prev) => {
               const map = new Map(prev.map((r) => [r.product_code, r]));
               for (const row of rows) map.set(row.product_code, row);
@@ -419,6 +430,7 @@ export function InventoryStockScreen() {
         loading: false,
       })
         .then((summaryRes) => {
+          if (requestId !== stockRequestRef.current) return;
           const summary = summaryRes?.summary;
           if (!summary) {
             setCostTotals({
@@ -452,6 +464,7 @@ export function InventoryStockScreen() {
           notifyError("Could not load stock totals.");
         });
     } catch (e) {
+      if (requestId !== stockRequestRef.current) return;
       notifyError(e instanceof Error ? e.message : "Failed to load current stock");
       setCostTotals({
         shop: 0,
@@ -465,9 +478,11 @@ export function InventoryStockScreen() {
         availableStore: 0,
       });
     } finally {
-      setListLoading(false);
+      if (requestId === stockRequestRef.current) {
+        setListLoading(false);
+      }
     }
-  }, [branchId, page, pageSize, debouncedSearch, subcategoryFilter, locationFilter, singleLocation, repStockEnabled]);
+  }, [branchId, organizationId, page, pageSize, debouncedSearch, subcategoryFilter, locationFilter, singleLocation, repStockEnabled]);
 
   useTabAwareDataLoad(loadReferenceData);
 
@@ -483,6 +498,32 @@ export function InventoryStockScreen() {
     setPage(1);
     setExpandedImeiProductCode(null);
   }, [debouncedSearch, subcategoryFilter, locationFilter, branchId]);
+
+  useEffect(() => {
+    if (branchId) return;
+    stockRequestRef.current += 1;
+  }, [branchId, organizationId]);
+
+  useClearOnScopeChange(`${organizationId ?? ""}:${branchId}`, () => {
+    setStockRows([]);
+    setTotalStockRows(0);
+    setTotalPages(1);
+    setRetailPackages([]);
+    setRepAllocationsByProduct({});
+    setRepTotalsByUser([]);
+    setExpandedImeiProductCode(null);
+    setCostTotals({
+      shop: 0,
+      store: 0,
+      all: 0,
+      stockShop: 0,
+      stockStore: 0,
+      allocatedShop: 0,
+      allocatedStore: 0,
+      availableShop: 0,
+      availableStore: 0,
+    });
+  });
 
   function toggleImeiExpansion(productCode) {
     setExpandedImeiProductCode((current) => (current === productCode ? null : productCode));
@@ -1112,7 +1153,7 @@ export function InventoryStockScreen() {
                               </td>
                             ))}
                           </tr>
-                          {isExpanded && canExpandImei ? (
+                          {isExpanded && canExpandImei && branchId ? (
                             <tr>
                               <td
                                 colSpan={visibleColumns.length + 1}
@@ -1125,6 +1166,7 @@ export function InventoryStockScreen() {
                                   stockLocations={serializedStockLocations}
                                   isAdmin={isOrgAdmin}
                                   canManage={canManageRepStock}
+                                  unitStatus={repStockEnabled ? "allocated" : "available"}
                                 />
                               </td>
                             </tr>
@@ -1172,6 +1214,7 @@ export function InventoryStockScreen() {
         open={Boolean(styleSizePicker)}
         styleCode={styleSizePicker?.styleCode}
         styleName={styleSizePicker?.styleName}
+        branchId={branchId}
         onClose={() => setStyleSizePicker(null)}
         onSelect={(sizeSku) => {
           setStyleSizePicker(null);

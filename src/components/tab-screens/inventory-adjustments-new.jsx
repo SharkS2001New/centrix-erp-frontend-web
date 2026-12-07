@@ -32,6 +32,7 @@ import { parseImeiRows } from "@/lib/serialized-imei-import";
 import { SerializedImeiInput } from "@/components/inventory/serialized-imei-input";
 import { SerializedUnitPickerDialog } from "@/components/sales/serialized-unit-picker-dialog";
 import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
+import { useClearOnScopeChange } from "@/hooks/use-clear-on-scope-change";
 import { StyleSizePickerModal } from "@/components/products/style-size-picker-modal";
 import {
   formatMixedStockDisplay,
@@ -128,10 +129,21 @@ export function InventoryAdjustmentsNewScreen() {
   const branchId = showBranchFilter
     ? selectedBranchId
     : effectiveBranchId;
+  const organizationId = organization?.id ?? user?.organization_id ?? null;
 
   useEffect(() => {
     setSelectedBranchId(globalBranchId);
   }, [globalBranchId]);
+
+  useClearOnScopeChange(`${organizationId ?? ""}:${branchId}`, () => {
+    setLines([]);
+    setAdjustCounts({});
+    setSerialInputs({});
+    setSelectedSerialUnits({});
+    setSerialDispositions({});
+    setSelectionLine(null);
+    setPresetLoaded(false);
+  });
 
   useEffect(() => {
     fetchUomsCached(user?.organization_id)
@@ -579,6 +591,7 @@ export function InventoryAdjustmentsNewScreen() {
         open={Boolean(styleSizePicker)}
         styleCode={styleSizePicker?.styleCode}
         styleName={styleSizePicker?.styleName}
+        branchId={branchId}
         onClose={() => setStyleSizePicker(null)}
         onSelect={(sizeSku) => {
           setStyleSizePicker(null);

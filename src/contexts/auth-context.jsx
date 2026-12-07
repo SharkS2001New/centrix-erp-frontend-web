@@ -42,6 +42,9 @@ import { POS_LOGIN_CHANNEL, WEB_LOGIN_CHANNEL } from "@/lib/login-channels";
 import { useCookieAuth } from "@/lib/auth-config";
 import { invalidateReferenceDataCache } from "@/lib/reference-data-cache";
 import { invalidatePosOfflineProductCatalog } from "@/lib/pos-offline";
+import { notifyOrganizationChanged } from "@/lib/organization-scope";
+import { clearAllTabPaneCaches } from "@/lib/tab-pane-session-cache";
+import { invalidateAllTabAwareDataLoads } from "@/contexts/tab-pane-activity-context";
 import { invalidateReportBuilderTemplateCache } from "@/lib/report-builder-templates";
 import {
   capabilitiesAccessStampChanged,
@@ -275,6 +278,9 @@ export function AuthProvider({ children }) {
     setOrganization(res.organization ?? null);
     setMemberships(res.memberships ?? []);
     setLoginChannel(channel);
+    clearAllTabPaneCaches();
+    invalidateAllTabAwareDataLoads();
+    notifyOrganizationChanged(res.organization?.id ?? res.user?.organization_id);
     if (Array.isArray(res.warnings) && res.warnings.length > 0) {
       setLoginWarnings(res.warnings);
     }

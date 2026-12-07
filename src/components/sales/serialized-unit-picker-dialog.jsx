@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
+import { filterSerializedUnitsToBranch } from "@/lib/serialized-unit-groups";
 
 export function filterSerializedUnitsByImei(units, searchText) {
   const searchDigits = searchText.trim().replace(/\D/g, "");
@@ -65,7 +66,15 @@ export function SerializedUnitPickerDialog({
         } while (page <= lastPage);
         if (active) {
           const excluded = new Set(excludedIdsKey.split(",").filter(Boolean));
-          setUnits(rows.filter((unit) => !excluded.has(String(unit.id))));
+          setUnits(
+            filterSerializedUnitsToBranch(
+              rows.map((unit) => ({
+                ...unit,
+                branch_id: unit?.branch_id ?? branchId,
+              })),
+              branchId,
+            ).filter((unit) => !excluded.has(String(unit.id))),
+          );
         }
       } catch (loadError) {
         if (active) {

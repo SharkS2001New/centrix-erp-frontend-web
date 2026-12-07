@@ -21,6 +21,7 @@ import { useBranchScope } from "@/hooks/use-branch-scope";
 import { usePosSession } from "@/contexts/pos-session-context";
 import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
 import { StyleSizePickerModal } from "@/components/products/style-size-picker-modal";
+import { filterSerializedUnitsToBranch } from "@/lib/serialized-unit-groups";
 import {
   parseDecimalInput,
   INPUT_CLASS,
@@ -6608,7 +6609,13 @@ export function PosScreen({ standalone = false }) {
         );
         if (!active) return;
         const seen = new Set();
-        const results = pagesByLocation.flat().filter((unit) => {
+        const results = filterSerializedUnitsToBranch(
+          pagesByLocation.flat().map((unit) => ({
+            ...unit,
+            branch_id: unit?.branch_id ?? branchId,
+          })),
+          branchId,
+        ).filter((unit) => {
           const id = String(unit?.id ?? "");
           if (!id || seen.has(id)) return false;
           seen.add(id);
@@ -6641,6 +6648,12 @@ export function PosScreen({ standalone = false }) {
     sellFromShop,
   ]);
 
+  useEffect(() => {
+    setSearchResults([]);
+    setSerializedSearchResults([]);
+    setSerializedSearchError("");
+  }, [orderBranchIdValue, organizationId]);
+
   async function addSerializedUnitFromSearch(unit) {
     if (!serializedInventoryEnabled || !standalone) {
       setStatusMessage("IMEI-only selling is available in the standard POS.");
@@ -6650,6 +6663,17 @@ export function PosScreen({ standalone = false }) {
     const productCode = String(unit?.product_code ?? "").trim();
     if (!Number.isInteger(unitId) || unitId <= 0 || !productCode) {
       setStatusMessage("The IMEI search result is invalid.");
+      return;
+    }
+    const saleBranchId = orderBranchIdValue ?? user?.branch_id ?? null;
+    const unitBranchId = unit?.branch_id ?? unit?.branch?.id ?? null;
+    if (
+      saleBranchId != null &&
+      unitBranchId != null &&
+      String(unitBranchId) !== String(saleBranchId)
+    ) {
+      setSerializedSearchResults([]);
+      setStatusMessage("That device is not in the current branch. Search again.");
       return;
     }
     const lines = cartRef.current?.lines ?? cart?.lines ?? [];
@@ -20830,6 +20854,7 @@ export function PosScreen({ standalone = false }) {
         open={Boolean(styleSizePicker)}
         styleCode={styleSizePicker?.styleCode}
         styleName={styleSizePicker?.styleName}
+        branchId={orderBranchIdValue}
         onClose={() => setStyleSizePicker(null)}
         onSelect={(sizeSku) => {
           const resumeOpts = { ...(styleSizePicker?.opts || {}), sizeResolved: true };

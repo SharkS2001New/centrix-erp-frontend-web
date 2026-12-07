@@ -1,3 +1,18 @@
+/**
+ * Drop devices that belong to a different branch.
+ * Units with no branch id are kept — the request was already branch-scoped.
+ * An empty branch never returns devices.
+ */
+export function filterSerializedUnitsToBranch(units, branchId) {
+  if (branchId == null || String(branchId).trim() === "") return [];
+  const expected = String(branchId);
+  return (Array.isArray(units) ? units : []).filter((unit) => {
+    const unitBranch = unit?.branch_id ?? unit?.branch?.id ?? null;
+    if (unitBranch == null || String(unitBranch).trim() === "") return true;
+    return String(unitBranch) === expected;
+  });
+}
+
 export function groupSerializedUnitsByAssignedUser(units) {
   const groups = new Map();
 

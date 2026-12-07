@@ -12,6 +12,7 @@ export function StyleSizePickerModal({
   open,
   styleCode,
   styleName = "",
+  branchId = null,
   onClose,
   onSelect,
 }) {
@@ -24,7 +25,10 @@ export function StyleSizePickerModal({
     let cancelled = false;
     setLoading(true);
     setError(null);
-    apiRequest(`/product-styles/${encodeURIComponent(styleCode)}/sizes`)
+    setRows([]);
+    apiRequest(`/product-styles/${encodeURIComponent(styleCode)}/sizes`, {
+      searchParams: branchId ? { branch_id: branchId } : undefined,
+    })
       .then((res) => {
         if (cancelled) return;
         setRows(Array.isArray(res?.data) ? res.data : []);
@@ -40,7 +44,7 @@ export function StyleSizePickerModal({
     return () => {
       cancelled = true;
     };
-  }, [open, styleCode]);
+  }, [branchId, open, styleCode]);
 
   if (!open) return null;
 
