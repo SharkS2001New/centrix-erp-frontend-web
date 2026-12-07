@@ -36,10 +36,12 @@ export const SearchableSelect = forwardRef(function SearchableSelect(
   },
   ref,
 ) {
-  const inputClassName = className.trim()
-    ? className.includes("theme-input")
-      ? className.trim()
-      : `${FORM_INPUT_CLASS} ${className}`.trim()
+  const resolvedClassName =
+    typeof className === "function" ? "" : String(className ?? "").trim();
+  const inputClassName = resolvedClassName
+    ? resolvedClassName.includes("theme-input")
+      ? resolvedClassName
+      : `${FORM_INPUT_CLASS} ${resolvedClassName}`.trim()
     : FORM_INPUT_CLASS;
 
   return (

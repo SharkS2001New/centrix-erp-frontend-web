@@ -78,7 +78,8 @@ import {
   formatProductDiscountLabel,
   productHasConfiguredDiscount,
 } from "@/lib/product-discount";
-import { lineProductVat, vatRateFromProduct } from "@/lib/sales-vat";
+import { configureSalesVat, lineProductVat, vatRateFromProduct } from "@/lib/sales-vat";
+import { isVatEnabled } from "@/lib/sales-settings";
 import {
   formatCashSalesNumber,
   formatPosBrowseLabel,
@@ -1491,6 +1492,10 @@ export function PosScreen({ standalone = false }) {
   const router = useRouter();
   const confirm = useConfirm();
   const { user, capabilities, organization, organizationLicense, hasPermission, isOrgAdmin, logout, refreshCapabilities } = useAuth();
+  const vatEnabled = isVatEnabled(capabilities?.module_settings);
+  useEffect(() => {
+    configureSalesVat({ enabled: vatEnabled });
+  }, [vatEnabled]);
   const serializedInventoryEnabled = Boolean(
     capabilities?.module_settings?.sales?.serialized_inventory_enabled,
   );

@@ -125,6 +125,20 @@ export function fetchUomsCached(organizationId) {
   }, { ttlMs: REFERENCE_TTL_MS });
 }
 
+/** Style & size chip options — short TTL; invalidate after Product sizes CUD. */
+export function fetchProductStyleOptionsCached(organizationId) {
+  const orgId = resolveOrgId(organizationId);
+  const key = orgCacheKey(orgId, "product-style-options");
+  return fetchOrgCached(key, async () => {
+    const res = await apiRequest("/product-styles/options", { loading: false });
+    return res?.data ?? res ?? {};
+  }, { ttlMs: 60_000 });
+}
+
+export function invalidateProductStyleOptionsCache(organizationId) {
+  invalidateOrgCacheResource(resolveOrgId(organizationId), "product-style-options");
+}
+
 export async function fetchCatalogReferenceDataCached(organizationId) {
   const orgId = resolveOrgId(organizationId);
   const [categories, subCategories, vats, suppliers, uoms] = await Promise.all([

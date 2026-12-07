@@ -13,6 +13,7 @@ import {
   isOrgMobileSalesEnabled,
   isVouchersEnabled,
   isRedeemablePointsEnabled,
+  isVatEnabled,
   shouldShowLoadingListNav,
 } from "@/lib/sales-settings";
 import { isMultiBranchCatalog } from "@/lib/catalog-scope";
@@ -157,7 +158,7 @@ const NAV_SECTION_DEFINITIONS = [
       },
       {
         href: "/product-sizes",
-        label: "Product sizes",
+        label: "Sizes",
         module: null,
         permission: P.catalogue.products.view,
         requireStyleSizeCatalogue: true,
@@ -226,6 +227,7 @@ const NAV_SECTION_DEFINITIONS = [
         label: "VAT / tax rates",
         module: null,
         permission: P.pricing_tax.vat_rates.view,
+        requireVatEnabled: true,
       },
       {
         href: "/price-history",
@@ -1768,6 +1770,7 @@ export function isNavItemVisible(item, { isModuleEnabled, hasPermission, hasNavP
   if (item.requireTillOperations && !isTillOperationsEnabled(capabilities)) return false;
   if (item.requireSalesVouchers && !isVouchersEnabled(capabilities?.module_settings)) return false;
   if (item.requireRedeemablePoints && !isRedeemablePointsEnabled(capabilities?.module_settings)) return false;
+  if (item.requireVatEnabled && !isVatEnabled(capabilities?.module_settings)) return false;
   if (item.requireKraDevice && !isKraDeviceConfigured(capabilities?.module_settings, capabilities)) return false;
   if (item.requirePlatformKra && !isPlatformKraIntegrationEnabled(capabilities)) return false;
   if (item.requirePlatformMpesa && !isPlatformMpesaStkEnabled(capabilities)) return false;

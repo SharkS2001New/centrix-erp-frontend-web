@@ -343,17 +343,25 @@ function CheckoutPricingTab({
           onChange={(v) => setSalesForm((f) => ({ ...f, allow_pos_edit_unit_price: v }))}
         />
       ) : null}
-      <Field label="Default tax rate (%)">
-        <input
-          type="number"
-          min="0"
-          max="100"
-          step="0.01"
-          className={`${inputClassName()} w-32`}
-          value={salesForm.default_tax_rate}
-          onChange={(e) => setSalesForm((f) => ({ ...f, default_tax_rate: e.target.value }))}
-        />
-      </Field>
+      <Toggle
+        label="Enable VAT / tax"
+        description="When off, VAT is not calculated on new sales, purchases, or hospitality checks, and VAT is hidden on receipts, invoices, and product forms across web and mobile."
+        checked={salesForm.enable_vat !== false}
+        onChange={(v) => setSalesForm((f) => ({ ...f, enable_vat: v }))}
+      />
+      {salesForm.enable_vat !== false ? (
+        <Field label="Default tax rate (%)">
+          <input
+            type="number"
+            min="0"
+            max="100"
+            step="0.01"
+            className={`${inputClassName()} w-32`}
+            value={salesForm.default_tax_rate}
+            onChange={(e) => setSalesForm((f) => ({ ...f, default_tax_rate: e.target.value }))}
+          />
+        </Field>
+      ) : null}
     </div>
   );
 }

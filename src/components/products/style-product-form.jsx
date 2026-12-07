@@ -10,13 +10,17 @@ import { CustomerFormPageShell } from "@/components/customers/customer-form";
 import { StyleSizeFields } from "@/components/products/style-size-fields";
 import {
   fetchBranchesCached,
+  fetchProductStyleOptionsCached,
   fetchSubCategoriesCached,
   fetchSuppliersCached,
   fetchUomsCached,
   fetchVatsCached,
+  invalidateProductStyleOptionsCache,
 } from "@/lib/reference-data-cache";
 import { useAuth } from "@/contexts/auth-context";
 import { activeProductBranches, canSelectProductCatalogScope } from "@/lib/catalog-scope";
+import { isVatEnabled } from "@/lib/sales-settings";
+import { preferredVatIdForDisabledVat } from "@/components/products/product-form";
 
 const emptyForm = {
   product_name: "",
@@ -36,7 +40,8 @@ const emptyForm = {
 
 export function StyleProductForm({ styleCode = null }) {
   const router = useAppRouter();
-  const { user, isOrgAdmin } = useAuth();
+  const { user, capabilities, isOrgAdmin } = useAuth();
+  const vatEnabled = isVatEnabled(capabilities?.module_settings);
   const [form, setForm] = useState(emptyForm);
   const [refs, setRefs] = useState({ subcategories: [], uoms: [], vats: [], suppliers: [], branches: [] });
   const [sizeOptions, setSizeOptions] = useState([]);
@@ -50,13 +55,16 @@ export function StyleProductForm({ styleCode = null }) {
     let cancelled = false;
     (async () => {
       try {
-        const [subcategories, uoms, vats, suppliers, branches, optionsRes] = await Promise.all([
+        const [subcategories, uoms, vats, suppliers, branches, optionData, styleRes] = await Promise.all([
           fetchSubCategoriesCached(),
           fetchUomsCached(),
           fetchVatsCached(),
           fetchSuppliersCached(),
           fetchBranchesCached(),
-          apiRequest("/product-styles/options").catch(() => null),
+          fetchProductStyleOptionsCached(user?.organization_id).catch(() => ({})),
+          styleCode
+            ? apiRequest(`/product-styles/${encodeURIComponent(styleCode)}`)
+            : Promise.resolve(null),
         ]);
         if (cancelled) return;
         setRefs({
@@ -66,13 +74,19 @@ export function StyleProductForm({ styleCode = null }) {
           suppliers: suppliers || [],
           branches: branches || [],
         });
-        const optionData = optionsRes?.data ?? optionsRes ?? {};
-        const orgSizes = Array.isArray(optionData.sizes) ? optionData.sizes : [];
-        const defaults = Array.isArray(optionData.default_sizes) ? optionData.default_sizes : [];
-        setSizeOptions(orgSizes.length > 0 ? orgSizes.map(String) : defaults.map(String));
+        const orgSizes = Array.isArray(optionData?.sizes) ? optionData.sizes : [];
+        const defaults = Array.isArray(optionData?.default_sizes) ? optionData.default_sizes : [];
+        const normalizeSize = (s) => {
+          if (s == null) return "";
+          if (typeof s === "string" || typeof s === "number") return String(s).trim();
+          if (typeof s === "object") return String(s.size_label ?? s.label ?? s.name ?? "").trim();
+          return String(s).trim();
+        };
+        const normalizedOrg = orgSizes.map(normalizeSize).filter(Boolean);
+        const normalizedDefaults = defaults.map(normalizeSize).filter(Boolean);
+        setSizeOptions(normalizedOrg.length > 0 ? normalizedOrg : normalizedDefaults);
         if (styleCode) {
-          const res = await apiRequest(`/product-styles/${encodeURIComponent(styleCode)}`);
-          const style = res?.data;
+          const style = styleRes?.data;
           if (!cancelled && style) {
             setForm({
               product_name: style.product_name || "",
@@ -122,6 +136,7 @@ export function StyleProductForm({ styleCode = null }) {
         method: "POST",
         body: { size_label: trimmed, is_active: true },
       });
+      invalidateProductStyleOptionsCache(user?.organization_id);
       setSizeOptions((current) =>
         current.includes(trimmed) ? current : [...current, trimmed],
       );
@@ -151,6 +166,19 @@ export function StyleProductForm({ styleCode = null }) {
     }
     setSaving(true);
     try {
+      let vatId = Number(form.vat_id);
+      if (!vatEnabled) {
+        vatId = preferredVatIdForDisabledVat(refs.vats) ?? vatId;
+        if (!vatId) {
+          toast.error("No VAT rate available — create a 0% VAT rate first.");
+          setSaving(false);
+          return;
+        }
+      } else if (!vatId) {
+        toast.error("Select a VAT rate.");
+        setSaving(false);
+        return;
+      }
       const body = {
         product_name: form.product_name.trim(),
         style_code: form.style_code.trim() || undefined,
@@ -159,7 +187,7 @@ export function StyleProductForm({ styleCode = null }) {
         last_cost_price: form.last_cost_price === "" ? null : Number(form.last_cost_price),
         subcategory_id: Number(form.subcategory_id),
         unit_id: Number(form.unit_id),
-        vat_id: Number(form.vat_id),
+        vat_id: vatId,
         supplier_id: form.supplier_id ? Number(form.supplier_id) : null,
         catalog_scope: form.catalog_scope,
         branch_id: form.catalog_scope === "branch" && form.branch_id ? Number(form.branch_id) : null,
@@ -194,7 +222,7 @@ export function StyleProductForm({ styleCode = null }) {
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Product name *">
               <input
-                className={inputClassName}
+                className={inputClassName()}
                 value={form.product_name}
                 onChange={(e) => setForm((c) => ({ ...c, product_name: e.target.value }))}
                 required
@@ -202,7 +230,7 @@ export function StyleProductForm({ styleCode = null }) {
             </Field>
             <Field label="Selling price (KES) *">
               <input
-                className={inputClassName}
+                className={inputClassName()}
                 type="number"
                 min="0"
                 step="0.01"
@@ -213,7 +241,7 @@ export function StyleProductForm({ styleCode = null }) {
             </Field>
             <Field label="Cost price (KES)">
               <input
-                className={inputClassName}
+                className={inputClassName()}
                 type="number"
                 min="0"
                 step="0.01"
@@ -223,7 +251,7 @@ export function StyleProductForm({ styleCode = null }) {
             </Field>
             <Field label="Subcategory *">
               <SearchableSelect
-                className={inputClassName}
+                className={inputClassName()}
                 value={form.subcategory_id}
                 onChange={(value) => setForm((c) => ({ ...c, subcategory_id: value }))}
                 options={refs.subcategories.map((row) => ({
@@ -234,7 +262,7 @@ export function StyleProductForm({ styleCode = null }) {
             </Field>
             <Field label="Unit *">
               <SearchableSelect
-                className={inputClassName}
+                className={inputClassName()}
                 value={form.unit_id}
                 onChange={(value) => setForm((c) => ({ ...c, unit_id: value }))}
                 options={refs.uoms.map((row) => ({
@@ -243,20 +271,22 @@ export function StyleProductForm({ styleCode = null }) {
                 }))}
               />
             </Field>
-            <Field label="VAT *">
-              <SearchableSelect
-                className={inputClassName}
-                value={form.vat_id}
-                onChange={(value) => setForm((c) => ({ ...c, vat_id: value }))}
-                options={refs.vats.map((row) => ({
-                  value: String(row.id),
-                  label: row.vat_name || row.name || String(row.id),
-                }))}
-              />
-            </Field>
+            {vatEnabled ? (
+              <Field label="VAT *">
+                <SearchableSelect
+                  className={inputClassName()}
+                  value={form.vat_id}
+                  onChange={(value) => setForm((c) => ({ ...c, vat_id: value }))}
+                  options={refs.vats.map((row) => ({
+                    value: String(row.id),
+                    label: row.vat_name || row.name || String(row.id),
+                  }))}
+                />
+              </Field>
+            ) : null}
             <Field label="Supplier">
               <SearchableSelect
-                className={inputClassName}
+                className={inputClassName()}
                 value={form.supplier_id}
                 onChange={(value) => setForm((c) => ({ ...c, supplier_id: value }))}
                 options={[
@@ -271,7 +301,7 @@ export function StyleProductForm({ styleCode = null }) {
             {showBranchSelection ? (
               <Field label="Catalogue scope">
                 <SearchableSelect
-                  className={inputClassName}
+                  className={inputClassName()}
                   value={form.catalog_scope}
                   onChange={(value) => setForm((c) => ({ ...c, catalog_scope: value }))}
                   options={[
@@ -284,7 +314,7 @@ export function StyleProductForm({ styleCode = null }) {
             {form.catalog_scope === "branch" && branchOptions.length ? (
               <Field label="Branch">
                 <SearchableSelect
-                  className={inputClassName}
+                  className={inputClassName()}
                   value={form.branch_id}
                   onChange={(value) => setForm((c) => ({ ...c, branch_id: value }))}
                   options={branchOptions}

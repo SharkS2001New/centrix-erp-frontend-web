@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest, ApiError, importProductImageFromUrl, uploadProductImage } from "@/lib/api";
 import { useAuth } from "@/contexts/auth-context";
-import { mergeSalesSettings } from "@/lib/sales-settings";
+import { isVatEnabled, mergeSalesSettings } from "@/lib/sales-settings";
 import { isProductShelfLocationEnabled } from "@/lib/distribution-settings";
 import {
   buildProductBody,
@@ -14,6 +14,7 @@ import {
   ProductFormPageShell,
   saveRetailPackageSetting,
   useProductFormResources,
+  preferredVatIdForDisabledVat,
   validateProductVatId,
   validateRetailPackage,
 } from "@/components/products/product-form";
@@ -40,6 +41,7 @@ export function ProductsNewScreen() {
   const addTabTitle = hotelCatalogue ? tabAddTitle("menu product") : tabAddTitle("product");
   const { exitTo } = useTabFormExit(addTabTitle);
   const salesSettings = mergeSalesSettings(capabilities?.module_settings);
+  const vatEnabled = isVatEnabled(capabilities?.module_settings);
   const allowDiscounts = Boolean(salesSettings.allow_discounts);
   const intermediaryPriceEnabled = Boolean(salesSettings.sales_rep_stock_enabled);
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
@@ -202,10 +204,18 @@ export function ProductsNewScreen() {
       setFormError("Select a unit of measure.");
       return;
     }
-    const vatError = validateProductVatId(form);
+    const vatError = validateProductVatId(form, { vatEnabled });
     if (vatError) {
       setFormError(vatError);
       return;
+    }
+    if (!vatEnabled && !form.vat_id) {
+      const fallbackVatId = preferredVatIdForDisabledVat(vats);
+      if (!fallbackVatId) {
+        setFormError("No VAT rate available — create a 0% VAT rate on Centrix web first.");
+        return;
+      }
+      form.vat_id = String(fallbackVatId);
     }
     const retailError = validateRetailPackage(form, { hotelCatalogue });
     if (retailError) {

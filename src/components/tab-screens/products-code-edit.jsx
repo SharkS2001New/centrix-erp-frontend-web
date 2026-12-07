@@ -11,12 +11,13 @@ import { tabEditTitle, useTabFormExit } from "@/hooks/use-tab-form-exit";
 import { TabFormCancelButton } from "@/components/layout/tab-form-exit-button";
 import { useTabWorkspace } from "@/contexts/tab-workspace-context";
 import { defaultProductBranchId } from "@/lib/catalog-scope";
-import { mergeSalesSettings } from "@/lib/sales-settings";
+import { isVatEnabled, mergeSalesSettings } from "@/lib/sales-settings";
 import { isProductShelfLocationEnabled } from "@/lib/distribution-settings";
 import {
   buildProductBody,
   EMPTY_PRODUCT_FORM,
   loadRetailPackageForProduct,
+  preferredVatIdForDisabledVat,
   ProductFormCard,
   ProductFormFields,
   ProductFormPageShell,
@@ -49,6 +50,7 @@ export function ProductsCodeEditScreen() {
   );
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
   const salesSettings = mergeSalesSettings(capabilities?.module_settings);
+  const vatEnabled = isVatEnabled(capabilities?.module_settings);
   const allowDiscounts = Boolean(salesSettings.allow_discounts);
   const intermediaryPriceEnabled = Boolean(salesSettings.sales_rep_stock_enabled);
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
@@ -278,10 +280,18 @@ export function ProductsCodeEditScreen() {
       setFormError("Select a unit of measure.");
       return;
     }
-    const vatError = validateProductVatId(form);
+    const vatError = validateProductVatId(form, { vatEnabled });
     if (vatError) {
       setFormError(vatError);
       return;
+    }
+    if (!vatEnabled && !form.vat_id) {
+      const fallbackVatId = preferredVatIdForDisabledVat(vats);
+      if (!fallbackVatId) {
+        setFormError("No VAT rate available — create a 0% VAT rate on Centrix web first.");
+        return;
+      }
+      form.vat_id = String(fallbackVatId);
     }
     const retailError = validateRetailPackage(form, { hotelCatalogue });
     if (retailError) {

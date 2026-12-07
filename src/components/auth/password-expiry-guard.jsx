@@ -47,6 +47,7 @@ export function PasswordExpiryGuard({ children }) {
 
     if (mustChangePin && !onChangePinPage && !onProfilePage && !mustChange && !expiryForced) {
       router.replace(CHANGE_PIN_PATH);
+      return;
     }
   }, [
     expiryForced,

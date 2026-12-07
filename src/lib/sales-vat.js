@@ -1,6 +1,26 @@
 /** VAT helpers — mirrors backend SalesVatCalculator (Kenya inclusive pricing). */
 
-export function vatRateFromProduct(product) {
+import { isVatEnabled } from "@/lib/sales-settings";
+
+/** Session default from capabilities (POS / forms call configureSalesVat once). */
+let orgVatEnabledDefault = true;
+
+export function configureSalesVat({ enabled = true } = {}) {
+  orgVatEnabledDefault = enabled !== false;
+}
+
+function resolveVatEnabled(vatEnabledOrModuleSettings) {
+  if (typeof vatEnabledOrModuleSettings === "boolean") {
+    return vatEnabledOrModuleSettings;
+  }
+  if (vatEnabledOrModuleSettings != null) {
+    return isVatEnabled(vatEnabledOrModuleSettings);
+  }
+  return orgVatEnabledDefault;
+}
+
+export function vatRateFromProduct(product, vatEnabled = true) {
+  if (resolveVatEnabled(vatEnabled) === false) return 0;
   const vat = product?.vat ?? null;
   if (vat && vat.vat_percentage != null) {
     return Math.max(0, Number(vat.vat_percentage));
@@ -15,7 +35,8 @@ export function vatRateFromProduct(product) {
 }
 
 /** Extract VAT portion from a VAT-inclusive gross line amount. */
-export function vatFromInclusiveGross(gross, vatRate) {
+export function vatFromInclusiveGross(gross, vatRate, vatEnabled = true) {
+  if (resolveVatEnabled(vatEnabled) === false) return 0;
   const amount = Number(gross ?? 0);
   const rate = Number(vatRate ?? 0);
   if (amount <= 0 || rate <= 0) return 0;
@@ -23,8 +44,15 @@ export function vatFromInclusiveGross(gross, vatRate) {
   return Math.round(Math.max(0, amount - net) * 100) / 100;
 }
 
-export function lineProductVat(product, lineAmountAfterDiscount) {
-  return vatFromInclusiveGross(lineAmountAfterDiscount, vatRateFromProduct(product));
+/**
+ * @param {object|null|undefined} product
+ * @param {number} lineAmountAfterDiscount
+ * @param {boolean|object|null|undefined} vatEnabledOrModuleSettings
+ *   Pass false to force 0, true/omit for enabled, or module_settings/capabilities for org check.
+ */
+export function lineProductVat(product, lineAmountAfterDiscount, vatEnabledOrModuleSettings) {
+  if (!resolveVatEnabled(vatEnabledOrModuleSettings)) return 0;
+  return vatFromInclusiveGross(lineAmountAfterDiscount, vatRateFromProduct(product, true), true);
 }
 
 function resolveLineVatRate(line) {

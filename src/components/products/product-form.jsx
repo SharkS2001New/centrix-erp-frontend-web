@@ -419,11 +419,20 @@ export async function saveRetailPackageSetting(form, productCode, { hotelCatalog
   await apiRequest("/retail-package-settings", { method: "POST", body });
 }
 
-export function validateProductVatId(form) {
+export function validateProductVatId(form, { vatEnabled = true } = {}) {
+  if (vatEnabled === false) return null;
   if (!form?.vat_id || !String(form.vat_id).trim()) {
     return "Select a VAT rate.";
   }
   return null;
+}
+
+/** Prefer 0% / exempt VAT when org VAT is disabled but API still requires vat_id. */
+export function preferredVatIdForDisabledVat(vats = []) {
+  const rows = Array.isArray(vats) ? vats : [];
+  const zero = rows.find((v) => Number(v?.vat_percentage ?? v?.rate ?? -1) === 0);
+  const pick = zero ?? rows[0];
+  return pick?.id != null ? Number(pick.id) : null;
 }
 
 export function validateRetailPackage(form, { hotelCatalogue = false } = {}) {
@@ -1149,18 +1158,20 @@ export const ProductFormFields = memo(function ProductFormFields({
         </>
       ) : null}
 
-      <Field label="VAT status" required>
-        <PosSearchableSelect
-          value={form.vat_id}
-          onChange={(value) => onChange("vat_id", value)}
-          options={vatOptions}
-          placeholder="Select VAT rate"
-          searchPlaceholder="Search VAT rate…"
-          required
-          loading={refsLoading && vatOptions.length === 0}
-          inputClassName={inputClassName()}
-        />
-      </Field>
+      {salesSettings.enable_vat !== false ? (
+        <Field label="VAT status" required>
+          <PosSearchableSelect
+            value={form.vat_id}
+            onChange={(value) => onChange("vat_id", value)}
+            options={vatOptions}
+            placeholder="Select VAT rate"
+            searchPlaceholder="Search VAT rate…"
+            required
+            loading={refsLoading && vatOptions.length === 0}
+            inputClassName={inputClassName()}
+          />
+        </Field>
+      ) : null}
 
       {isOrgWide() && activeBranches.length > 0 ? (
         <div className="md:col-span-2 xl:col-span-3 rounded-lg border border-slate-200 bg-slate-50 p-4">

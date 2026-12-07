@@ -10,7 +10,20 @@ export function resolveStyleSizeChipOptions(sizeOptions) {
     Array.isArray(sizeOptions) && sizeOptions.length > 0
       ? sizeOptions
       : DEFAULT_STYLE_SIZE_OPTIONS;
-  return [...new Set(source.map((s) => String(s).trim()).filter(Boolean))];
+  return [
+    ...new Set(
+      source
+        .map((s) => {
+          if (s == null) return "";
+          if (typeof s === "string" || typeof s === "number") return String(s).trim();
+          if (typeof s === "object") {
+            return String(s.size_label ?? s.label ?? s.name ?? "").trim();
+          }
+          return String(s).trim();
+        })
+        .filter(Boolean),
+    ),
+  ];
 }
 
 /**

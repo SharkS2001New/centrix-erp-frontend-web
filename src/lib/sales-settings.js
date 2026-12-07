@@ -40,6 +40,7 @@ const SALES_DEFAULTS = {
   allow_edit_unit_price: true,
   allow_pos_edit_unit_price: false,
   enable_barcode_scanner: false,
+  enable_vat: true,
   default_tax_rate: 16,
   enable_mpesa_amount: true,
   enable_mpesa_code: false,
@@ -612,6 +613,7 @@ export const EMPTY_SALES_ORGANIZATION_FORM = {
   allow_edit_unit_price: true,
   allow_pos_edit_unit_price: false,
   enable_barcode_scanner: false,
+  enable_vat: true,
   default_tax_rate: "16",
   enable_mpesa_amount: true,
   enable_mpesa_code: false,
@@ -721,6 +723,7 @@ export function salesOrganizationFormFromApi(res) {
     allow_edit_unit_price: Boolean(sales.allow_edit_unit_price),
     allow_pos_edit_unit_price: Boolean(sales.allow_pos_edit_unit_price),
     enable_barcode_scanner: Boolean(sales.enable_barcode_scanner),
+    enable_vat: sales.enable_vat !== false,
     default_tax_rate: String(sales.default_tax_rate ?? 16),
     enable_mpesa_amount: Boolean(sales.enable_mpesa_amount),
     enable_mpesa_code: Boolean(sales.enable_mpesa_code),
@@ -930,6 +933,7 @@ export function salesOrganizationPayloadFromForm(form, capabilities = null) {
 
   return {
     ...checkoutForm,
+    enable_vat: withDiscountApproval.enable_vat !== false,
     default_tax_rate: Number(withDiscountApproval.default_tax_rate) || 0,
     point_cash_value: Number(withDiscountApproval.point_cash_value) || 0,
     points_earn_per_kes: Number(withDiscountApproval.points_earn_per_kes) || 0,
@@ -1396,6 +1400,11 @@ export function isPosOrderEditEnabled(moduleSettings, capabilities = null) {
 
 export function mergeSalesSettings(moduleSettings) {
   const sales = { ...SALES_DEFAULTS, ...(moduleSettings?.sales ?? {}) };
+  sales.enable_vat = sales.enable_vat !== false;
+  if (!sales.enable_vat) {
+    sales.show_invoice_vat_details = false;
+    sales.show_proforma_vat_note = false;
+  }
   sales.pos_order_type_mode = resolvePosOrderTypeMode(sales);
   sales.external_pos_layout =
     String(sales.external_pos_layout ?? "modern").toLowerCase() === "classic"
@@ -1578,6 +1587,14 @@ export function resolveCustomerReturnStatuses(salesSettings = null) {
 
 export function salesSettingsFromCapabilities(capabilities = null) {
   return mergeSalesSettings(capabilities?.module_settings ?? null);
+}
+
+/** Org-wide VAT switch. Missing key defaults to enabled. */
+export function isVatEnabled(moduleSettingsOrCapabilities = null) {
+  const sales = moduleSettingsOrCapabilities?.module_settings
+    ? mergeSalesSettings(moduleSettingsOrCapabilities.module_settings)
+    : mergeSalesSettings(moduleSettingsOrCapabilities);
+  return sales.enable_vat !== false;
 }
 export function normalizeStockDeductOn(value, { hasPosSales = false, showCheckoutOnCreate = true } = {}) {
   const allowed = new Set(STOCK_DEDUCT_TIMING_OPTIONS.map((o) => o.value));

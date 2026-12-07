@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { useTabAwareDataLoad } from "@/contexts/tab-pane-activity-context";
 import { useAdminApi } from "@/contexts/admin-api-context";
 import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
+import { invalidateProductStyleOptionsCache } from "@/lib/reference-data-cache";
 import { P } from "@/lib/permission-codes";
 import {
   ActiveBadge,
@@ -34,7 +35,7 @@ const EMPTY_FORM = {
 
 export function ProductSizesScreen() {
   const { adminPath, isPlatformManaged } = useAdminApi();
-  const { hasPermission, capabilities, organization } = useAuth();
+  const { hasPermission, capabilities, organization, user } = useAuth();
   const confirm = useConfirm();
   const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
   const canCreate =
@@ -124,7 +125,7 @@ export function ProductSizesScreen() {
     setFormError(null);
     setSaving(true);
     const body = {
-      size_label: form.size_label.trim(),
+      size_label: String(form.size_label ?? "").trim(),
       sort_order: Number(form.sort_order) || 0,
       is_active: Boolean(form.is_active),
     };
@@ -134,6 +135,7 @@ export function ProductSizesScreen() {
       } else {
         await apiRequest(adminPath(`/product-sizes/${editingId}`), { method: "PUT", body });
       }
+      invalidateProductStyleOptionsCache(user?.organization_id);
       await loadData();
       closeDrawer();
       toast.success(drawerMode === "create" ? "Size added" : "Size updated");
@@ -154,6 +156,7 @@ export function ProductSizesScreen() {
     if (!ok) return;
     try {
       await apiRequest(adminPath(`/product-sizes/${row.id}`), { method: "DELETE" });
+      invalidateProductStyleOptionsCache(user?.organization_id);
       if (editingId === row.id) closeDrawer();
       await loadData();
       toast.success(`"${row.size_label}" deleted`);
@@ -165,7 +168,7 @@ export function ProductSizesScreen() {
   if (!styleSizeCatalogue) {
     return (
       <CatalogPageShell
-        title="Product sizes"
+        title="Sizes"
         subtitle="Available only when the organisation uses Size setup"
       >
         <div className={`${TABLE_SHELL_CLASS} p-8 text-sm text-slate-500`}>
@@ -178,7 +181,7 @@ export function ProductSizesScreen() {
 
   return (
     <CatalogPageShell
-      title="Product sizes"
+      title="Sizes"
       subtitle="Sizes available when registering styles (e.g. 18–36)"
       action={
         <div className="flex flex-wrap items-center gap-2">
