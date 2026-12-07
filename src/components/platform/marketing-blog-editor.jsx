@@ -14,33 +14,143 @@ const TOOLS = [
   { cmd: "formatBlock", arg: "p", label: "P", title: "Paragraph" },
 ];
 
+const ALLOWED_BLOG_TAGS = new Set([
+  "p",
+  "br",
+  "strong",
+  "b",
+  "em",
+  "i",
+  "u",
+  "s",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "ul",
+  "ol",
+  "li",
+  "a",
+  "img",
+  "blockquote",
+  "pre",
+  "code",
+  "figure",
+  "figcaption",
+  "hr",
+  "span",
+  "table",
+  "caption",
+  "colgroup",
+  "col",
+  "thead",
+  "tbody",
+  "tfoot",
+  "tr",
+  "th",
+  "td",
+]);
+
+const GLOBAL_ALLOWED_ATTRS = new Set(["style", "title", "lang", "dir"]);
+
+function isSafeHref(value) {
+  const scheme = value.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase();
+  return !scheme || ["http", "https", "mailto", "tel"].includes(scheme);
+}
+
+function isSafeImageSrc(value) {
+  const scheme = value.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase();
+  return (
+    !scheme ||
+    ["http", "https"].includes(scheme) ||
+    /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(value)
+  );
+}
+
 function sanitizeEditorHtml(html) {
-  const parsed = new DOMParser().parseFromString(html, "text/html");
-  parsed.querySelectorAll("script,style,iframe,object,embed,svg,math").forEach((node) => node.remove());
+  const parsed = new DOMParser().parseFromString(String(html || ""), "text/html");
+  parsed
+    .querySelectorAll("script,style,iframe,object,embed,svg,math,meta,base,link,form,input,button,textarea,select")
+    .forEach((node) => node.remove());
 
-  for (const element of parsed.body.querySelectorAll("*")) {
-    for (const attribute of [...element.attributes]) {
-      const name = attribute.name.toLowerCase();
-      const value = attribute.value.trim();
-      if (name.startsWith("on")) {
-        element.removeAttribute(attribute.name);
+  const walk = (parent) => {
+    for (const child of [...parent.childNodes]) {
+      if (child.nodeType === Node.COMMENT_NODE) {
+        child.remove();
         continue;
       }
-      if (name === "style" && /url\s*\(|expression\s*\(|@import/i.test(value)) {
-        element.removeAttribute(attribute.name);
+      if (child.nodeType !== Node.ELEMENT_NODE) continue;
+      const tag = child.tagName.toLowerCase();
+      if (!ALLOWED_BLOG_TAGS.has(tag)) {
+        walk(child);
+        while (child.firstChild) parent.insertBefore(child.firstChild, child);
+        child.remove();
         continue;
       }
-      if (name !== "href" && name !== "src") continue;
 
-      const scheme = value.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase();
-      const safeLink = name === "href" && (!scheme || ["http", "https", "mailto", "tel"].includes(scheme));
-      const safeImage =
-        name === "src" &&
-        (!scheme || ["http", "https"].includes(scheme) || /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(value));
-      if (!safeLink && !safeImage) element.removeAttribute(attribute.name);
+      for (const attribute of [...child.attributes]) {
+        const name = attribute.name.toLowerCase();
+        const value = attribute.value.trim();
+        if (name.startsWith("on") || name === "formaction" || name === "xlink:href") {
+          child.removeAttribute(attribute.name);
+          continue;
+        }
+        if (name === "style" && /url\s*\(|expression\s*\(|@import|javascript:/i.test(value)) {
+          child.removeAttribute(attribute.name);
+          continue;
+        }
+
+        const tagAttrs = new Set(GLOBAL_ALLOWED_ATTRS);
+        if (tag === "a") {
+          tagAttrs.add("href");
+          tagAttrs.add("target");
+          tagAttrs.add("rel");
+        } else if (tag === "img") {
+          tagAttrs.add("src");
+          tagAttrs.add("alt");
+          tagAttrs.add("width");
+          tagAttrs.add("height");
+          tagAttrs.add("loading");
+          tagAttrs.add("decoding");
+        } else if (tag === "td" || tag === "th") {
+          tagAttrs.add("colspan");
+          tagAttrs.add("rowspan");
+        } else if (tag === "col") {
+          tagAttrs.add("span");
+        }
+
+        if (!tagAttrs.has(name)) {
+          child.removeAttribute(attribute.name);
+          continue;
+        }
+        if (name === "href" && !isSafeHref(value)) {
+          child.removeAttribute(attribute.name);
+          continue;
+        }
+        if (name === "src" && !isSafeImageSrc(value)) {
+          child.removeAttribute(attribute.name);
+          continue;
+        }
+        if (name === "target" && value !== "_blank") {
+          child.removeAttribute(attribute.name);
+          continue;
+        }
+        if (name === "rel" && tag === "a") {
+          child.setAttribute("rel", "noopener noreferrer");
+        }
+      }
+
+      if (tag === "a" && child.getAttribute("target") === "_blank") {
+        child.setAttribute("rel", "noopener noreferrer");
+      }
+
+      walk(child);
     }
-  }
+  };
 
+  walk(parsed.body);
   return parsed.body.innerHTML;
 }
 
@@ -56,7 +166,7 @@ export function MarketingBlogEditor({ value, onChange, disabled = false }) {
   useEffect(() => {
     const el = ref.current;
     if (!el || syncing.current) return;
-    const next = value || "";
+    const next = sanitizeEditorHtml(value || "");
     if (el.innerHTML !== next) {
       el.innerHTML = next;
     }
@@ -65,8 +175,12 @@ export function MarketingBlogEditor({ value, onChange, disabled = false }) {
   const emit = useCallback(() => {
     const el = ref.current;
     if (!el) return;
+    const clean = sanitizeEditorHtml(el.innerHTML);
+    if (el.innerHTML !== clean) {
+      el.innerHTML = clean;
+    }
     syncing.current = true;
-    onChange(el.innerHTML);
+    onChange(clean);
     queueMicrotask(() => {
       syncing.current = false;
     });

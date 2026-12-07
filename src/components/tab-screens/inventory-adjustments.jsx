@@ -51,6 +51,8 @@ export function InventoryAdjustmentsScreen() {
   const [listLoading, setListLoading] = useState(false);
   const [fromDate, setFromDate] = useState(initialRange.from);
   const [toDate, setToDate] = useState(initialRange.to);
+  const [appliedFrom, setAppliedFrom] = useState(initialRange.from);
+  const [appliedTo, setAppliedTo] = useState(initialRange.to);
   const [page, setPage] = useState(1);
   const { pageSize, setPageSize } = useListPageSize(15);
 
@@ -75,11 +77,14 @@ export function InventoryAdjustmentsScreen() {
           reference_type: "adjustment",
         },
         extra: {
-          from_date: fromDate,
-          to_date: toDate,
+          from_date: appliedFrom,
+          to_date: appliedTo,
         },
       });
-      const res = await apiRequest("/inventory-transactions", { searchParams });
+      const res = await apiRequest("/inventory-transactions", {
+        searchParams,
+        loading: false,
+      });
       const parsed = parsePaginator(res);
       setRows(parsed.items);
       setTotal(parsed.total);
@@ -90,7 +95,7 @@ export function InventoryAdjustmentsScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [branchId, fromDate, toDate, page, pageSize]);
+  }, [branchId, appliedFrom, appliedTo, page, pageSize]);
 
   useTabAwareDataLoad(loadReferenceData);
 
@@ -98,7 +103,7 @@ export function InventoryAdjustmentsScreen() {
 
   useEffect(() => {
     setPage(1);
-  }, [fromDate, toDate, pageSize, branchFilter]);
+  }, [appliedFrom, appliedTo, pageSize, branchFilter]);
 
   const uomById = useMemo(() => buildUomById(uoms), [uoms]);
 
@@ -136,8 +141,8 @@ export function InventoryAdjustmentsScreen() {
               ...(branchId ? { "filter[branch_id]": branchId } : {}),
               "filter[transaction_type]": "ADJUSTMENT",
               "filter[reference_type]": "adjustment",
-              from_date: fromDate,
-              to_date: toDate,
+              from_date: appliedFrom,
+              to_date: appliedTo,
             })}
             disabled={loading}
           />
@@ -167,6 +172,18 @@ export function InventoryAdjustmentsScreen() {
             onChange={(e) => setToDate(e.target.value)}
           />
         </Field>
+        <button
+          type="button"
+          className={SECONDARY_BTN_CLASS}
+          disabled={loading || listLoading}
+          onClick={() => {
+            setPage(1);
+            setAppliedFrom(fromDate);
+            setAppliedTo(toDate);
+          }}
+        >
+          Filter
+        </button>
         <p className="pb-2 text-xs text-slate-500">
           {total} adjustment{total === 1 ? "" : "s"} in range
         </p>

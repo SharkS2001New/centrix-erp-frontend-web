@@ -52,6 +52,8 @@ export function SuppliersPaymentsScreen() {
   const initialRange = defaultDateRange(7);
   const [fromDate, setFromDate] = useState(initialRange.from);
   const [toDate, setToDate] = useState(initialRange.to);
+  const [appliedFrom, setAppliedFrom] = useState(initialRange.from);
+  const [appliedTo, setAppliedTo] = useState(initialRange.to);
 
   const loadSuppliers = useCallback(async () => {
     try {
@@ -70,12 +72,15 @@ export function SuppliersPaymentsScreen() {
         perPage: pageSize,
         q: debouncedSearch,
         extra: {
-          date_from: fromDate || undefined,
-          date_to: toDate || undefined,
+          date_from: appliedFrom || undefined,
+          date_to: appliedTo || undefined,
           supplier_id: supplierFilter !== "all" ? supplierFilter : undefined,
         },
       });
-      const payRes = await apiRequest("/supplier-payments", { searchParams: searchParamsApi });
+      const payRes = await apiRequest("/supplier-payments", {
+        searchParams: searchParamsApi,
+        loading: false,
+      });
       const parsed = parsePaginator(payRes);
       setPayments(parsed.items);
       setTotal(parsed.total);
@@ -86,7 +91,7 @@ export function SuppliersPaymentsScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [page, pageSize, debouncedSearch, supplierFilter, fromDate, toDate]);
+  }, [page, pageSize, debouncedSearch, supplierFilter, appliedFrom, appliedTo]);
 
   useTabAwareDataLoad(loadSuppliers);
   useTabAwareDataLoad(loadData);
@@ -97,7 +102,7 @@ export function SuppliersPaymentsScreen() {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, supplierFilter, fromDate, toDate]);
+  }, [debouncedSearch, supplierFilter, appliedFrom, appliedTo]);
 
   const safePage = Math.min(page, totalPages);
   const listRefresh = useListRefreshUi({
@@ -144,12 +149,12 @@ export function SuppliersPaymentsScreen() {
         perPage: 100,
         q: debouncedSearch,
         extra: {
-          date_from: fromDate || undefined,
-          date_to: toDate || undefined,
+          date_from: appliedFrom || undefined,
+          date_to: appliedTo || undefined,
           supplier_id: supplierFilter !== "all" ? supplierFilter : undefined,
         },
       }),
-    [debouncedSearch, fromDate, toDate, supplierFilter],
+    [debouncedSearch, appliedFrom, appliedTo, supplierFilter],
   );
 
   const pageTotalPaid = payments.reduce((sum, p) => sum + Number(p.amount_paid ?? 0), 0);
@@ -207,6 +212,18 @@ export function SuppliersPaymentsScreen() {
               onChange={(e) => setToDate(e.target.value)}
             />
           </Field>
+          <button
+            type="button"
+            className={SECONDARY_BTN_CLASS}
+            disabled={loading || listLoading}
+            onClick={() => {
+              setPage(1);
+              setAppliedFrom(fromDate);
+              setAppliedTo(toDate);
+            }}
+          >
+            Filter
+          </button>
           <SearchInput
             value={search}
             onChange={(e) => setSearch(e.target.value)}

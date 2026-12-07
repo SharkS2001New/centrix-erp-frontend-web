@@ -55,6 +55,7 @@ import {
   hotelCatalogueListCopy,
   catalogueStockColumnLabels,
   isHotelCatalogueContext,
+  isStyleSizeCatalogue,
   productImagesEnabled,
   retailCatalogueListCopy,
 } from "@/lib/catalog-mode";
@@ -311,6 +312,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const { showBranchFilter } = useBranchScope();
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
+  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities);
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
   const listCopy = deletedMode
@@ -322,7 +324,14 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       }
     : hotelCatalogue
       ? hotelCatalogueListCopy()
-      : retailCatalogueListCopy();
+      : styleSizeCatalogue
+        ? {
+            title: "Products",
+            subtitle:
+              "Style & size catalogue: one product name with sizes. Each size is a separate stock SKU.",
+            addLabel: "Add single product",
+          }
+        : retailCatalogueListCopy();
   const multiBranch = isMultiBranchCatalog(capabilities);
   const kraDeviceEnabled = !deletedMode && isKraDeviceEnabled(capabilities?.module_settings, capabilities);
   const selectionEnabled = true;
@@ -1260,6 +1269,11 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
                 branches={branches}
               />
               <PermissionGate permission={P.catalogue.products.create}>
+                {styleSizeCatalogue ? (
+                  <PrimaryLink href="/products/styles/new" permission={P.catalogue.products.create}>
+                    Add style & sizes
+                  </PrimaryLink>
+                ) : null}
                 <PrimaryLink href="/products/new" permission={P.catalogue.products.create}>
                   {listCopy.addLabel}
                 </PrimaryLink>

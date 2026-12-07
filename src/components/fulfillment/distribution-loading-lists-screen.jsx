@@ -18,6 +18,7 @@ import {
   FilterToolbar,
   PaginationBar,
   PrimaryButton,
+  SECONDARY_BTN_CLASS,
   SearchInput,
 } from "@/components/catalog/catalog-shared";
 import { DashboardErrorBanner } from "@/components/dashboard/dashboard-shared";
@@ -26,7 +27,11 @@ import { printPickingList } from "@/components/fulfillment/picking-list-print";
 import { printTripChartList } from "@/components/fulfillment/trip-chart-list-print";
 import { LoadingListDocumentPreview } from "@/components/fulfillment/loading-list-document-preview";
 import { isDistributionOpsEnabled, isProductShelfLocationEnabled } from "@/lib/distribution-settings";
-import { fieldSalesLoadingSheetsHref, shouldShowMobileLoadingSheets } from "@/lib/sales-settings";
+import {
+  fieldSalesLoadingSheetsHref,
+  getMobileSheetsDefaultDateRange,
+  shouldShowMobileLoadingSheets,
+} from "@/lib/sales-settings";
 import { formatSaleKes } from "@/lib/sales";
 import { DEFAULT_PRINT_ORG_NAME } from "@/lib/branding";
 import { resolvePrintFooter } from "@/lib/print-footer-settings";
@@ -34,16 +39,6 @@ import { mergeGeneralSettings } from "@/lib/general-settings";
 import { resolveLoadingSheetPrintSettings } from "@/lib/loading-sheet-print-settings";
 import { useListPageSize } from "@/lib/use-list-page-controls";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
-
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function daysAgoIso(days) {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  return d.toISOString().slice(0, 10);
-}
 
 function formatDisplayDate(dateStr) {
   if (!dateStr) return "—";
@@ -70,8 +65,11 @@ export function DistributionLoadingListsScreen() {
     capabilities?.module_settings?.distribution,
   );
 
-  const [fromDate, setFromDate] = useState(daysAgoIso(5));
-  const [toDate, setToDate] = useState(todayIso());
+  const defaultRange = getMobileSheetsDefaultDateRange(capabilities?.module_settings);
+  const [fromDate, setFromDate] = useState(defaultRange.from);
+  const [toDate, setToDate] = useState(defaultRange.to);
+  const [appliedFrom, setAppliedFrom] = useState(defaultRange.from);
+  const [appliedTo, setAppliedTo] = useState(defaultRange.to);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search);
   const [page, setPage] = useState(1);
@@ -104,12 +102,15 @@ export function DistributionLoadingListsScreen() {
         perPage: pageSize,
         q: debouncedSearch,
         extra: {
-          from_date: fromDate,
-          to_date: toDate,
+          from_date: appliedFrom,
+          to_date: appliedTo,
           has_orders: 1,
         },
       });
-      const res = await apiRequest("/dispatch-trips", { searchParams: searchParamsApi });
+      const res = await apiRequest("/dispatch-trips", {
+        searchParams: searchParamsApi,
+        loading: false,
+      });
       const parsed = parsePaginator(res);
       setTrips(parsed.items);
       setTotal(parsed.total);
@@ -123,13 +124,13 @@ export function DistributionLoadingListsScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [allowed, page, pageSize, debouncedSearch, fromDate, toDate]);
+  }, [allowed, page, pageSize, debouncedSearch, appliedFrom, appliedTo]);
 
   useTabAwareDataLoad(loadTrips);
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, fromDate, toDate]);
+  }, [debouncedSearch, appliedFrom, appliedTo]);
 
   const safePage = Math.min(page, totalPages);
   const listRefresh = useListRefreshUi({
@@ -353,6 +354,18 @@ export function DistributionLoadingListsScreen() {
             onChange={(e) => setToDate(e.target.value)}
           />
         </Field>
+        <button
+          type="button"
+          className={SECONDARY_BTN_CLASS}
+          disabled={loading || listLoading}
+          onClick={() => {
+            setPage(1);
+            setAppliedFrom(fromDate);
+            setAppliedTo(toDate);
+          }}
+        >
+          Filter
+        </button>
         <SearchInput
           value={search}
           onChange={(e) => setSearch(e.target.value)}

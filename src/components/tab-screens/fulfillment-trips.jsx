@@ -20,6 +20,7 @@ import {
   PaginationBar,
   PrimaryButton,
   PrimaryLink,
+  SECONDARY_BTN_CLASS,
   SearchInput,
   StatCard,
   inputClassName,
@@ -32,6 +33,7 @@ import { MergeDispatchTripsDialog } from "@/components/fulfillment/merge-dispatc
 import { formatTripRoutesLabel } from "@/lib/trip-routes";
 import { formatTripProfitMargin, tripStatusLabel } from "@/lib/trip-status";
 import { formatSaleKes } from "@/lib/sales";
+import { getMobileSheetsDefaultDateRange } from "@/lib/sales-settings";
 import { TripDispatchStatusBadge } from "@/components/fulfillment/trip-dispatch-status-badge";
 import {
   BatchActionBar,
@@ -53,21 +55,6 @@ const STATUS_OPTIONS = [
 
 function statusLabel(status) {
   return tripStatusLabel(status);
-}
-
-function isoDate(d = new Date()) {
-  return d.toISOString().slice(0, 10);
-}
-
-function daysAgoIso(days) {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  return isoDate(d);
-}
-
-/** Inclusive range: today plus the previous two calendar days. */
-function defaultTripsDateRange() {
-  return { from: daysAgoIso(2), to: isoDate() };
 }
 
 function formatTripCash(trip) {
@@ -99,8 +86,11 @@ export function FulfillmentTripsScreen() {
   const [error, setError] = useState(null);
   const { search, setSearch, debouncedSearch } = useListUrlSearch();
   const [statusFilter, setStatusFilter] = useState("all");
-  const [fromDate, setFromDate] = useState(() => defaultTripsDateRange().from);
-  const [toDate, setToDate] = useState(() => defaultTripsDateRange().to);
+  const defaultRange = getMobileSheetsDefaultDateRange(capabilities?.module_settings);
+  const [fromDate, setFromDate] = useState(defaultRange.from);
+  const [toDate, setToDate] = useState(defaultRange.to);
+  const [appliedFrom, setAppliedFrom] = useState(defaultRange.from);
+  const [appliedTo, setAppliedTo] = useState(defaultRange.to);
   const [page, setPage] = useState(1);
   const { pageSize, setPageSize } = useListPageSize(10);
   const [createTripOpen, setCreateTripOpen] = useState(false);
@@ -146,11 +136,14 @@ export function FulfillmentTripsScreen() {
         q: debouncedSearch,
         filters: statusFilter !== "all" ? { status: statusFilter } : {},
         extra: {
-          from_date: fromDate,
-          to_date: toDate,
+          from_date: appliedFrom,
+          to_date: appliedTo,
         },
       });
-      const tripRes = await apiRequest("/dispatch-trips", { searchParams: searchParamsApi });
+      const tripRes = await apiRequest("/dispatch-trips", {
+        searchParams: searchParamsApi,
+        loading: false,
+      });
       const parsed = parsePaginator(tripRes);
       setTrips(parsed.items);
       setTotal(parsed.total);
@@ -161,14 +154,14 @@ export function FulfillmentTripsScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [distributionEnabled, page, pageSize, debouncedSearch, fromDate, toDate, statusFilter]);
+  }, [distributionEnabled, page, pageSize, debouncedSearch, appliedFrom, appliedTo, statusFilter]);
 
   useTabAwareDataLoad(loadRoutes);
   useTabAwareDataLoad(loadData);
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, fromDate, toDate, statusFilter]);
+  }, [debouncedSearch, appliedFrom, appliedTo, statusFilter]);
 
   const routeById = useMemo(() => new Map(routes.map((r) => [r.id, r])), [routes]);
 
@@ -238,11 +231,11 @@ export function FulfillmentTripsScreen() {
         q: debouncedSearch,
         filters: statusFilter !== "all" ? { status: statusFilter } : {},
         extra: {
-          from_date: fromDate,
-          to_date: toDate,
+          from_date: appliedFrom,
+          to_date: appliedTo,
         },
       }),
-    [debouncedSearch, statusFilter, fromDate, toDate],
+    [debouncedSearch, statusFilter, appliedFrom, appliedTo],
   );
 
   if (!distributionEnabled) {
@@ -307,6 +300,18 @@ export function FulfillmentTripsScreen() {
         <Field label="To date">
           <input type="date" className={inputClassName()} value={toDate} onChange={(e) => setToDate(e.target.value)} />
         </Field>
+        <button
+          type="button"
+          className={SECONDARY_BTN_CLASS}
+          disabled={loading || listLoading}
+          onClick={() => {
+            setPage(1);
+            setAppliedFrom(fromDate);
+            setAppliedTo(toDate);
+          }}
+        >
+          Filter
+        </button>
         <Field label="Status">
           <FilterSelect
             value={statusFilter}

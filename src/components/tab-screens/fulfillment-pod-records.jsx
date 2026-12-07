@@ -15,6 +15,7 @@ import {
   FilterSelect,
   PaginationBar,
   PrimaryButton,
+  SECONDARY_BTN_CLASS,
   SearchInput,
   inputClassName,
 } from "@/components/catalog/catalog-shared";
@@ -22,6 +23,7 @@ import { CatalogListExport } from "@/components/catalog/catalog-list-export";
 import { POD_RECORD_EXPORT_COLUMNS } from "@/lib/catalog-list-exports";
 import { DashboardErrorBanner } from "@/components/dashboard/dashboard-shared";
 import { formatOrderNumber, saleCustomerDisplayLabel } from "@/lib/sales";
+import { getMobileSheetsDefaultDateRange } from "@/lib/sales-settings";
 import { useListPageSize } from "@/lib/use-list-page-controls";
 import { useListUrlSearch } from "@/lib/use-list-url-search";
 
@@ -31,10 +33,6 @@ const STATUS_OPTIONS = [
   { value: "partial", label: "Partial" },
   { value: "refused", label: "Refused" },
 ];
-
-function isoDate(d = new Date()) {
-  return d.toISOString().slice(0, 10);
-}
 
 export function FulfillmentPodRecordsScreen() {
   const { capabilities } = useAuth();
@@ -48,8 +46,11 @@ export function FulfillmentPodRecordsScreen() {
   const [error, setError] = useState(null);
   const { search, setSearch, debouncedSearch } = useListUrlSearch();
   const [statusFilter, setStatusFilter] = useState("all");
-  const [fromDate, setFromDate] = useState(() => isoDate(new Date(Date.now() - 7 * 86400000)));
-  const [toDate, setToDate] = useState(() => isoDate());
+  const defaultRange = getMobileSheetsDefaultDateRange(capabilities?.module_settings);
+  const [fromDate, setFromDate] = useState(defaultRange.from);
+  const [toDate, setToDate] = useState(defaultRange.to);
+  const [appliedFrom, setAppliedFrom] = useState(defaultRange.from);
+  const [appliedTo, setAppliedTo] = useState(defaultRange.to);
   const [page, setPage] = useState(1);
   const { pageSize, setPageSize } = useListPageSize(10);
 
@@ -71,11 +72,14 @@ export function FulfillmentPodRecordsScreen() {
         q: debouncedSearch,
         filters: statusFilter !== "all" ? { status: statusFilter } : {},
         extra: {
-          from_date: fromDate,
-          to_date: toDate,
+          from_date: appliedFrom,
+          to_date: appliedTo,
         },
       });
-      const res = await apiRequest("/pod-records", { searchParams: searchParamsApi });
+      const res = await apiRequest("/pod-records", {
+        searchParams: searchParamsApi,
+        loading: false,
+      });
       const parsed = parsePaginator(res);
       setRecords(parsed.items);
       setTotal(parsed.total);
@@ -86,13 +90,13 @@ export function FulfillmentPodRecordsScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [distributionEnabled, page, pageSize, debouncedSearch, fromDate, toDate, statusFilter]);
+  }, [distributionEnabled, page, pageSize, debouncedSearch, appliedFrom, appliedTo, statusFilter]);
 
   useTabAwareDataLoad(loadData);
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, fromDate, toDate, statusFilter]);
+  }, [debouncedSearch, appliedFrom, appliedTo, statusFilter]);
 
   const safePage = Math.min(page, totalPages);
   const listRefresh = useListRefreshUi({
@@ -119,11 +123,11 @@ export function FulfillmentPodRecordsScreen() {
         q: debouncedSearch,
         filters: statusFilter !== "all" ? { status: statusFilter } : {},
         extra: {
-          from_date: fromDate,
-          to_date: toDate,
+          from_date: appliedFrom,
+          to_date: appliedTo,
         },
       }),
-    [debouncedSearch, statusFilter, fromDate, toDate],
+    [debouncedSearch, statusFilter, appliedFrom, appliedTo],
   );
 
   if (!distributionEnabled) {
@@ -162,6 +166,18 @@ export function FulfillmentPodRecordsScreen() {
         <Field label="To">
           <input type="date" className={inputClassName()} value={toDate} onChange={(e) => setToDate(e.target.value)} />
         </Field>
+        <button
+          type="button"
+          className={SECONDARY_BTN_CLASS}
+          disabled={loading || listLoading}
+          onClick={() => {
+            setPage(1);
+            setAppliedFrom(fromDate);
+            setAppliedTo(toDate);
+          }}
+        >
+          Filter
+        </button>
         <Field label="Status">
           <FilterSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} options={STATUS_OPTIONS} />
         </Field>

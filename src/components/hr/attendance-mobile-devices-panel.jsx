@@ -33,6 +33,8 @@ export function AttendanceMobileDevicesPanel({ embedded = false }) {
   });
   const [saving, setSaving] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [pairingNotice, setPairingNotice] = useState(null);
+  const [reissuingId, setReissuingId] = useState(null);
 
   const multiBranch = branches.length > 1;
   const canChooseBranch = multiBranch && isOrgWide();
@@ -88,7 +90,7 @@ export function AttendanceMobileDevicesPanel({ embedded = false }) {
     setError(null);
     try {
       const deviceIdentifier = normalizeDeviceIdentifier(form.device_identifier, form.platform);
-      await apiRequest(organizationApiPath("/attendance-mobile-devices"), {
+      const created = await apiRequest(organizationApiPath("/attendance-mobile-devices"), {
         method: "POST",
         body: {
           device_identifier: deviceIdentifier,
@@ -103,6 +105,13 @@ export function AttendanceMobileDevicesPanel({ embedded = false }) {
         platform: "",
         branch_id: prev.branch_id,
       }));
+      if (created?.pairing_code) {
+        setPairingNotice({
+          code: created.pairing_code,
+          expiresAt: created.pairing_code_expires_at,
+          label: created.device_label || created.device_identifier || "Attendance phone",
+        });
+      }
       await load();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Failed to register phone");
@@ -121,6 +130,37 @@ export function AttendanceMobileDevicesPanel({ embedded = false }) {
       await load();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Failed to update phone");
+    }
+  }
+
+  async function reissuePairing(device) {
+    const label = device.device_label || device.device_identifier || "this phone";
+    const ok = await confirm({
+      title: "Re-issue pairing code?",
+      message: `This invalidates the current device secret for "${label}". Enter the new code on the phone to reclaim it.`,
+      confirmLabel: "Re-issue code",
+    });
+    if (!ok) return;
+
+    setReissuingId(device.id);
+    setError(null);
+    try {
+      const result = await apiRequest(
+        organizationApiPath(`/attendance-mobile-devices/${device.id}/reissue-pairing`),
+        { method: "POST" },
+      );
+      if (result?.pairing_code) {
+        setPairingNotice({
+          code: result.pairing_code,
+          expiresAt: result.pairing_code_expires_at,
+          label: result.device_label || result.device_identifier || label,
+        });
+      }
+      await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Failed to re-issue pairing code");
+    } finally {
+      setReissuingId(null);
     }
   }
 
@@ -151,7 +191,7 @@ export function AttendanceMobileDevicesPanel({ embedded = false }) {
             Registered attendance phones
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Only phones listed here can mark attendance. Each phone is tied to one branch.
+            Only phones listed here can mark attendance. After register, enter the pairing code on the phone to bind a rotating device secret.
           </p>
         </div>
         <button
@@ -167,6 +207,27 @@ export function AttendanceMobileDevicesPanel({ embedded = false }) {
         <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
         </p>
+      ) : null}
+
+      {pairingNotice ? (
+        <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-900">
+          <p className="font-medium">Pairing code for {pairingNotice.label}</p>
+          <p className="mt-2 font-mono text-2xl tracking-widest">{pairingNotice.code}</p>
+          <p className="mt-1 text-xs text-emerald-800">
+            Enter this code once on the attendance phone. It expires{" "}
+            {pairingNotice.expiresAt
+              ? new Date(pairingNotice.expiresAt).toLocaleString()
+              : "in 48 hours"}
+            .
+          </p>
+          <button
+            type="button"
+            className="mt-2 text-xs font-medium text-emerald-900 underline"
+            onClick={() => setPairingNotice(null)}
+          >
+            Dismiss
+          </button>
+        </div>
       ) : null}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-5">
@@ -237,6 +298,13 @@ export function AttendanceMobileDevicesPanel({ embedded = false }) {
                   {!device.is_active ? (
                     <span className="ml-2 text-xs font-normal text-amber-700">Inactive</span>
                   ) : null}
+                  {device.pairing_pending ? (
+                    <span className="ml-2 text-xs font-normal text-amber-700">Awaiting pairing</span>
+                  ) : device.secret_bound ? (
+                    <span className="ml-2 text-xs font-normal text-emerald-700">Secret bound</span>
+                  ) : (
+                    <span className="ml-2 text-xs font-normal text-slate-500">Legacy (no secret)</span>
+                  )}
                 </p>
                 <p className="font-mono text-xs text-slate-500">{device.device_identifier}</p>
                 <p className="text-xs text-slate-500">
@@ -246,7 +314,15 @@ export function AttendanceMobileDevicesPanel({ embedded = false }) {
                   <p className="text-xs text-slate-400">{device.platform}</p>
                 ) : null}
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void reissuePairing(device)}
+                  disabled={reissuingId === device.id}
+                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                >
+                  {reissuingId === device.id ? "Re-issuing…" : "Re-issue pairing"}
+                </button>
                 <button
                   type="button"
                   onClick={() => toggleDevice(device)}

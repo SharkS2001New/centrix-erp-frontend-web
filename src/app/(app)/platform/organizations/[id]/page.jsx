@@ -48,6 +48,7 @@ export default function ManageOrganizationPage() {
   const [industries, setIndustries] = useState([]);
   const [industry, setIndustry] = useState(DEFAULT_INDUSTRY);
   const [businessCategory, setBusinessCategory] = useState("other");
+  const [productCatalogueMode, setProductCatalogueMode] = useState("standard");
   const [deploymentProfile, setDeploymentProfile] = useState("wholesale_retail");
   const [enabledModules, setEnabledModules] = useState({});
   const [salesPlatform, setSalesPlatform] = useState(null);
@@ -82,6 +83,7 @@ export default function ManageOrganizationPage() {
     org_pin: orgPin,
     vat_regno: vatRegno,
     business_category: businessCategory,
+    product_catalogue_mode: productCatalogueMode,
   };
 
   const load = useCallback(async () => {
@@ -107,6 +109,7 @@ export default function ManageOrganizationPage() {
           industryForProfile(nextProfile, industryList, optionsRes.profiles ?? []),
       );
       setBusinessCategory(org.business_category === "shop" ? "shop" : "other");
+      setProductCatalogueMode(org.product_catalogue_mode === "style_size" ? "style_size" : "standard");
       setEnabledModules(normalizeDomainModules(orgRes.effective_modules ?? {}, childrenMap));
       setAdministrationEnabled(Boolean(orgRes.effective_modules?.admin));
       setEnableTabWorkspace(orgRes.capabilities?.platform_tab_workspace_enabled !== false);
@@ -152,12 +155,20 @@ export default function ManageOrganizationPage() {
       org_pin: setOrgPin,
       vat_regno: setVatRegno,
       business_category: setBusinessCategory,
+      product_catalogue_mode: setProductCatalogueMode,
     };
     map[field]?.(value);
   }
 
   function onIndustryChange(nextIndustry) {
     setIndustry(nextIndustry);
+    if (nextIndustry !== "commerce") {
+      setProductCatalogueMode("standard");
+      setSalesPlatform((prev) => ({
+        ...prev,
+        serialized_inventory_enabled: false,
+      }));
+    }
     const industryProfiles = profilesForIndustry(profilePresets, nextIndustry, industries);
     const nextProfile =
       industryProfiles.find((p) => p.key === defaultProfileForIndustry(nextIndustry, industries))?.key ??
@@ -221,6 +232,7 @@ export default function ManageOrganizationPage() {
           org_pin: orgPin || null,
           vat_regno: vatRegno || null,
           business_category: businessCategory,
+          product_catalogue_mode: industry === "commerce" ? productCatalogueMode : "standard",
           deployment_profile: deploymentProfile,
           applications: applicationsFromEnabledModules(enabledModules),
           sales_platform: salesPlatform,
@@ -255,6 +267,7 @@ export default function ManageOrganizationPage() {
       setOrgPin(org?.org_pin ?? "");
       setVatRegno(org?.vat_regno ?? "");
       setBusinessCategory(org?.business_category === "shop" ? "shop" : "other");
+      setProductCatalogueMode(org?.product_catalogue_mode === "style_size" ? "style_size" : "standard");
 
       try {
         await apiRequest(`/admin/organizations/${orgId}/settings/general`, {

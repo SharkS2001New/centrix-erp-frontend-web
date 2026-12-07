@@ -15,6 +15,7 @@ import {
   FilterSelect,
   inputClassName,
   PaginationBar,
+  SECONDARY_BTN_CLASS,
 } from "@/components/catalog/catalog-shared";
 import { CatalogListExport } from "@/components/catalog/catalog-list-export";
 import { PRICE_HISTORY_EXPORT_COLUMNS } from "@/lib/catalog-list-exports";
@@ -168,12 +169,14 @@ export function PriceHistoryScreen() {
   const [userFilter, setUserFilter] = useState("all");
   const [fromDate, setFromDate] = useState(initialDateRange.from);
   const [toDate, setToDate] = useState(initialDateRange.to);
+  const [appliedFrom, setAppliedFrom] = useState(initialDateRange.from);
+  const [appliedTo, setAppliedTo] = useState(initialDateRange.to);
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState(() => new Set());
 
   const dateRangeLabel = useMemo(
-    () => formatCompactDateRange(fromDate, toDate),
-    [fromDate, toDate],
+    () => formatCompactDateRange(appliedFrom, appliedTo),
+    [appliedFrom, appliedTo],
   );
 
   const loadReferenceData = useCallback(async () => {
@@ -198,10 +201,13 @@ export function PriceHistoryScreen() {
         debouncedSearch,
         categoryFilter,
         userFilter,
-        fromDate,
-        toDate,
+        fromDate: appliedFrom,
+        toDate: appliedTo,
       });
-      const histRes = await apiRequest("/price-history", { searchParams });
+      const histRes = await apiRequest("/price-history", {
+        searchParams,
+        loading: false,
+      });
       const parsed = parsePaginator(histRes);
       setRecords(parsed.items);
       setTotalRecords(parsed.total);
@@ -212,7 +218,7 @@ export function PriceHistoryScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [page, debouncedSearch, categoryFilter, userFilter, fromDate, toDate]);
+  }, [page, debouncedSearch, categoryFilter, userFilter, appliedFrom, appliedTo]);
 
   useTabAwareDataLoad(loadReferenceData);
 
@@ -220,7 +226,7 @@ export function PriceHistoryScreen() {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, categoryFilter, userFilter, fromDate, toDate]);
+  }, [debouncedSearch, categoryFilter, userFilter, appliedFrom, appliedTo]);
 
   const enriched = useMemo(() => enrichHistory(records), [records]);
 
@@ -262,8 +268,8 @@ export function PriceHistoryScreen() {
                 debouncedSearch,
                 categoryFilter,
                 userFilter,
-                fromDate,
-                toDate,
+                fromDate: appliedFrom,
+                toDate: appliedTo,
               })
             }
             disabled={loading || listLoading}
@@ -300,6 +306,18 @@ export function PriceHistoryScreen() {
             onChange={(e) => setToDate(e.target.value)}
           />
         </Field>
+        <button
+          type="button"
+          className={SECONDARY_BTN_CLASS}
+          disabled={loading || listLoading}
+          onClick={() => {
+            setPage(1);
+            setAppliedFrom(fromDate);
+            setAppliedTo(toDate);
+          }}
+        >
+          Filter
+        </button>
         <FilterSelect
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}

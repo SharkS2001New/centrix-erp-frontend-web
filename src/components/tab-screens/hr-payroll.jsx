@@ -1018,7 +1018,7 @@ export function HrPayrollScreen({ basePath = "/hr/payroll" }) {
               }
               className="rounded border-slate-300"
             />
-            Include overtime pay in gross (approved and pending, not yet on a payroll run)
+            Include approved overtime in gross (pending overtime stays out until HR approves it)
           </label>
         ) : (
           <p className="text-xs text-slate-500">Overtime is excluded — disabled in HR organization settings.</p>

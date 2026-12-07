@@ -109,6 +109,8 @@ export function InventoryTransactionsScreen() {
   const referenceIdFilter = searchParams.get("reference_id") || "";
   const [fromDate, setFromDate] = useState(initialRange.from);
   const [toDate, setToDate] = useState(initialRange.to);
+  const [appliedFrom, setAppliedFrom] = useState(initialRange.from);
+  const [appliedTo, setAppliedTo] = useState(initialRange.to);
   const [page, setPage] = useState(1);
 
   const loadReferenceData = useCallback(async () => {
@@ -130,8 +132,8 @@ export function InventoryTransactionsScreen() {
     try {
       const extra = {
         ...(branchId ? { branch_id: branchId } : {}),
-        from_date: fromDate,
-        to_date: toDate,
+        from_date: appliedFrom,
+        to_date: appliedTo,
       };
       if (availableLocations.length === 1) {
         extra.stock_location = availableLocations[0];
@@ -145,7 +147,10 @@ export function InventoryTransactionsScreen() {
         q: debouncedSearch,
         extra,
       });
-      const txnRes = await apiRequest("/reports/stock-movement", { searchParams: searchParamsApi });
+      const txnRes = await apiRequest("/reports/stock-movement", {
+        searchParams: searchParamsApi,
+        loading: false,
+      });
       const parsed = parsePaginator(txnRes);
       setRows(parsed.items);
       setTotalMovements(parsed.total);
@@ -156,7 +161,7 @@ export function InventoryTransactionsScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [availableLocations, branchId, fromDate, toDate, typeFilter, referenceIdFilter, page, debouncedSearch]);
+  }, [availableLocations, branchId, appliedFrom, appliedTo, typeFilter, referenceIdFilter, page, debouncedSearch]);
 
   useTabAwareDataLoad(loadReferenceData);
 
@@ -164,7 +169,7 @@ export function InventoryTransactionsScreen() {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, typeFilter, fromDate, toDate, branchFilter]);
+  }, [debouncedSearch, typeFilter, appliedFrom, appliedTo, branchFilter]);
 
   const uomById = useMemo(() => buildUomById(uoms), [uoms]);
 
@@ -218,8 +223,8 @@ export function InventoryTransactionsScreen() {
             getSearchParams={() => {
               const extra = {
                 ...(branchId ? { branch_id: branchId } : {}),
-                from_date: fromDate,
-                to_date: toDate,
+                from_date: appliedFrom,
+                to_date: appliedTo,
               };
               if (typeFilter !== "all") extra.transaction_type = typeFilter;
               if (referenceIdFilter) extra.reference_id = referenceIdFilter;
@@ -260,6 +265,18 @@ export function InventoryTransactionsScreen() {
             onChange={(e) => setToDate(e.target.value)}
           />
         </Field>
+        <button
+          type="button"
+          className={SECONDARY_BTN_CLASS}
+          disabled={loading || listLoading}
+          onClick={() => {
+            setPage(1);
+            setAppliedFrom(fromDate);
+            setAppliedTo(toDate);
+          }}
+        >
+          Filter
+        </button>
         <SearchInput
           value={search}
           onChange={(e) => setSearch(e.target.value)}

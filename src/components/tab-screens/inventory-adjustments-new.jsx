@@ -31,6 +31,8 @@ import { availableStockLocations, defaultStockLocation } from "@/lib/inventory-s
 import { parseImeiRows } from "@/lib/serialized-imei-import";
 import { SerializedImeiInput } from "@/components/inventory/serialized-imei-input";
 import { SerializedUnitPickerDialog } from "@/components/sales/serialized-unit-picker-dialog";
+import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
+import { StyleSizePickerModal } from "@/components/products/style-size-picker-modal";
 import {
   formatMixedStockDisplay,
   productSellsRetail,
@@ -109,6 +111,8 @@ export function InventoryAdjustmentsNewScreen() {
     label: location === "shop" ? "Shop" : "Store",
   }));
   const presetProductCode = searchParams.get("product")?.trim() ?? "";
+  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities);
+  const [styleSizePicker, setStyleSizePicker] = useState(null);
 
   const [selectedBranchId, setSelectedBranchId] = useState("");
   const [uoms, setUoms] = useState([]);
@@ -200,9 +204,20 @@ export function InventoryAdjustmentsNewScreen() {
     setAdjustCounts((prev) => ({ ...prev, [key]: value }));
   }
 
-  function addProduct(product) {
+  function addProduct(product, opts = {}) {
     if (!branchId) {
       notifyError("Select a branch before adding products.");
+      return;
+    }
+    if (
+      styleSizeCatalogue &&
+      !opts.sizeResolved &&
+      String(product?.style_code || "").trim()
+    ) {
+      setStyleSizePicker({
+        styleCode: String(product.style_code).trim(),
+        styleName: product.product_name || "",
+      });
       return;
     }
     const code = product.product_code;
@@ -559,6 +574,24 @@ export function InventoryAdjustmentsNewScreen() {
           setSelectionLine(null);
         }}
         onCancel={() => setSelectionLine(null)}
+      />
+      <StyleSizePickerModal
+        open={Boolean(styleSizePicker)}
+        styleCode={styleSizePicker?.styleCode}
+        styleName={styleSizePicker?.styleName}
+        onClose={() => setStyleSizePicker(null)}
+        onSelect={(sizeSku) => {
+          setStyleSizePicker(null);
+          addProduct(
+            {
+              ...sizeSku,
+              product_name: sizeSku.product_name || styleSizePicker?.styleName,
+              style_code: sizeSku.style_code || styleSizePicker?.styleCode,
+              size_label: sizeSku.size_label,
+            },
+            { sizeResolved: true },
+          );
+        }}
       />
     </InventoryPageShell>
   );

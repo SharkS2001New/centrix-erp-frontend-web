@@ -23,6 +23,7 @@ import { downloadBlob, parseSpreadsheet } from "@/components/catalog/catalog-imp
 import { mapImportHeaders } from "@/components/catalog/catalog-data-import";
 import { productImportColumns } from "@/lib/product-import-format";
 import { activeProductBranches, defaultProductBranchId } from "@/lib/catalog-scope";
+import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
 
 const RETAIL_SAMPLE_HEADERS = [
   "product_code",
@@ -102,20 +103,49 @@ const MENU_SAMPLE_ROW = [
   "true",
 ];
 
-function productSampleImportData(includeShelfLocation, hotelCatalogue = false) {
+/** Notebook-style sample: same product name, one row per size, stock per size. */
+const STYLE_SIZE_SAMPLE_HEADERS = [
+  "product_name",
+  "size_label",
+  "style_code",
+  "category_name",
+  "subcategory_name",
+  "measure_name",
+  "unit_price",
+  "last_cost_price",
+  "stock_in_shop",
+  "stock_in_store",
+  "reorder_point",
+  "supplier_name",
+  "vat_code",
+  "sell_on_retail",
+];
+
+const STYLE_SIZE_SAMPLE_ROWS = [
+  ["Fleece Jacket", "24", "FLEECE", "Uniforms", "Jackets", "Piece", "2500", "1800", "4", "0", "2", "Nairobi Uniforms", "A", "true"],
+  ["Fleece Jacket", "26", "FLEECE", "Uniforms", "Jackets", "Piece", "2500", "1800", "5", "0", "2", "Nairobi Uniforms", "A", "true"],
+  ["Track suits", "22", "TRACK", "Uniforms", "Tracksuits", "Piece", "3200", "2200", "1", "0", "1", "Nairobi Uniforms", "A", "true"],
+  ["Track suits", "24", "TRACK", "Uniforms", "Tracksuits", "Piece", "3200", "2200", "3", "0", "1", "Nairobi Uniforms", "A", "true"],
+];
+
+function productSampleImportData(includeShelfLocation, hotelCatalogue = false, styleSizeCatalogue = false) {
   if (hotelCatalogue) {
-    return { headers: MENU_SAMPLE_HEADERS, row: MENU_SAMPLE_ROW };
+    return { headers: MENU_SAMPLE_HEADERS, row: MENU_SAMPLE_ROW, rows: null };
+  }
+  if (styleSizeCatalogue) {
+    return { headers: STYLE_SIZE_SAMPLE_HEADERS, row: STYLE_SIZE_SAMPLE_ROWS[0], rows: STYLE_SIZE_SAMPLE_ROWS };
   }
   if (includeShelfLocation) {
-    return { headers: RETAIL_SAMPLE_HEADERS, row: RETAIL_SAMPLE_ROW };
+    return { headers: RETAIL_SAMPLE_HEADERS, row: RETAIL_SAMPLE_ROW, rows: null };
   }
   const shelfIndex = RETAIL_SAMPLE_HEADERS.indexOf("shelf_location");
   if (shelfIndex < 0) {
-    return { headers: RETAIL_SAMPLE_HEADERS, row: RETAIL_SAMPLE_ROW };
+    return { headers: RETAIL_SAMPLE_HEADERS, row: RETAIL_SAMPLE_ROW, rows: null };
   }
   return {
     headers: RETAIL_SAMPLE_HEADERS.filter((key) => key !== "shelf_location"),
     row: RETAIL_SAMPLE_ROW.filter((_, index) => index !== shelfIndex),
+    rows: null,
   };
 }
 
@@ -238,6 +268,7 @@ function ImportModal({
   onImported,
   includeShelfLocation = false,
   hotelCatalogue = false,
+  styleSizeCatalogue = false,
   branches = [],
   branchId,
   onBranchChange,
@@ -258,29 +289,31 @@ function ImportModal({
       : "Please wait while products are imported…",
   );
   const importColumns = useMemo(
-    () => productImportColumns({ includeShelfLocation, hotelCatalogue }),
-    [includeShelfLocation, hotelCatalogue],
+    () => productImportColumns({ includeShelfLocation, hotelCatalogue, styleSizeCatalogue }),
+    [includeShelfLocation, hotelCatalogue, styleSizeCatalogue],
   );
 
   if (!open) return null;
 
   function downloadSample(format) {
     const assignmentSample = importMode === "assign_existing";
-    const { headers, row } = assignmentSample
-      ? { headers: ["product_code"], row: ["100001"] }
-      : productSampleImportData(includeShelfLocation, hotelCatalogue);
-    const rowText = row.join(",");
-    const csv = `${headers.join(",")}\n${rowText}\n`;
+    const sample = assignmentSample
+      ? { headers: ["product_code"], row: ["100001"], rows: null }
+      : productSampleImportData(includeShelfLocation, hotelCatalogue, styleSizeCatalogue);
+    const dataRows = sample.rows?.length ? sample.rows : [sample.row];
+    const csv = `${sample.headers.join(",")}\n${dataRows.map((r) => r.join(",")).join("\n")}\n`;
     const sampleName = assignmentSample
       ? "products-branch-assignment-sample"
       : hotelCatalogue
         ? "menu-products-import-sample"
-        : "products-import-sample";
+        : styleSizeCatalogue
+          ? "style-size-products-import-sample"
+          : "products-import-sample";
     if (format === "csv") {
       downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${sampleName}.csv`);
       return;
     }
-    void downloadExcelFromRows(`${sampleName}.xlsx`, "Sample", [headers, row]);
+    void downloadExcelFromRows(`${sampleName}.xlsx`, "Sample", [sample.headers, ...dataRows]);
   }
 
   function normalizeRow(row, selectedBranchId) {
@@ -291,6 +324,12 @@ function ImportModal({
       catalog_scope: "branch",
       branch_id: Number(selectedBranchId),
     };
+    if (styleSizeCatalogue) {
+      const size = String(row.size_label ?? row.size ?? "").trim();
+      if (size) body.size_label = size;
+      const styleCode = String(row.style_code ?? row.style ?? "").trim();
+      if (styleCode) body.style_code = styleCode.toUpperCase();
+    }
 
     const subcategoryId = Number(row.subcategory_id);
     if (Number.isFinite(subcategoryId) && subcategoryId > 0) {
@@ -431,6 +470,7 @@ function ImportModal({
           const body = normalizeRow(row, branchId);
           const missing = [];
           if (!body.product_name) missing.push("product name");
+          if (styleSizeCatalogue && !body.size_label) missing.push("size");
           if (!hasResolvedSubcategory(body)) missing.push("subcategory");
           if (!hasResolvedUnit(body)) missing.push("unit");
           if (missing.length) {
@@ -501,7 +541,9 @@ function ImportModal({
             ? "Upload a CSV or Excel file with product codes. Only unassigned existing products will be assigned to the selected branch; product details and stock quantities are unchanged."
             : hotelCatalogue
               ? "Upload a CSV or Excel file. Outlet and storeroom columns are in base units (same as the database)."
-              : "Upload a CSV or Excel file. Products and opening stock will be assigned to the selected branch."}
+              : styleSizeCatalogue
+                ? "Style & size catalogue: one product name with a Size column per row (e.g. Fleece Jacket / 24). Shop stock is per size. Download the sample for the notebook layout."
+                : "Upload a CSV or Excel file. Products and opening stock will be assigned to the selected branch."}
         </p>
         {allowBranchAssignment ? (
           <label className="mt-3 block text-sm font-medium text-slate-700">
@@ -626,6 +668,7 @@ export function ProductImportExport({
 }) {
   const { user, organization, capabilities, isOrgWide } = useAuth();
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
+  const styleSizeCatalogue = !hotelCatalogue && isStyleSizeCatalogue(capabilities, organization);
   const activeBranches = useMemo(() => activeProductBranches(branches), [branches]);
   const allowBranchSelection = Boolean(isOrgWide() && activeBranches.length > 1);
   const allowBranchAssignment = Boolean(
@@ -675,6 +718,7 @@ export function ProductImportExport({
         onImported={onImported}
         includeShelfLocation={includeShelfLocation}
         hotelCatalogue={hotelCatalogue}
+        styleSizeCatalogue={styleSizeCatalogue}
         branches={activeBranches}
         branchId={importBranchId}
         onBranchChange={setImportBranchId}

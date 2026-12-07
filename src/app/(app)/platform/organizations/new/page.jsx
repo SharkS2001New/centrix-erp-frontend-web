@@ -64,6 +64,7 @@ export default function RegisterOrganizationPage() {
   const [vatRegno, setVatRegno] = useState("");
   const [industry, setIndustry] = useState(DEFAULT_INDUSTRY);
   const [businessCategory, setBusinessCategory] = useState("other");
+  const [productCatalogueMode, setProductCatalogueMode] = useState("standard");
   const [industries, setIndustries] = useState([]);
   const [deploymentProfile, setDeploymentProfile] = useState("wholesale_retail");
   const [moduleOptions, setModuleOptions] = useState([]);
@@ -102,6 +103,7 @@ export default function RegisterOrganizationPage() {
     org_pin: orgPin,
     vat_regno: vatRegno,
     business_category: businessCategory,
+    product_catalogue_mode: productCatalogueMode,
   };
 
   const refreshPreview = useCallback(async () => {
@@ -184,6 +186,7 @@ export default function RegisterOrganizationPage() {
       org_pin: setOrgPin,
       vat_regno: setVatRegno,
       business_category: setBusinessCategory,
+      product_catalogue_mode: setProductCatalogueMode,
     };
     map[field]?.(value);
   }
@@ -208,6 +211,13 @@ export default function RegisterOrganizationPage() {
 
   function onIndustryChange(nextIndustry) {
     setIndustry(nextIndustry);
+    if (nextIndustry !== "commerce") {
+      setProductCatalogueMode("standard");
+      setSalesPlatform((prev) => ({
+        ...prev,
+        serialized_inventory_enabled: false,
+      }));
+    }
     const industryProfiles = profilesForIndustry(profilePresets, nextIndustry, industries);
     const nextProfile =
       industryProfiles.find((p) => p.key === defaultProfileForIndustry(nextIndustry, industries))?.key ??
@@ -376,6 +386,7 @@ export default function RegisterOrganizationPage() {
           org_pin: orgPin || null,
           vat_regno: vatRegno || null,
           business_category: businessCategory,
+          product_catalogue_mode: industry === "commerce" ? productCatalogueMode : "standard",
           deployment_profile: deploymentProfile,
           applications: applicationsFromEnabledModules(enabledModules),
           sales_platform: salesPlatform,

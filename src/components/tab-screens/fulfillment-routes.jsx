@@ -87,6 +87,8 @@ export function FulfillmentRoutesScreen() {
   const defaultRange = useMemo(() => defaultDateRange(7), []);
   const [fromDate, setFromDate] = useState(defaultRange.from);
   const [toDate, setToDate] = useState(defaultRange.to);
+  const [appliedFrom, setAppliedFrom] = useState(defaultRange.from);
+  const [appliedTo, setAppliedTo] = useState(defaultRange.to);
   const [page, setPage] = useState(1);
   const { pageSize, setPageSize } = useListPageSize(10);
 
@@ -132,8 +134,8 @@ export function FulfillmentRoutesScreen() {
           q: debouncedSearch,
           extra: {
             include_stats: 1,
-            stats_from_date: fromDate,
-            stats_to_date: toDate,
+            stats_from_date: appliedFrom,
+            stats_to_date: appliedTo,
             ...(branchId ? { branch_id: branchId } : {}),
           },
         }),
@@ -152,13 +154,13 @@ export function FulfillmentRoutesScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [page, pageSize, debouncedSearch, fromDate, toDate, branchId]);
+  }, [page, pageSize, debouncedSearch, appliedFrom, appliedTo, branchId]);
 
   useTabAwareDataLoad(loadData);
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, fromDate, toDate, branchFilter]);
+  }, [debouncedSearch, appliedFrom, appliedTo, branchFilter]);
 
   const routeStatsById = useMemo(() => {
     const map = new Map();
@@ -174,7 +176,7 @@ export function FulfillmentRoutesScreen() {
     return map;
   }, [routes]);
 
-  const periodLabel = formatCompactDateRange(fromDate, toDate);
+  const periodLabel = formatCompactDateRange(appliedFrom, appliedTo);
 
   const safePage = Math.min(page, totalPages);
   const pageRowIds = useMemo(() => routes.map((r) => r.id), [routes]);
@@ -354,11 +356,11 @@ export function FulfillmentRoutesScreen() {
       extra: {
         ...(branchId ? { branch_id: branchId } : {}),
         include_stats: 1,
-        stats_from_date: fromDate,
-        stats_to_date: toDate,
+        stats_from_date: appliedFrom,
+        stats_to_date: appliedTo,
       },
     });
-  }, [debouncedSearch, fromDate, toDate, branchId]);
+  }, [debouncedSearch, appliedFrom, appliedTo, branchId]);
 
   return (
     <CatalogPageShell
@@ -440,6 +442,18 @@ export function FulfillmentRoutesScreen() {
               onChange={(e) => setToDate(e.target.value)}
             />
           </Field>
+          <button
+            type="button"
+            className={SECONDARY_BTN_CLASS}
+            disabled={loading || listLoading}
+            onClick={() => {
+              setPage(1);
+              setAppliedFrom(fromDate);
+              setAppliedTo(toDate);
+            }}
+          >
+            Filter
+          </button>
           {showBranchSelect ? (
             <BranchFilterField
               value={branchFilter}

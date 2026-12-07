@@ -12,6 +12,7 @@ import {
   Field,
   FilterToolbar,
   PrimaryButton,
+  SECONDARY_BTN_CLASS,
   SearchInput,
   inputClassName,
 } from "@/components/catalog/catalog-shared";
@@ -22,6 +23,7 @@ import { isDistributionOpsEnabled, isProductShelfLocationEnabled } from "@/lib/d
 import { resolvePrintFooter } from "@/lib/print-footer-settings";
 import { mergeGeneralSettings } from "@/lib/general-settings";
 import { resolveLoadingSheetPrintSettings } from "@/lib/loading-sheet-print-settings";
+import { getMobileSheetsDefaultDateRange } from "@/lib/sales-settings";
 import { formatTripRoutesLabel } from "@/lib/trip-routes";
 import { tripStatusLabel } from "@/lib/trip-status";
 import {
@@ -32,16 +34,6 @@ import {
   fulfillmentPickedDisplayQty,
 } from "@/lib/fulfillment-quantity";
 import { formatTonnage, pickingLineWeightKg, summarizePickingTonnage } from "@/lib/load-weight";
-
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function daysAgoIso(days) {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  return d.toISOString().slice(0, 10);
-}
 
 function formatDisplayDate(dateStr) {
   if (!dateStr) return "—";
@@ -65,8 +57,11 @@ export function MobilePickingScreen() {
   const allowed = isDistributionOpsEnabled(capabilities);
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
 
-  const [fromDate, setFromDate] = useState(daysAgoIso(5));
-  const [toDate, setToDate] = useState(todayIso());
+  const defaultRange = getMobileSheetsDefaultDateRange(capabilities?.module_settings);
+  const [fromDate, setFromDate] = useState(defaultRange.from);
+  const [toDate, setToDate] = useState(defaultRange.to);
+  const [appliedFrom, setAppliedFrom] = useState(defaultRange.from);
+  const [appliedTo, setAppliedTo] = useState(defaultRange.to);
   const [search, setSearch] = useState("");
   const [trips, setTrips] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -93,8 +88,8 @@ export function MobilePickingScreen() {
     try {
       const all = await fetchAllPaginatedRowsSmart(
         "/dispatch-trips",
-        { from_date: fromDate, to_date: toDate, has_orders: 1 },
-        { perPage: 50, message: "Loading trips…" },
+        { from_date: appliedFrom, to_date: appliedTo, has_orders: 1 },
+        { perPage: 50, message: "Loading trips…", loading: false },
       );
       const rows = (all ?? []).filter(
         (row) =>
@@ -108,7 +103,7 @@ export function MobilePickingScreen() {
     } finally {
       setLoading(false);
     }
-  }, [fromDate, toDate]);
+  }, [appliedFrom, appliedTo]);
 
   const loadPickingDetail = useCallback(
     async (tripId) => {
@@ -546,6 +541,17 @@ export function MobilePickingScreen() {
             onChange={(e) => setToDate(e.target.value)}
           />
         </Field>
+        <button
+          type="button"
+          className={SECONDARY_BTN_CLASS}
+          disabled={loading}
+          onClick={() => {
+            setAppliedFrom(fromDate);
+            setAppliedTo(toDate);
+          }}
+        >
+          Filter
+        </button>
         <SearchInput
           value={search}
           onChange={setSearch}

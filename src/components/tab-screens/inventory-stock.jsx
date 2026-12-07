@@ -21,7 +21,13 @@ import {
 import { PosSearchableSelect } from "@/components/sales/pos-searchable-select";
 import { defaultProductBranchId } from "@/lib/catalog-scope";
 import { useBranchScope } from "@/hooks/use-branch-scope";
-import { catalogueStockColumnLabels, isHotelCatalogueContext } from "@/lib/catalog-mode";
+import {
+  catalogueStockColumnLabels,
+  isHotelCatalogueContext,
+  isStyleSizeCatalogue,
+  productDisplayName,
+} from "@/lib/catalog-mode";
+import { StyleSizePickerModal } from "@/components/products/style-size-picker-modal";
 import { availableStockLocations, stockLocationOptionsFor } from "@/lib/inventory-settings";
 import { useTabWorkspace } from "@/contexts/tab-workspace-context";
 import {
@@ -118,6 +124,8 @@ function enrichStockRow(row) {
   return {
     product_code: row.product_code,
     product_name: row.product_name,
+    style_code: row.style_code ?? null,
+    size_label: row.size_label ?? null,
     track_imei: row.track_imei === true || row.track_imei === 1 || row.track_imei === "1",
     shop_quantity: shopQty,
     store_quantity: storeQty,
@@ -190,7 +198,9 @@ export function InventoryStockScreen() {
   const { showBranchFilter } = useBranchScope();
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
+  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities);
   const stockLabels = catalogueStockColumnLabels(hotelCatalogue);
+  const [styleSizePicker, setStyleSizePicker] = useState(null);
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const availableLocationSet = useMemo(() => new Set(availableLocations), [availableLocations]);
   const singleLocation = availableLocations.length === 1 ? availableLocations[0] : null;
@@ -627,8 +637,31 @@ export function InventoryStockScreen() {
               href={`/products/${encodeURIComponent(row.product_code)}`}
               className="font-medium text-slate-900 hover:text-[#185FA5]"
             >
-              {row.product_name}
+              {productDisplayName(row)}
             </Link>
+            {styleSizeCatalogue && row.style_code ? (
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className="font-mono text-slate-500">{row.product_code}</span>
+                <button
+                  type="button"
+                  className="font-medium text-[#185FA5] hover:underline"
+                  onClick={() =>
+                    setStyleSizePicker({
+                      styleCode: row.style_code,
+                      styleName: row.product_name,
+                    })
+                  }
+                >
+                  Other sizes
+                </button>
+                <Link
+                  href={`/inventory/adjustments/new?product=${encodeURIComponent(row.product_code)}`}
+                  className="font-medium text-slate-600 hover:underline"
+                >
+                  Adjust this size
+                </Link>
+              </div>
+            ) : null}
             {repStockEnabled ? (
               <div className="mt-1 w-full min-w-[16rem] rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs">
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2 font-semibold text-slate-700">
@@ -1125,6 +1158,20 @@ export function InventoryStockScreen() {
           onChanged={() => void loadStock()}
         />
       ) : null}
+      <StyleSizePickerModal
+        open={Boolean(styleSizePicker)}
+        styleCode={styleSizePicker?.styleCode}
+        styleName={styleSizePicker?.styleName}
+        onClose={() => setStyleSizePicker(null)}
+        onSelect={(sizeSku) => {
+          setStyleSizePicker(null);
+          if (typeof window !== "undefined" && sizeSku?.product_code) {
+            window.location.assign(
+              `/inventory/adjustments/new?product=${encodeURIComponent(sizeSku.product_code)}`,
+            );
+          }
+        }}
+      />
     </InventoryPageShell>
   );
 }

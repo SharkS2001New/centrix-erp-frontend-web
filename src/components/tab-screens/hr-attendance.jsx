@@ -300,6 +300,7 @@ export function HrAttendanceScreen({ mode = "today" }) {
     setHistoryLoading(true);
     try {
       const attendanceRes = await apiRequest("/employee-attendance", {
+        loading: false,
         searchParams: {
           per_page: historyPageSize,
           page: historyPage,

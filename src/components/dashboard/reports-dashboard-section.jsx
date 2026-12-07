@@ -23,6 +23,7 @@ import {
 import { resolveDashboardAnalyticsScope } from "@/lib/workspace-reports";
 import { getReportsDefaultDateRange } from "@/lib/sales-settings";
 import { P } from "@/lib/permission-codes";
+import { reportProductLabel } from "@/lib/catalog-mode";
 
 export function useReportsDashboard({ fromDate, toDate, branchId, enabled = true }) {
   const [dashboard, setDashboard] = useState(null);
@@ -161,7 +162,7 @@ export function ReportsDashboardSection({
   const topProductSegments = useMemo(
     () =>
       (dashboard?.top_products ?? []).map((p, i) => ({
-        label: p.product_name ?? p.product_code,
+        label: reportProductLabel(p),
         value: p.revenue,
         sharePct: p.share_pct,
         color: CHART_COLORS[i % CHART_COLORS.length],

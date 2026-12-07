@@ -121,6 +121,8 @@ export async function queueReportBuilderPreview(spec, filters = {}) {
 export const PRODUCT_CATALOG_EXPORT_COLUMNS = [
   { key: "product_code", label: "Product code" },
   { key: "product_name", label: "Product name" },
+  { key: "style_code", label: "Style code" },
+  { key: "size_label", label: "Size" },
   { key: "category_name", label: "Category" },
   { key: "subcategory_name", label: "Subcategory" },
   { key: "unit_price", label: "Unit price" },

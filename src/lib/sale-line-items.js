@@ -179,16 +179,30 @@ export function cartLineEnteredDiscountPerUnit(line, product, retailPackage) {
   return lineDiscountPerUnit(line.discount_given, cartLinePackQtyForDiscount(line, product, retailPackage));
 }
 
+function withSizeLabel(name, sizeLabel) {
+  const size = String(sizeLabel ?? "").trim();
+  if (!name || !size) return name;
+  if (String(name).includes(`Size ${size}`)) return name;
+  return `${name} · Size ${size}`;
+}
+
 /** Product display name from nested API relation, flat line fields, or a code → product map. */
 export function saleLineProductName(line, productByCode) {
+  const code = line?.product_code;
+  const catalog = code && productByCode?.[code] ? productByCode[code] : null;
+  const sizeLabel =
+    line?.size_label ??
+    line?.product?.size_label ??
+    catalog?.size_label ??
+    null;
+
   const fromRelation = line?.product?.product_name;
-  if (fromRelation) return fromRelation;
+  if (fromRelation) return withSizeLabel(fromRelation, sizeLabel);
   // Offline / queued sales store the name on the line (no nested product).
   const fromLine = String(line?.product_name ?? line?.description ?? "").trim();
-  if (fromLine) return fromLine;
-  const code = line?.product_code;
-  if (code && productByCode?.[code]?.product_name) {
-    return productByCode[code].product_name;
+  if (fromLine) return withSizeLabel(fromLine, sizeLabel);
+  if (catalog?.product_name) {
+    return withSizeLabel(catalog.product_name, sizeLabel);
   }
   return null;
 }

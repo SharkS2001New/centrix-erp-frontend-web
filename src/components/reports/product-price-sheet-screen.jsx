@@ -25,6 +25,7 @@ import {
   priceSheetColumnVisibility,
   priceSheetPriceWithMargin,
 } from "@/lib/product-price-sheet";
+import { reportProductLabel } from "@/lib/catalog-mode";
 import { printHtmlDocument } from "@/lib/print-dispatch";
 import {
   CatalogPageShell,
@@ -94,7 +95,7 @@ function buildPriceSheetPrintHtml({
       const itemRows = group.items
         .map((row) => {
           const cells = [
-            `<td>${escapeHtml(row.product_name)}</td>`,
+            `<td>${escapeHtml(reportProductLabel(row))}</td>`,
             columns.packaging ? `<td>${escapeHtml(row.packaging)}</td>` : "",
             showCost
               ? `<td class="num">${escapeHtml(priceSheetCellValue(row.last_cost_price, row.last_cost_price != null))}</td>`
@@ -600,7 +601,7 @@ export function ProductPriceSheetScreen() {
                     </tr>
                     {group.items.map((row) => (
                       <tr key={row.product_code} className={TABLE_BODY_ROW_CLASS}>
-                        <td className="px-3 py-2 font-medium">{row.product_name}</td>
+                        <td className="px-3 py-2 font-medium">{reportProductLabel(row)}</td>
                         {columns.packaging ? (
                           <td className="theme-subtext px-3 py-2">{row.packaging}</td>
                         ) : null}

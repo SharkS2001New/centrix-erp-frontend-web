@@ -32,6 +32,9 @@ async function fetchRemainingPages(apiPath, baseSearchParams, startPage, lastPag
     }
     const res = await apiRequest(apiPath, {
       searchParams: { ...baseSearchParams, page: pageNum, per_page: perPage },
+      // Remaining pages must not keep the global navigation loader spinning.
+      loading: false,
+      reportIssues: false,
     });
     all.push(...(res.data ?? []));
   }
@@ -89,6 +92,9 @@ export async function fetchAllPaginatedRowsSmart(apiPath, baseSearchParams = {},
   const perPage = options.perPage ?? DEFAULT_PER_PAGE;
   const first = await apiRequest(apiPath, {
     searchParams: { ...baseSearchParams, page: 1, per_page: perPage },
+    // Callers that need a first-paint loader track their own local loading state.
+    loading: options.loading ?? false,
+    reportIssues: options.reportIssues ?? false,
   });
   const lastPage = first.last_page ?? first.meta?.last_page ?? 1;
   const firstRows = first.data ?? [];

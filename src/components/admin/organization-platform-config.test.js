@@ -57,6 +57,8 @@ describe("business category navigation labels", () => {
         industries: [{ id: "commerce", label: "Retail & Distribution" }],
         industry: "commerce",
         profilePresets: [],
+        salesPlatform: { serialized_inventory_enabled: false },
+        onSalesPlatformChange: () => {},
       }),
     );
 
@@ -64,6 +66,25 @@ describe("business category navigation labels", () => {
     expect(markup).toContain("Other business type (not shop)");
     expect(markup).toContain('aria-label="Other business type (not shop)"');
     expect(markup).toContain('value="Other business type (not shop)"');
+  });
+
+  it("offers Normal Business, Size, and IMEI setup in one stock dropdown", () => {
+    const markup = renderToStaticMarkup(
+      createElement(OrganizationTenantProfile, {
+        mode: "register",
+        values: { business_category: "other", product_catalogue_mode: "standard" },
+        onChange: () => {},
+        industries: [{ id: "commerce", label: "Retail & Distribution" }],
+        industry: "commerce",
+        profilePresets: [],
+        salesPlatform: { serialized_inventory_enabled: false },
+        onSalesPlatformChange: () => {},
+      }),
+    );
+
+    expect(markup).toContain("Stock &amp; product setup *");
+    expect(markup).toContain("Normal Business setup");
+    expect(markup).toContain("Standard products and quantity stock");
   });
 });
 
@@ -191,8 +212,9 @@ describe("OrganizationModuleToggles", () => {
       }),
     );
 
-    expect(markup).toContain("Enable IMEI-tracked inventory");
-    expect(markup).toContain("Independent of sales-rep stock distribution");
+    expect(markup).toContain("IMEI / stock setup");
+    expect(markup).toContain("Stock &amp; product setup");
+    expect(markup).toContain("IMEI capability is currently");
   });
 
   it("shows the platform-controlled receipt product-code option", () => {

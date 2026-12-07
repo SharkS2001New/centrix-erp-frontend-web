@@ -99,6 +99,11 @@ import {
   formatLoginChannels,
 } from "@/lib/login-channels";
 import { businessTerminology } from "@/lib/business-terminology";
+import {
+  BUSINESS_STOCK_SETUP_OPTIONS,
+  applyBusinessStockSetup,
+  resolveBusinessStockSetup,
+} from "@/lib/catalog-mode";
 import { platformCapabilitiesFromOrgConfig } from "@/lib/sales-channels";
 import { OrganizationBillingPanel } from "@/components/platform/organization-billing-panel";
 import { notifyError, notifySuccess } from "@/lib/notify";
@@ -182,6 +187,8 @@ export function OrganizationTenantProfile({
   onProfileChange,
   enableTabWorkspace,
   onEnableTabWorkspaceChange,
+  salesPlatform = null,
+  onSalesPlatformChange = null,
 }) {
   const isRegister = mode === "register";
   const description = isRegister
@@ -327,6 +334,39 @@ export function OrganizationTenantProfile({
             ]}
           />
         </OrgRegisterField>
+        {industry === "commerce" ? (
+          <OrgRegisterField label="Stock & product setup *" className="sm:col-span-2 sm:max-w-md">
+            <SearchableSelect
+              className={inputClass}
+              value={resolveBusinessStockSetup({
+                productCatalogueMode: values.product_catalogue_mode,
+                serializedInventoryEnabled: Boolean(salesPlatform?.serialized_inventory_enabled),
+              })}
+              nativeEvent
+              onChange={(e) => {
+                const applied = applyBusinessStockSetup(e.target.value);
+                onChange("product_catalogue_mode", applied.product_catalogue_mode);
+                onSalesPlatformChange?.({
+                  serialized_inventory_enabled: applied.serialized_inventory_enabled,
+                });
+              }}
+              options={BUSINESS_STOCK_SETUP_OPTIONS.map((option) => ({
+                value: option.value,
+                label: option.label,
+              }))}
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              {BUSINESS_STOCK_SETUP_OPTIONS.find(
+                (option) =>
+                  option.value ===
+                  resolveBusinessStockSetup({
+                    productCatalogueMode: values.product_catalogue_mode,
+                    serializedInventoryEnabled: Boolean(salesPlatform?.serialized_inventory_enabled),
+                  }),
+              )?.description ?? "Choose how this organisation manages products and stock."}
+            </p>
+          </OrgRegisterField>
+        ) : null}
         {setupProfiles.length > 0 ? (
           <OrgRegisterField label="Setup type *" className="sm:col-span-2 sm:max-w-md">
             <SearchableSelect
@@ -963,12 +1003,19 @@ export function OrganizationPlatformSalesSettings({
               />
             </>
           ) : null}
-          <Toggle
-            label="Enable IMEI-tracked inventory"
-            description="Allows this organization to register and sell individual devices by IMEI. Independent of sales-rep stock distribution; ordinary products remain quantity-based. This cannot be turned off while any product is IMEI-tracked."
-            checked={Boolean(salesPlatform?.serialized_inventory_enabled)}
-            onChange={(v) => patch({ serialized_inventory_enabled: v })}
-          />
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm text-slate-700">
+            <p className="font-medium text-slate-900">IMEI / stock setup</p>
+            <p className="mt-1 text-xs text-slate-500">
+              Choose <span className="font-medium">Normal Business setup</span>,{" "}
+              <span className="font-medium">Size setup</span>, or{" "}
+              <span className="font-medium">IMEI setup</span> on Tenant profile → Stock &amp; product setup.
+              IMEI capability is currently{" "}
+              <span className="font-medium text-slate-800">
+                {salesPlatform?.serialized_inventory_enabled ? "on" : "off"}
+              </span>
+              . It cannot be turned off while any product is IMEI-tracked.
+            </p>
+          </div>
           <Toggle
             label="Print product codes on receipts"
             description="When enabled, print each product code below its name on thermal receipts for this organization. Off by default."
@@ -2192,6 +2239,13 @@ export function OrganizationConfigTabs({
           onProfileChange={onProfileChange}
           enableTabWorkspace={enableTabWorkspace}
           onEnableTabWorkspaceChange={onEnableTabWorkspaceChange}
+          salesPlatform={salesPlatform}
+          onSalesPlatformChange={(partial) =>
+            onSalesChange?.({
+              ...(salesPlatform ?? {}),
+              ...partial,
+            })
+          }
         />
       ) : null}
 

@@ -179,6 +179,7 @@ export function HrSettingsPanel({ saving, setSaving, setError, setMessage, onAft
                         />
                         <Toggle
                           label="Include overtime in payroll"
+                          description="Only approved overtime is paid. Pending and denied overtime stay out of the run."
                           checked={form.include_overtime_in_payroll}
                           onChange={(v) => setForm((f) => ({ ...f, include_overtime_in_payroll: v }))}
                         />

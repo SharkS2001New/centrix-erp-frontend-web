@@ -19,6 +19,8 @@ import {
 import { useAuth } from "@/contexts/auth-context";
 import { useBranchScope } from "@/hooks/use-branch-scope";
 import { usePosSession } from "@/contexts/pos-session-context";
+import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
+import { StyleSizePickerModal } from "@/components/products/style-size-picker-modal";
 import {
   parseDecimalInput,
   INPUT_CLASS,
@@ -1492,6 +1494,8 @@ export function PosScreen({ standalone = false }) {
   const serializedInventoryEnabled = Boolean(
     capabilities?.module_settings?.sales?.serialized_inventory_enabled,
   );
+  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
+  const [styleSizePicker, setStyleSizePicker] = useState(null);
   const {
     branches: branchScopeBranches,
     showBranchFilter,
@@ -7533,6 +7537,8 @@ export function PosScreen({ standalone = false }) {
           resolvedMergeTarget?.update_code,
         product_code: product.product_code,
         product_name: product.product_name ?? product.description ?? product.product_code,
+        style_code: product.style_code ?? null,
+        size_label: product.size_label ?? null,
         quantity: finalComputed.baseQty,
         unit_price: finalComputed.unitPricePerBase,
         display_unit_price: finalComputed.displayUnitPrice,
@@ -8594,6 +8600,19 @@ export function PosScreen({ standalone = false }) {
     }
     if (paymentOpenRef.current || openCompletePaymentInFlightRef.current) {
       setStatusMessage("Cancel payment first, then add items.");
+      return;
+    }
+    // Style & size catalogue: pick a concrete size SKU before parking the line.
+    if (
+      styleSizeCatalogue &&
+      !opts.sizeResolved &&
+      String(product.style_code || "").trim()
+    ) {
+      setStyleSizePicker({
+        styleCode: String(product.style_code).trim(),
+        styleName: product.product_name || "",
+        opts,
+      });
       return;
     }
     // Never soft-block select on cart-save busy — unlockUiEarly already freed the
@@ -20803,6 +20822,26 @@ export function PosScreen({ standalone = false }) {
         excludeIds={serializedUnitPicker?.excludeIds ?? []}
         onSelect={resolveSerializedUnitPicker}
         onCancel={() => resolveSerializedUnitPicker(null)}
+      />
+
+      <StyleSizePickerModal
+        open={Boolean(styleSizePicker)}
+        styleCode={styleSizePicker?.styleCode}
+        styleName={styleSizePicker?.styleName}
+        onClose={() => setStyleSizePicker(null)}
+        onSelect={(sizeSku) => {
+          const resumeOpts = { ...(styleSizePicker?.opts || {}), sizeResolved: true };
+          setStyleSizePicker(null);
+          void pickProduct(
+            {
+              ...sizeSku,
+              product_name: sizeSku.product_name || styleSizePicker?.styleName,
+              style_code: sizeSku.style_code || styleSizePicker?.styleCode,
+              size_label: sizeSku.size_label,
+            },
+            resumeOpts,
+          );
+        }}
       />
 
       {classicLayout && standalone ? (

@@ -34,6 +34,8 @@ export const PRODUCT_LIST_EXPORT_COLUMN_DEFS = {
   product: [
     { key: "product_code", label: "Product code" },
     { key: "product_name", label: "Product name" },
+    { key: "style_code", label: "Style code" },
+    { key: "size_label", label: "Size" },
   ],
   branch: { key: "branch_name", label: "Branch" },
   unit_price: { key: "unit_price", label: "Unit price", align: "right" },

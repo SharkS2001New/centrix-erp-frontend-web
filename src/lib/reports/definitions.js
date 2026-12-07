@@ -10,6 +10,7 @@ import { formatDisplayQty } from "@/lib/stock-uom";
 import { lpoRowDisplayNumber } from "@/lib/lpo-display";
 import { formatKraReportOrderNo } from "@/lib/sales";
 import { formatOrgCurrency } from "@/lib/format";
+import { reportProductLabel } from "@/lib/catalog-mode";
 
 /** @typedef {{ key: string, label: string, accessor: (row: object) => unknown, align?: 'left'|'right', badge?: (row: object) => { label: string, tone: string } | null, total?: boolean, sumFromRow?: (row: object) => number, footerCompute?: (rows: object[]) => number }} ReportColumn */
 
@@ -108,7 +109,7 @@ export const REPORT_DEFINITIONS = {
     dateColumn: "sale_date",
     showDateRange: true,
     columns: [
-      { key: "product_name", label: "Product", accessor: (r) => r.product_name, link: "product" },
+      { key: "product_name", label: "Product", accessor: (r) => reportProductLabel(r), link: "product" },
       { key: "channel", label: "Channel", accessor: (r) => salesChannelLabel(r.channel) },
       {
         key: "qty_sold",
@@ -136,6 +137,7 @@ export const REPORT_DEFINITIONS = {
         type: "hbar",
         title: "Top products by gross sales",
         labelKey: "product_name",
+        labelFrom: reportProductLabel,
         valueKey: "total_revenue",
         limit: 12,
       },
@@ -143,6 +145,7 @@ export const REPORT_DEFINITIONS = {
         type: "donut",
         title: "Top product mix",
         labelKey: "product_name",
+        labelFrom: reportProductLabel,
         valueKey: "total_revenue",
         limit: 8,
       },
@@ -159,7 +162,7 @@ export const REPORT_DEFINITIONS = {
     columns: [
       { key: "supplier_code", label: "Supplier Code", accessor: (r) => r.supplier_code || "—", link: "supplier" },
       { key: "supplier_name", label: "Supplier", accessor: (r) => r.supplier_name, link: "supplier" },
-      { key: "product_name", label: "Product", accessor: (r) => r.product_name, link: "product" },
+      { key: "product_name", label: "Product", accessor: (r) => reportProductLabel(r), link: "product" },
       { key: "channel", label: "Channel", accessor: (r) => salesChannelLabel(r.channel) },
       { key: "order_count", label: "Orders", accessor: (r) => r.order_count, align: "right", total: true },
       { key: "qty_sold", label: "Qty Sold", accessor: (r) => formatReportQuantity(r.qty_sold, r, "qty_sold"), align: "right", total: true },
@@ -475,7 +478,7 @@ export const REPORT_DEFINITIONS = {
     columns: [
       { key: "category_name", label: "Category", accessor: (r) => r.category_name },
       { key: "subcategory_name", label: "Subcategory", accessor: (r) => r.subcategory_name },
-      { key: "product_name", label: "Product", accessor: (r) => r.product_name, link: "product" },
+      { key: "product_name", label: "Product", accessor: (r) => reportProductLabel(r), link: "product" },
       { key: "qty_sold", label: "Qty Sold", accessor: (r) => formatReportQuantity(r.qty_sold, r, "qty_sold"), align: "right", total: true },
       {
         key: "net_ex_vat",
@@ -517,7 +520,7 @@ export const REPORT_DEFINITIONS = {
     dateColumn: null,
     showDateRange: false,
     columns: [
-      { key: "product_name", label: "Product", accessor: (r) => r.product_name, link: "product" },
+      { key: "product_name", label: "Product", accessor: (r) => reportProductLabel(r), link: "product" },
       {
         key: "total_base_units",
         label: "Available Qty",
@@ -617,6 +620,7 @@ export const REPORT_DEFINITIONS = {
         type: "hbar",
         title: "Lowest available quantities",
         labelKey: "product_name",
+        labelFrom: reportProductLabel,
         valueFrom: (r) =>
           Number(r.available_total_units ?? r.total_base_units ?? r.total_quantity) || 0,
         valueFormat: "count",
@@ -637,7 +641,7 @@ export const REPORT_DEFINITIONS = {
       {
         key: "product_name",
         label: "Product",
-        accessor: (r) => r.product_name,
+        accessor: (r) => reportProductLabel(r),
         link: "product",
       },
       {
@@ -725,6 +729,7 @@ export const REPORT_DEFINITIONS = {
         type: "hbar",
         title: "Top products by stock value",
         labelKey: "product_name",
+        labelFrom: reportProductLabel,
         valueKey: "total_cost_value",
         limit: 12,
       },
@@ -732,6 +737,7 @@ export const REPORT_DEFINITIONS = {
         type: "hbar",
         title: "Top products by sold value",
         labelKey: "product_name",
+        labelFrom: reportProductLabel,
         valueKey: "total_sold",
         limit: 12,
       },
@@ -749,7 +755,7 @@ export const REPORT_DEFINITIONS = {
       {
         key: "product_name",
         label: "Product",
-        accessor: (r) => r.product_name,
+        accessor: (r) => reportProductLabel(r),
         link: "product",
       },
       {
@@ -804,6 +810,7 @@ export const REPORT_DEFINITIONS = {
         type: "hbar",
         title: "Top products by stock value",
         labelKey: "product_name",
+        labelFrom: reportProductLabel,
         valueFrom: (r) => Number(r.cost_value ?? r.stock_value) || 0,
         limit: 12,
       },
@@ -811,6 +818,7 @@ export const REPORT_DEFINITIONS = {
         type: "donut",
         title: "Stock value mix (top products)",
         labelKey: "product_name",
+        labelFrom: reportProductLabel,
         valueFrom: (r) => Number(r.cost_value ?? r.stock_value) || 0,
         limit: 8,
       },
@@ -824,7 +832,7 @@ export const REPORT_DEFINITIONS = {
     apiPath: "/reports/profit-loss-by-product",
     showDateRange: true,
     columns: [
-      { key: "product_name", label: "Product", accessor: (r) => r.product_name, link: "product" },
+      { key: "product_name", label: "Product", accessor: (r) => reportProductLabel(r), link: "product" },
       {
         key: "qty_sold",
         label: "Qty Sold",
@@ -892,6 +900,7 @@ export const REPORT_DEFINITIONS = {
         type: "hbar",
         title: "Top products by gross profit",
         labelKey: "product_name",
+        labelFrom: reportProductLabel,
         valueKey: "gross_profit",
         limit: 12,
       },
@@ -899,6 +908,7 @@ export const REPORT_DEFINITIONS = {
         type: "donut",
         title: "Profit mix (top products)",
         labelKey: "product_name",
+        labelFrom: reportProductLabel,
         valueKey: "gross_profit",
         limit: 8,
       },
@@ -935,7 +945,7 @@ export const REPORT_DEFINITIONS = {
       subtotalLabel: "LPO total",
     },
     columns: [
-      { key: "product_name", label: "Product", accessor: (r) => r.product_name, link: "product" },
+      { key: "product_name", label: "Product", accessor: (r) => reportProductLabel(r), link: "product" },
       {
         key: "ordered_qty",
         label: "Ordered",
@@ -1001,6 +1011,7 @@ export const REPORT_DEFINITIONS = {
         type: "hbar",
         title: "Top open lines by pending value",
         labelKey: "product_name",
+        labelFrom: reportProductLabel,
         valueKey: "pending_value",
         limit: 12,
       },
@@ -1028,7 +1039,7 @@ export const REPORT_DEFINITIONS = {
       { key: "lpo_no", label: "LPO", accessor: (r) => lpoRowDisplayNumber(r), link: "lpo" },
       { key: "status_name", label: "Status", accessor: (r) => r.status_name },
       { key: "due_date", label: "Due date", accessor: (r) => r.due_date },
-      { key: "product_name", label: "Product", accessor: (r) => r.product_name, link: "product" },
+      { key: "product_name", label: "Product", accessor: (r) => reportProductLabel(r), link: "product" },
       {
         key: "total_qty_ordered",
         label: "Ordered qty",
@@ -1268,7 +1279,7 @@ export const REPORT_DEFINITIONS = {
       {
         key: "product_name",
         label: "Product",
-        accessor: (r) => r.product_name ?? r.product_code,
+        accessor: (r) => reportProductLabel(r),
         link: "product",
       },
       {
@@ -1288,6 +1299,7 @@ export const REPORT_DEFINITIONS = {
         type: "hbar",
         title: "Top returned products",
         labelKey: "product_name",
+        labelFrom: reportProductLabel,
         valueFrom: (r) => Number(r.quantity) || 0,
         valueFormat: "count",
         limit: 12,
@@ -1316,7 +1328,7 @@ export const REPORT_DEFINITIONS = {
       {
         key: "product_name",
         label: "Product",
-        accessor: (r) => r.product_name ?? r.product?.product_name ?? r.product_code,
+        accessor: (r) => reportProductLabel(r),
         link: "product",
       },
       { key: "stock_location", label: "Location", accessor: (r) => r.stock_location },

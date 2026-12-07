@@ -106,28 +106,44 @@ export function ProductPhotoThumb({
 }
 
 export function ProductNameCell({ product, showPhoto = false, deleted = false }) {
+  const sizeLabel = String(product?.size_label ?? "").trim();
+  const title = sizeLabel
+    ? `${product.product_name} · Size ${sizeLabel}`
+    : product.product_name;
+
   return (
     <div className={`flex min-w-0 items-start ${showPhoto ? "gap-2.5" : ""}`}>
       {showPhoto ? <ProductPhotoThumb product={product} /> : null}
       <div className="min-w-0 flex-1">
         {deleted ? (
-          <p className="text-sm font-medium text-[var(--theme-text)]">{product.product_name}</p>
+          <p className="text-sm font-medium text-[var(--theme-text)]">{title}</p>
         ) : (
           <Link
             href={`/products/${encodeURIComponent(product.product_code)}`}
             className="theme-link text-sm font-medium"
           >
-            {product.product_name}
+            {title}
           </Link>
         )}
         <p className="theme-subtext mt-0.5 max-w-full break-all font-mono text-xs">
           {product.product_code}
+          {product.style_code ? ` · style ${product.style_code}` : ""}
         </p>
         <p className="theme-subtext mt-0.5 text-xs">
           {product.category_name} · {product.subcategory_name}
         </p>
         {product.catalog_scope === "branch" || product.branch_id ? (
           <p className="theme-subtext mt-0.5 text-xs">{productScopeLabel(product)}</p>
+        ) : null}
+        {product.style_code ? (
+          <p className="mt-1">
+            <Link
+              href={`/products/styles/${encodeURIComponent(product.style_code)}/edit`}
+              className="text-xs font-medium text-[#185FA5] hover:underline"
+            >
+              Edit style & sizes
+            </Link>
+          </p>
         ) : null}
       </div>
     </div>
