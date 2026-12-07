@@ -1,4 +1,8 @@
-const STORAGE_KEY = "centrix-erp-products-list-state";
+import { activeOrganizationId } from "@/lib/organization-scope";
+
+function storageKey() {
+  return `centrix-erp-products-list-state:${activeOrganizationId() ?? "0"}`;
+}
 
 /** @typedef {{
  *   q?: string;
@@ -15,7 +19,7 @@ const STORAGE_KEY = "centrix-erp-products-list-state";
 export function readProductsListState() {
   if (typeof window === "undefined") return null;
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
+    const raw = sessionStorage.getItem(storageKey());
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" ? parsed : null;
@@ -28,7 +32,7 @@ export function readProductsListState() {
 export function writeProductsListState(state) {
   if (typeof window === "undefined") return;
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    sessionStorage.setItem(storageKey(), JSON.stringify(state));
   } catch {
     /* ignore quota / private mode */
   }

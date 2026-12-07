@@ -16,6 +16,7 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { AppTopbar } from "@/components/layout/app-topbar";
 import { WorkspaceTabBar } from "@/components/layout/workspace-tab-bar";
 import { TabWorkspaceMain } from "@/components/layout/tab-workspace-main";
+import { OrganizationScopeReset } from "@/components/layout/organization-scope-reset";
 import { AppRouteLoading } from "@/components/shared/app-route-loading";
 import { useNavigationBusy, usePendingNavigationHref } from "@/components/shared/navigation-progress-bar";
 import { NetworkStatusBanner } from "@/components/shared/network-status-banner";
@@ -202,7 +203,9 @@ export function AppShell({ children, modal = null }) {
               >
                 <AppErrorBoundary>
                   <div className={isPos ? "flex min-h-0 min-w-0 flex-1 flex-col" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
-                    <TabWorkspaceMain>{children}</TabWorkspaceMain>
+                    <OrganizationScopeReset>
+                      <TabWorkspaceMain>{children}</TabWorkspaceMain>
+                    </OrganizationScopeReset>
                   </div>
                 </AppErrorBoundary>
                 {navigationBusy ? (

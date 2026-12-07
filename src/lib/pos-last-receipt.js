@@ -1,11 +1,14 @@
+import { activeOrganizationId } from "@/lib/organization-scope";
+
 /**
  * Last completed POS receipt for Reprint — survives workspace clear and module remount.
  * Kept in sessionStorage for the browser tab (cleared on logout / tab close).
  * Stores kra_response so External POS can reprint the eTIMS QR without admin permissions.
+ * Scoped by organization so a membership switch cannot reprint another org's sale.
  */
 
 function storageKey(userId, branchId) {
-  return `centrix.pos.lastReceipt.${userId ?? "anon"}.${branchId ?? "none"}`;
+  return `centrix.pos.lastReceipt.${activeOrganizationId() ?? "0"}.${userId ?? "anon"}.${branchId ?? "none"}`;
 }
 
 function compactKraResponse(sale) {

@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { GLOBAL_BRANCH_CHANGED_EVENT } from "@/lib/global-branch";
+import { activeOrganizationId, ORGANIZATION_CHANGED_EVENT } from "@/lib/organization-scope";
 
 const defaultValue = {
   isActive: true,
@@ -15,6 +16,10 @@ function paneKeyFromHref(paneHref) {
   if (!paneHref) return "__no_pane__";
   const path = String(paneHref).split("?")[0] || "";
   return path || "__no_pane__";
+}
+
+function scopedPaneKey(paneHref) {
+  return `${activeOrganizationId() ?? "0"}:${paneKeyFromHref(paneHref)}`;
 }
 
 /**
@@ -115,18 +120,25 @@ export function useTabAwareDataLoad(loadFn, options) {
   const wasActiveRef = useRef(false);
   const loadedOnceRef = useRef(false);
   const globalBranchRevisionRef = useRef(0);
+  const organizationRevisionRef = useRef(0);
   const [globalBranchRevision, setGlobalBranchRevision] = useState(0);
+  const [organizationRevision, setOrganizationRevision] = useState(0);
 
   const depsKey = options?.depsKey;
   const hasData = Boolean(options?.hasData);
   const refetchOnActivate = Boolean(options?.refetchOnActivate);
   const softEvictMs = Number(options?.softEvictMs) > 0 ? Number(options.softEvictMs) : 0;
-  const paneKey = paneKeyFromHref(paneHref);
+  const paneKey = scopedPaneKey(paneHref);
 
   useEffect(() => {
     const onGlobalBranchChanged = () => setGlobalBranchRevision((revision) => revision + 1);
+    const onOrganizationChanged = () => setOrganizationRevision((revision) => revision + 1);
     window.addEventListener(GLOBAL_BRANCH_CHANGED_EVENT, onGlobalBranchChanged);
-    return () => window.removeEventListener(GLOBAL_BRANCH_CHANGED_EVENT, onGlobalBranchChanged);
+    window.addEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    return () => {
+      window.removeEventListener(GLOBAL_BRANCH_CHANGED_EVENT, onGlobalBranchChanged);
+      window.removeEventListener(ORGANIZATION_CHANGED_EVENT, onOrganizationChanged);
+    };
   }, []);
 
   useEffect(() => {
@@ -141,6 +153,9 @@ export function useTabAwareDataLoad(loadFn, options) {
 
     const branchChanged = globalBranchRevisionRef.current !== globalBranchRevision;
     globalBranchRevisionRef.current = globalBranchRevision;
+    const organizationChanged = organizationRevisionRef.current !== organizationRevision;
+    organizationRevisionRef.current = organizationRevision;
+    const scopeChanged = branchChanged || organizationChanged;
     const becameActive = !wasActiveRef.current;
     wasActiveRef.current = true;
 
@@ -177,17 +192,17 @@ export function useTabAwareDataLoad(loadFn, options) {
     // Bare mode: filter/pagination changes while active must reload. Returning to
     // a suspended tab must not reload just because loadFn got a new identity —
     // unless this screen opted into refetchOnActivate (sales/debtors queues).
-    if (becameActive && loadedOnceRef.current && !refetchOnActivate && !branchChanged) {
+    if (becameActive && loadedOnceRef.current && !refetchOnActivate && !scopeChanged) {
       lastLoadedFnRef.current = loadFn;
       return undefined;
     }
 
-    if (becameActive && refetchOnActivate && withinSoftEvict && !branchChanged) {
+    if (becameActive && refetchOnActivate && withinSoftEvict && !scopeChanged) {
       lastLoadedFnRef.current = loadFn;
       return undefined;
     }
 
-    if (!becameActive && lastLoadedFnRef.current === loadFn && !branchChanged) return undefined;
+    if (!becameActive && lastLoadedFnRef.current === loadFn && !scopeChanged) return undefined;
     lastLoadedFnRef.current = loadFn;
     void (async () => {
       try {
@@ -199,12 +214,12 @@ export function useTabAwareDataLoad(loadFn, options) {
       }
     })();
     return undefined;
-  }, [globalBranchRevision, isActive, loadFn, paneKey, depsKey, hasData, refetchOnActivate, softEvictMs]);
+  }, [globalBranchRevision, organizationRevision, isActive, loadFn, paneKey, depsKey, hasData, refetchOnActivate, softEvictMs]);
 }
 
 /** Force the next depsKey-based activation to reload. */
 export function invalidateTabAwareDataLoad(paneHref) {
-  const key = paneKeyFromHref(paneHref);
+  const key = scopedPaneKey(paneHref);
   loadedDepsByPane.delete(key);
   loadedAtByPane.delete(key);
 }
@@ -218,7 +233,7 @@ export function invalidateAllTabAwareDataLoads() {
 /** Mark deps as already loaded (e.g. after hydrating from tab pane cache). */
 export function markTabAwareDataLoaded(paneHref, depsKey) {
   if (depsKey == null) return;
-  const key = paneKeyFromHref(paneHref);
+  const key = scopedPaneKey(paneHref);
   loadedDepsByPane.set(key, depsKey);
   loadedAtByPane.set(key, Date.now());
 }

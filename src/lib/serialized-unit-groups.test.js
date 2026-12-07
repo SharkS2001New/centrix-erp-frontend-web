@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  filterSerializedUnitsToBranch,
   groupSerializedUnitsByAssignedUser,
   hasInsufficientImeiSearchDigits,
   normalizeImeiSearch,
@@ -39,6 +40,18 @@ describe("groupSerializedUnitsByAssignedUser", () => {
   it("returns no groups for an empty or invalid list", () => {
     expect(groupSerializedUnitsByAssignedUser([])).toEqual([]);
     expect(groupSerializedUnitsByAssignedUser(null)).toEqual([]);
+  });
+
+  it("keeps devices for the selected branch and drops other branches", () => {
+    const units = [
+      { id: 1, imei: "111", branch_id: 4 },
+      { id: 2, imei: "222", branch_id: 9 },
+      { id: 3, imei: "333" },
+    ];
+
+    expect(filterSerializedUnitsToBranch(units, 4).map((unit) => unit.id)).toEqual([1, 3]);
+    expect(filterSerializedUnitsToBranch(units, "")).toEqual([]);
+    expect(filterSerializedUnitsToBranch(units, null)).toEqual([]);
   });
 
   it("normalizes IMEI searches and requires four digits for a non-empty search", () => {

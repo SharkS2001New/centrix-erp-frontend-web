@@ -14,6 +14,7 @@ import {
   useTabAwareDataLoad,
   useTabPaneActive,
 } from "@/contexts/tab-pane-activity-context";
+import { useClearOnScopeChange } from "@/hooks/use-clear-on-scope-change";
 import { isMultiBranchCatalog } from "@/lib/catalog-scope";
 import {
   filterReportColumnKeys,
@@ -156,8 +157,11 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
     ? `${reportKey}|${apiPath}|${page}|${pageSize}|${appliedKey}|${payrollRunId}`
     : `${reportKey}|${apiPath}|page-size-pending`;
 
+  const reportRequestRef = useRef(0);
+
   const loadReport = useCallback(async () => {
     if (!pageSizeReady) return;
+    const requestId = ++reportRequestRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -174,6 +178,7 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
       if (payrollRunId) searchParams.payroll_run_id = payrollRunId;
 
       const res = await apiRequest(apiPath, { searchParams, loading: false });
+      if (requestId !== reportRequestRef.current) return;
       const centrixRows = normalizeReportRows(res);
       const nextMeta = normalizeReportMeta(res, page, pageSize);
       const nextSummary = normalizeReportSummary(res);
@@ -196,12 +201,13 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
       });
       markTabAwareDataLoaded(paneHref, depsKey);
     } catch (e) {
+      if (requestId !== reportRequestRef.current) return;
       setError(e instanceof Error ? e.message : "Failed to load report");
       setRows([]);
       setMeta(null);
       setReportSummary(null);
     } finally {
-      setLoading(false);
+      if (requestId === reportRequestRef.current) setLoading(false);
     }
   }, [apiPath, page, pageSize, pageSizeReady, applied, payrollRunId, reportKey, paneHref, depsKey]);
 
@@ -222,6 +228,11 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
 
   const hasData = pageSizeReady && (rows.length > 0 || meta != null);
   useTabAwareDataLoad(loadReport, { depsKey, hasData });
+  useClearOnScopeChange(`${user?.organization_id ?? ""}:${applied.branchId ?? ""}`, () => {
+    setRows([]);
+    setMeta(null);
+    setReportSummary(null);
+  });
 
   function refreshReport() {
     invalidateTabAwareDataLoad(paneHref);

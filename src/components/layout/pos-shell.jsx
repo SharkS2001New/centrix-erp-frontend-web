@@ -9,6 +9,7 @@ import { WorkspaceNavigationTracker } from "@/components/layout/workspace-naviga
 import { NetworkStatusBanner } from "@/components/shared/network-status-banner";
 import { LicenseExpiryBanner } from "@/components/shared/license-expiry-banner";
 import { OrderPrintTypePickerHost } from "@/components/sales/order-print-type-picker-host";
+import { OrganizationScopeReset } from "@/components/layout/organization-scope-reset";
 
 export function PosShell({ children }) {
   return (
@@ -21,7 +22,9 @@ export function PosShell({ children }) {
               <div className="flex h-screen min-h-0 flex-col overflow-hidden app-main-bg">
                 <NetworkStatusBanner />
                 <LicenseExpiryBanner showAction={false} />
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                  <OrganizationScopeReset>{children}</OrganizationScopeReset>
+                </div>
                 <OrderPrintTypePickerHost />
               </div>
             </PosWorkspaceGuard>

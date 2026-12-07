@@ -38,6 +38,7 @@ import {
 } from "@/lib/inventory-transfer-routes";
 import { damageQtyToBase } from "@/lib/stock-uom";
 import { fetchUsersCached } from "@/lib/reference-data-cache";
+import { useClearOnScopeChange } from "@/hooks/use-clear-on-scope-change";
 
 function lineFromProduct(product) {
   const uom = product.uom;
@@ -55,7 +56,7 @@ function lineFromProduct(product) {
 
 export function InventoryTransfersNewScreen() {
   const { exitTo } = useTabFormExit(tabAddTitle("stock transfer"));
-  const { user, capabilities, hasPermission } = useAuth();
+  const { user, capabilities, organization, hasPermission } = useAuth();
   const { branches, showBranchFilter, effectiveBranchId, globalBranchId } = useBranchScope();
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const repStockEnabled = Boolean(capabilities?.module_settings?.sales?.sales_rep_stock_enabled);
@@ -82,10 +83,17 @@ export function InventoryTransfersNewScreen() {
   const branchId = showBranchFilter
     ? selectedBranchId
     : effectiveBranchId;
+  const organizationId = organization?.id ?? user?.organization_id ?? null;
 
   useEffect(() => {
     setSelectedBranchId(globalBranchId);
   }, [globalBranchId]);
+
+  useClearOnScopeChange(`${organizationId ?? ""}:${branchId}`, () => {
+    setLines([]);
+    setSelectedSalesRepId("");
+    setSelectedSourceSalesRepId("");
+  });
 
   useEffect(() => {
     fetchUomsCached(user?.organization_id)

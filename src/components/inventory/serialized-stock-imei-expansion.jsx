@@ -5,6 +5,7 @@ import { apiRequest } from "@/lib/api";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
+  filterSerializedUnitsToBranch,
   groupSerializedUnitsByAssignedUser,
   hasInsufficientImeiSearchDigits,
   normalizeImeiSearch,
@@ -47,6 +48,7 @@ export function SerializedStockImeiExpansion({
   stockLocations,
   isAdmin,
   canManage,
+  unitStatus = "allocated",
 }) {
   const locationsKey = JSON.stringify(stockLocations ?? []);
   const locations = useMemo(() => JSON.parse(locationsKey), [locationsKey]);
@@ -69,6 +71,7 @@ export function SerializedStockImeiExpansion({
 
   const loadPage = useCallback(
     async (reset = false) => {
+      if (!branchId) return;
       if (!reset && (busy.current || !hasMoreRef.current)) return;
 
       const generation = reset ? ++requestGeneration.current : requestGeneration.current;
@@ -96,7 +99,7 @@ export function SerializedStockImeiExpansion({
               product_code: productCode,
               branch_id: branchId,
               stock_location: locations[locationIndex],
-              status: "allocated",
+              status: unitStatus,
               per_page: SERIALIZED_UNITS_PER_PAGE,
               page,
               ...(searchDigits ? { q: searchDigits } : {}),
@@ -108,7 +111,13 @@ export function SerializedStockImeiExpansion({
             throw new Error("The allocated-device response was invalid.");
           }
 
-          nextUnits = response.data;
+          nextUnits = filterSerializedUnitsToBranch(
+            response.data.map((unit) => ({
+              ...unit,
+              branch_id: unit?.branch_id ?? branchId,
+            })),
+            branchId,
+          );
           const currentPage = Number(response.current_page ?? page);
           const lastPage = Number(response.last_page ?? currentPage);
           if (currentPage < lastPage) {
@@ -142,10 +151,21 @@ export function SerializedStockImeiExpansion({
         }
       }
     },
-    [branchId, locations, productCode, searchDigits],
+    [branchId, locations, productCode, searchDigits, unitStatus],
   );
 
+  const allocatedView = unitStatus === "allocated";
+
   useEffect(() => {
+    if (!branchId) {
+      requestGeneration.current += 1;
+      busy.current = false;
+      setUnits([]);
+      setHasMore(false);
+      setLoading(false);
+      setError("");
+      return undefined;
+    }
     if (searchTooShort) {
       requestGeneration.current += 1;
       busy.current = false;
@@ -165,7 +185,7 @@ export function SerializedStockImeiExpansion({
       requestGeneration.current += 1;
       busy.current = false;
     };
-  }, [loadPage, searchTooShort]);
+  }, [branchId, loadPage, searchTooShort]);
 
   const groups = useMemo(() => groupSerializedUnitsByAssignedUser(units), [units]);
 
@@ -195,14 +215,20 @@ export function SerializedStockImeiExpansion({
     });
   }
 
+  if (!branchId) {
+    return <p className="text-sm text-slate-500">Select a branch to view devices.</p>;
+  }
+
   if (!locations.length) {
     return <p className="text-sm text-slate-500">No stock locations are enabled.</p>;
   }
 
   return (
-    <section aria-label={`Allocated IMEIs for ${productName}`}>
+    <section aria-label={`${allocatedView ? "Allocated IMEIs" : "IMEIs"} for ${productName}`}>
       <label className="mb-3 flex w-full max-w-2xl flex-col gap-1.5 text-xs font-medium text-slate-600 sm:flex-row sm:items-center sm:gap-3">
-        <span className="shrink-0">Search allocated devices by IMEI</span>
+        <span className="shrink-0">
+          {allocatedView ? "Search allocated devices by IMEI" : "Search devices by IMEI"}
+        </span>
         <input
           type="search"
           value={searchTerm}
@@ -214,7 +240,7 @@ export function SerializedStockImeiExpansion({
       {searchInputTooShort ? (
         <p className="mb-3 text-xs text-slate-500">Enter at least 4 digits to search by IMEI.</p>
       ) : null}
-      {canManage ? (
+      {canManage && allocatedView ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-slate-600">
             {selectedUnitIds.length.toLocaleString()} device(s) selected · up to 500 at a time
@@ -231,10 +257,18 @@ export function SerializedStockImeiExpansion({
       ) : null}
 
       {loading && units.length === 0 ? (
-        <p className="text-sm text-slate-500">Loading allocated devices…</p>
+        <p className="text-sm text-slate-500">
+          {allocatedView ? "Loading allocated devices…" : "Loading devices…"}
+        </p>
       ) : units.length === 0 && !error && !searchTooShort ? (
         <p className="text-sm text-slate-500">
-          {searchDigits ? "No allocated devices match this IMEI." : "No allocated devices found."}
+          {searchDigits
+            ? allocatedView
+              ? "No allocated devices match this IMEI."
+              : "No devices match this IMEI."
+            : allocatedView
+              ? "No allocated devices found."
+              : "No devices found for this branch."}
         </p>
       ) : null}
 

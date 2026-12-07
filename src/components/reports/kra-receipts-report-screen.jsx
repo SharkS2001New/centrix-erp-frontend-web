@@ -12,6 +12,7 @@ import {
   useTabAwareDataLoad,
   useTabPaneActive,
 } from "@/contexts/tab-pane-activity-context";
+import { useClearOnScopeChange } from "@/hooks/use-clear-on-scope-change";
 import { isMultiBranchCatalog } from "@/lib/catalog-scope";
 import { isOrgAdministrator } from "@/lib/admin-scope";
 import {
@@ -384,8 +385,11 @@ export function KraReceiptsReportScreen({ definition }) {
     setPage(1);
   }
 
+  const reportRequestRef = useRef(0);
+
   const loadReport = useCallback(async () => {
     if (!pageSizeReady) return;
+    const requestId = ++reportRequestRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -404,6 +408,7 @@ export function KraReceiptsReportScreen({ definition }) {
       }
       if (applied.queryFilters?.q) searchParams.q = applied.queryFilters.q;
       const res = await apiRequest(definition.apiPath, { searchParams, loading: false });
+      if (requestId !== reportRequestRef.current) return;
       const nextRows = normalizeReportRows(res);
       const nextMeta = normalizeReportMeta(res, page, pageSize);
       const nextSummary = normalizeReportSummary(res);
@@ -427,12 +432,13 @@ export function KraReceiptsReportScreen({ definition }) {
       markTabAwareDataLoaded(paneHref, depsKey);
       clearSelection();
     } catch (e) {
+      if (requestId !== reportRequestRef.current) return;
       setError(e instanceof Error ? e.message : "Failed to load KRA receipts");
       setRows([]);
       setReportMeta(null);
       setReportSummary(null);
     } finally {
-      setLoading(false);
+      if (requestId === reportRequestRef.current) setLoading(false);
     }
   }, [
     applied,
@@ -449,6 +455,11 @@ export function KraReceiptsReportScreen({ definition }) {
 
   const hasData = pageSizeReady && (rows.length > 0 || reportMeta != null);
   useTabAwareDataLoad(loadReport, { depsKey, hasData });
+  useClearOnScopeChange(`${user?.organization_id ?? ""}:${applied.branchId ?? ""}`, () => {
+    setRows([]);
+    setReportMeta(null);
+    setReportSummary(null);
+  });
 
   function refreshReport() {
     invalidateTabAwareDataLoad(paneHref);
