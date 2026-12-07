@@ -114,6 +114,20 @@ describe("OrganizationModuleToggles", () => {
     expect(markup).toContain("products are added at quantity 1");
   });
 
+  it("shows the organization control for listing AS Mobile order items by line", () => {
+    const markup = renderToStaticMarkup(
+      createElement(OrganizationPlatformSalesSettings, {
+        enabledModules: { sales: true },
+        deploymentProfile: "small_shop",
+        salesPlatform: { enable_centrix_as_mobile: true },
+        onChange: () => {},
+      }),
+    );
+
+    expect(markup).toContain("List order items by line in Centrix AS Mobile");
+    expect(markup).toContain("When off, users see the order total and item count");
+  });
+
   it("shows the Platform-controlled AS Mobile organization switching option", () => {
     const markup = renderToStaticMarkup(
       createElement(OrganizationPlatformSalesSettings, {
@@ -393,6 +407,19 @@ describe("defaultSalesPlatformState", () => {
     expect(salesPlatformFromApi({}).as_mobile_legacy_pos_mode).toBe(false);
     expect(
       salesPlatformFromApi({ as_mobile_legacy_pos_mode: true }).as_mobile_legacy_pos_mode,
+    ).toBe(true);
+  });
+
+  it("shows AS Mobile order items by line by default and supports an org override", () => {
+    expect(defaultSalesPlatformState("small_shop").as_mobile_show_order_items_by_line).toBe(true);
+    expect(salesPlatformFromApi({}).as_mobile_show_order_items_by_line).toBe(true);
+    expect(
+      salesPlatformFromApi({ as_mobile_show_order_items_by_line: false })
+        .as_mobile_show_order_items_by_line,
+    ).toBe(false);
+    expect(
+      salesPlatformFromApi({ as_mobile_show_order_items_by_line: true })
+        .as_mobile_show_order_items_by_line,
     ).toBe(true);
   });
 

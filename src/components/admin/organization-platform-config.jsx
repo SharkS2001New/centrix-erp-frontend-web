@@ -469,6 +469,7 @@ export function defaultSalesPlatformState(deploymentProfile = "wholesale_retail"
     show_load_tonnage: deploymentProfile === "distribution" || deploymentProfile === "wholesale_retail",
     as_mobile_ask_quantity_on_add: false,
     as_mobile_legacy_pos_mode: false,
+    as_mobile_show_order_items_by_line: true,
     as_mobile_post_login_screen: "module_home",
     mobile_enable_field_attendance: false,
     mobile_enable_driver_app: driverProfiles.has(deploymentProfile),
@@ -587,6 +588,8 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
     show_load_tonnage: Boolean(apiPayload.show_load_tonnage),
     as_mobile_ask_quantity_on_add: Boolean(apiPayload.as_mobile_ask_quantity_on_add),
     as_mobile_legacy_pos_mode: Boolean(apiPayload.as_mobile_legacy_pos_mode),
+    as_mobile_show_order_items_by_line:
+      apiPayload.as_mobile_show_order_items_by_line !== false,
     as_mobile_post_login_screen:
       apiPayload.as_mobile_post_login_screen === "operations_dashboard"
         ? "operations_dashboard"
@@ -1039,6 +1042,13 @@ export function OrganizationPlatformSalesSettings({
               checked={Boolean(salesPlatform?.as_mobile_legacy_pos_mode)}
               disabled={salesPlatform?.enable_centrix_as_mobile === false}
               onChange={(v) => patch({ as_mobile_legacy_pos_mode: v })}
+            />
+            <Toggle
+              label="List order items by line in Centrix AS Mobile"
+              description="When on, expanded orders in Today's Orders and Past Sales show each product on its own line. When off, users see the order total and item count without the product list."
+              checked={salesPlatform?.as_mobile_show_order_items_by_line !== false}
+              disabled={salesPlatform?.enable_centrix_as_mobile === false}
+              onChange={(v) => patch({ as_mobile_show_order_items_by_line: v })}
             />
             <Toggle
               label="Require till float for Centrix AS Mobile"

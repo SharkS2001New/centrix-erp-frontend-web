@@ -34,6 +34,7 @@ export const REPORT_MODULE_BY_SLUG = {
   "stock-receipts": "inventory.reports",
   "stock-transfers": "inventory.reports",
   "sales-rep-stock-movements": "inventory.reports",
+  "intermediary-statement": "inventory.reports",
   "branch-stock-transfers": "inventory.reports",
   damages: "inventory.reports",
   "price-list": "inventory.reports",

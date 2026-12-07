@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { canAccessRoute } from "@/lib/route-access";
+import { canAccessRoute, isBackofficePathDisabled } from "@/lib/route-access";
+import { pathBelongsToWorkspace } from "@/lib/workspaces";
 
 vi.mock("@/lib/auth-storage", () => ({
   getStoredWorkspace: vi.fn(() => null),
@@ -37,6 +38,36 @@ describe("route-access", () => {
 
   it("allows profile", () => {
     expect(canAccessRoute("/profile", baseCtx)).toBe(true);
+  });
+
+  it("allows intermediary statements with inventory access and denies unrelated users", () => {
+    const capabilities = {
+      ...baseCtx.capabilities,
+      industry: "commerce",
+      modules: { ...baseCtx.capabilities.modules, "inventory.reports": true },
+    };
+    expect(pathBelongsToWorkspace("/reports/intermediary-statement", "backoffice")).toBe(true);
+    expect(isBackofficePathDisabled("/reports/intermediary-statement", capabilities)).toBe(false);
+    expect(
+      canAccessRoute("/reports/intermediary-statement", {
+        ...baseCtx,
+        capabilities,
+        hasPermission: (code) => code === "dashboard.inventory.view",
+      }, { workspaceId: "backoffice" }),
+    ).toBe(true);
+    expect(
+      canAccessRoute("/reports/intermediary-statement", {
+        ...baseCtx,
+        capabilities,
+        hasPermission: () => false,
+      }, { workspaceId: "backoffice" }),
+    ).toBe(false);
+    expect(
+      canAccessRoute("/reports/intermediary-statement", {
+        ...baseCtx,
+        capabilities: { ...capabilities, industry: "spa" },
+      }, { workspaceId: "backoffice" }),
+    ).toBe(false);
   });
 
   it.each(["/inventory/stock-take", "/inventory/stock-take/123"])(

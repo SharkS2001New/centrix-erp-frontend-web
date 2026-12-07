@@ -37,6 +37,7 @@ const LABEL_OVERRIDES = {
   "audit-trail": "Audit trail",
   "sales-rep-stock-movements": "Sales rep stock transfers",
   "intermediary-sales": "Intermediary Sales & Settlements",
+  "intermediary-statement": "Intermediary Statement",
 };
 
 export function lookupReportLabel(key) {

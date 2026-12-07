@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/contexts/auth-context";
@@ -151,7 +152,7 @@ export function IntermediarySalesReportScreen() {
           Intermediary sales & settlements
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Intermediary earnings are retail sales less transfer value. Amount due is transfer value less recorded remittances.
+        Intermediary earnings are retail sales less transfer value. Amount due is transfer value less recorded remittances.
         </p>
       </header>
 
@@ -236,7 +237,7 @@ export function IntermediarySalesReportScreen() {
               <th className="px-4 py-3 text-right">Wholesaler gross profit</th>
               <th className="px-4 py-3 text-right">Remitted this period</th>
               <th className="px-4 py-3 text-right">Amount due</th>
-              {canManage ? <th className="px-4 py-3">Action</th> : null}
+              <th className="px-4 py-3">Action</th>
             </tr>
           </thead>
           <tbody>
@@ -251,27 +252,40 @@ export function IntermediarySalesReportScreen() {
                 <td className="px-4 py-3 text-right tabular-nums">{formatReportKes(row.wholesaler_gross_profit)}</td>
                 <td className="px-4 py-3 text-right tabular-nums">{formatReportKes(row.period_remittances)}</td>
                 <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatReportKes(row.amount_due)}</td>
-                {canManage ? (
-                  <td className="px-4 py-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingUserId(editingUserId === row.user_id ? null : row.user_id);
-                        setAmount("");
-                        setReference("");
-                        setNote("");
-                      }}
+                <td className="px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/reports/intermediary-statement?${new URLSearchParams({
+                        user_id: String(row.user_id),
+                        ...(branchId ? { branch_id: branchId } : {}),
+                        from_date: fromDate,
+                        to_date: toDate,
+                      }).toString()}`}
                       className="rounded-md border border-[#185FA5] px-3 py-1.5 text-xs font-medium text-[#185FA5] hover:bg-blue-50"
                     >
-                      Record remittance
-                    </button>
-                  </td>
-                ) : null}
+                      View statement
+                    </Link>
+                    {canManage ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingUserId(editingUserId === row.user_id ? null : row.user_id);
+                          setAmount("");
+                          setReference("");
+                          setNote("");
+                        }}
+                        className="rounded-md border border-[#185FA5] px-3 py-1.5 text-xs font-medium text-[#185FA5] hover:bg-blue-50"
+                      >
+                        Record remittance
+                      </button>
+                    ) : null}
+                  </div>
+                </td>
               </tr>
             ))}
             {!loading && rows.length === 0 ? (
               <tr>
-                <td colSpan={canManage ? 7 : 6} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
                   No intermediary sales found for this period.
                 </td>
               </tr>

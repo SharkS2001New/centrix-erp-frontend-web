@@ -97,6 +97,19 @@ export const P = {
   /** CentrixAsMobile shop app — Roles → Centrix AS Mobile (allow/block sign-in). */
   centrix_as_mobile: {
     app: { access: "centrix_as_mobile.app.access" },
+    expiring_products_card: {
+      view: "centrix_as_mobile.expiring_products_card.view",
+    },
+  },
+  intermediary_stock: {
+    intermediaries_card: {
+      view: "intermediary_stock.intermediaries_card.view",
+      create: "intermediary_stock.intermediaries_card.create",
+      edit: "intermediary_stock.intermediaries_card.edit",
+    },
+    my_intermediary_sales_card: {
+      view: "intermediary_stock.my_intermediary_sales_card.view",
+    },
   },
   mobile_sales: {
     dashboard: { view: "mobile_sales.dashboard.view" },

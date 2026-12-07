@@ -57,6 +57,7 @@ const REPORT_ROUTE_RULES = [
   { prefix: "/reports/custom", permission: P.reports.builder.view },
   { prefix: "/reports/customer-statement", permission: P.reports.customer_statement.view },
   { prefix: "/reports/supplier-statement", permission: P.purchasing.suppliers.view },
+  { prefix: "/reports/intermediary-statement", permission: P.dashboard.inventory.view },
   { prefix: "/reports", permission: P.reports.hub.view, exact: true },
 ];
 
@@ -384,6 +385,20 @@ export function canAccessRoute(pathname, ctx, options = {}) {
     if (rule.prefix === "/reports/supplier-statement") {
       return (
         ctx.hasPermission(P.purchasing.suppliers.view) ||
+        ctx.hasPermission(P.reports.hub.view)
+      );
+    }
+
+    if (rule.prefix === "/reports/intermediary-statement") {
+      if (ctx.capabilities?.industry && ctx.capabilities.industry !== "commerce") {
+        return false;
+      }
+
+      return (
+        ctx.hasPermission(P.dashboard.inventory.view) ||
+        ctx.hasPermission(P.inventory.manage) ||
+        ctx.hasPermission(P.reports.stock_transfers.view) ||
+        ctx.hasPermission(P.sales.orders.create) ||
         ctx.hasPermission(P.reports.hub.view)
       );
     }

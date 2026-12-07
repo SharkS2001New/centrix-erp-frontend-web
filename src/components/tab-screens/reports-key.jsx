@@ -19,6 +19,7 @@ import { StructuredReportScreen } from "@/components/reports/structured-report-s
 import { GenericReportScreen } from "@/components/reports/generic-report-screen";
 import { SalesRepStockTransfersReportScreen } from "@/components/reports/sales-rep-stock-transfers-report";
 import { IntermediarySalesReportScreen } from "@/components/reports/intermediary-sales-report";
+import { IntermediaryStatementScreen } from "@/components/reports/intermediary-statement-screen";
 import { apiRequest } from "@/lib/api";
 import { AppRouteLoading } from "@/components/shared/app-route-loading";
 import { useTabTitle } from "@/contexts/tab-workspace-context";
@@ -46,6 +47,11 @@ KNOWN_GENERIC_REPORT_META["intermediary-sales"] = {
   key: "intermediary-sales",
   path: "/sales/rep-stock-allocations/settlement-summary",
   label: "Intermediary Sales & Settlements",
+};
+KNOWN_GENERIC_REPORT_META["intermediary-statement"] = {
+  key: "intermediary-statement",
+  path: "/sales/rep-stock-allocations/statement",
+  label: "Intermediary Statement",
 };
 
 export function ReportsKeyScreen() {
@@ -141,6 +147,9 @@ function ReportViewerPageContent() {
   }
   if (reportKey === "intermediary-sales") {
     return <IntermediarySalesReportScreen />;
+  }
+  if (reportKey === "intermediary-statement") {
+    return <IntermediaryStatementScreen />;
   }
 
   if (redirectsOutsideReports) {
