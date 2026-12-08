@@ -18,7 +18,7 @@ import {
   invalidateProductStyleOptionsCache,
 } from "@/lib/reference-data-cache";
 import { useAuth } from "@/contexts/auth-context";
-import { activeProductBranches, canSelectProductCatalogScope } from "@/lib/catalog-scope";
+import { activeProductBranches } from "@/lib/catalog-scope";
 import { isVatEnabled } from "@/lib/sales-settings";
 import { preferredVatIdForDisabledVat } from "@/components/products/product-form";
 
@@ -40,7 +40,7 @@ const emptyForm = {
 
 export function StyleProductForm({ styleCode = null }) {
   const router = useAppRouter();
-  const { user, capabilities, isOrgAdmin } = useAuth();
+  const { user, capabilities } = useAuth();
   const vatEnabled = isVatEnabled(capabilities?.module_settings);
   const [form, setForm] = useState(emptyForm);
   const [refs, setRefs] = useState({ subcategories: [], uoms: [], vats: [], suppliers: [], branches: [] });
@@ -49,7 +49,6 @@ export function StyleProductForm({ styleCode = null }) {
   const [loading, setLoading] = useState(Boolean(styleCode));
   const isEdit = Boolean(styleCode);
   const activeBranches = useMemo(() => activeProductBranches(refs.branches), [refs.branches]);
-  const showBranchSelection = canSelectProductCatalogScope(Boolean(isOrgAdmin?.()), activeBranches);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,8 +97,10 @@ export function StyleProductForm({ styleCode = null }) {
               unit_id: style.unit_id ? String(style.unit_id) : "",
               vat_id: style.vat_id ? String(style.vat_id) : "",
               supplier_id: style.supplier_id ? String(style.supplier_id) : "",
-              catalog_scope: style.branch_id ? "branch" : "organization",
-              branch_id: style.branch_id ? String(style.branch_id) : "",
+              catalog_scope: "branch",
+              branch_id: style.branch_id
+                ? String(style.branch_id)
+                : String(activeProductBranches(branches || [])[0]?.id || ""),
               manage_stock: true,
               sell_on_retail: true,
             });
@@ -140,8 +141,12 @@ export function StyleProductForm({ styleCode = null }) {
       setSizeOptions((current) =>
         current.includes(trimmed) ? current : [...current, trimmed],
       );
-    } catch {
-      // Best-effort sync into the master list; local chip already selected.
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : "Could not save this size to the catalogue. It remains selected for this style.",
+      );
     }
   }
 
@@ -298,24 +303,12 @@ export function StyleProductForm({ styleCode = null }) {
                 ]}
               />
             </Field>
-            {showBranchSelection ? (
-              <Field label="Catalogue scope">
-                <SearchableSelect
-                  className={inputClassName()}
-                  value={form.catalog_scope}
-                  onChange={(value) => setForm((c) => ({ ...c, catalog_scope: value }))}
-                  options={[
-                    { value: "organization", label: "Organization" },
-                    { value: "branch", label: "Branch" },
-                  ]}
-                />
-              </Field>
-            ) : null}
             {form.catalog_scope === "branch" && branchOptions.length ? (
               <Field label="Branch">
                 <SearchableSelect
                   className={inputClassName()}
                   value={form.branch_id}
+                  disabled={isEdit}
                   onChange={(value) => setForm((c) => ({ ...c, branch_id: value }))}
                   options={branchOptions}
                 />

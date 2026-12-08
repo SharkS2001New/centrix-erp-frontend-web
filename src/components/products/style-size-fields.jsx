@@ -49,8 +49,7 @@ export function StyleSizeFields({
     onChange?.([...next].sort((a, b) => Number(a) - Number(b) || String(a).localeCompare(String(b))));
   }
 
-  async function addCustom(event) {
-    event.preventDefault();
+  async function addCustom() {
     const label = String(customSize || "").trim();
     if (!label) return;
     if (!selected.has(label)) {
@@ -116,18 +115,24 @@ export function StyleSizeFields({
             </button>
           ))}
       </div>
-      <form className="flex flex-wrap gap-2" onSubmit={addCustom}>
+      <div className="flex flex-wrap gap-2">
         <input
           className={`${inputClassName()} max-w-[10rem]`}
           value={customSize}
           onChange={(e) => setCustomSize(e.target.value)}
           placeholder="Custom size"
           aria-label="Custom size"
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void addCustom();
+            }
+          }}
         />
-        <button type="submit" className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700">
+        <button type="button" onClick={() => void addCustom()} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700">
           Add size
         </button>
-      </form>
+      </div>
       <p className="text-xs text-slate-500">
         Selected: {sizes.length ? sizes.join(", ") : "none yet"}
       </p>

@@ -432,6 +432,14 @@ describe("defaultSalesPlatformState", () => {
     ).toBe(true);
   });
 
+  it("uses one mobile POS mode and preserves existing settings", () => {
+    expect(defaultSalesPlatformState("small_shop").as_mobile_pos_mode).toBe("modern");
+    expect(salesPlatformFromApi({ as_mobile_legacy_pos_mode: true }).as_mobile_pos_mode).toBe("legacy");
+    expect(salesPlatformFromApi({ as_mobile_show_order_items_by_line: true }).as_mobile_pos_mode).toBe("line_items");
+    expect(salesPlatformFromApi({ as_mobile_show_order_items_by_line: false }).as_mobile_pos_mode).toBe("modern");
+    expect(salesPlatformFromApi({ as_mobile_pos_mode: "modern", as_mobile_show_order_items_by_line: true }).as_mobile_pos_mode).toBe("modern");
+  });
+
   it("shows AS Mobile order items by line by default and supports an org override", () => {
     expect(defaultSalesPlatformState("small_shop").as_mobile_show_order_items_by_line).toBe(true);
     expect(salesPlatformFromApi({}).as_mobile_show_order_items_by_line).toBe(true);

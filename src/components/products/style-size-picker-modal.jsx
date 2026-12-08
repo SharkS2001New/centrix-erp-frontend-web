@@ -5,12 +5,21 @@ import { apiRequest, ApiError } from "@/lib/api";
 import { formatOrgCurrency } from "@/lib/format";
 import { productDisplayName } from "@/lib/catalog-mode";
 
+export function mergeStyleSizeProducts(sizeRows, products) {
+  const byCode = new Map(products.map((product) => [String(product.product_code), product]));
+  return sizeRows.flatMap((size) => {
+    const product = byCode.get(String(size.product_code));
+    return product ? [{ ...size, ...product, style_code: size.style_code, size_label: size.size_label }] : [];
+  });
+}
+
 /**
  * Modal to pick a size SKU under a style (POS / stock flows).
  */
 export function StyleSizePickerModal({
   open,
   styleCode,
+  branchId = null,
   styleName = "",
   onClose,
   onSelect,
@@ -24,10 +33,34 @@ export function StyleSizePickerModal({
     let cancelled = false;
     setLoading(true);
     setError(null);
-    apiRequest(`/product-styles/${encodeURIComponent(styleCode)}/sizes`)
-      .then((res) => {
-        if (cancelled) return;
-        setRows(Array.isArray(res?.data) ? res.data : []);
+    setRows([]);
+    apiRequest(`/product-styles/${encodeURIComponent(styleCode)}/sizes`, {
+      searchParams: branchId ? { branch_id: branchId } : undefined,
+    })
+      .then(async (res) => {
+        if (!Array.isArray(res?.data)) throw new Error("Invalid size response.");
+        const sizes = res.data;
+        if (sizes.some((row) => !row || !String(row.product_code ?? "").trim())) {
+          throw new Error("Invalid size SKU.");
+        }
+        const codes = [...new Set(sizes.map((row) => String(row.product_code || "").trim()).filter(Boolean))];
+        const products = [];
+        for (let i = 0; i < codes.length; i += 100) {
+          const chunk = codes.slice(i, i + 100);
+          const page = await apiRequest("/products", {
+            searchParams: {
+              product_codes: chunk.join(","),
+              per_page: chunk.length,
+              page: 1,
+              fields: "lean",
+              include_out_of_stock: 1,
+              ...(branchId ? { branch_id: branchId } : {}),
+            },
+          });
+          if (!Array.isArray(page?.data)) throw new Error("Invalid product response.");
+          products.push(...page.data);
+        }
+        if (!cancelled) setRows(mergeStyleSizeProducts(sizes, products));
       })
       .catch((err) => {
         if (cancelled) return;
@@ -40,7 +73,7 @@ export function StyleSizePickerModal({
     return () => {
       cancelled = true;
     };
-  }, [open, styleCode]);
+  }, [open, styleCode, branchId]);
 
   if (!open) return null;
 
@@ -64,8 +97,8 @@ export function StyleSizePickerModal({
         ) : null}
         <ul className="mt-2 max-h-[50vh] space-y-2 overflow-y-auto">
           {rows.map((row) => {
-            const shop = Number(row.stock_in_shop) || 0;
-            const store = Number(row.stock_in_store) || 0;
+            const shop = Number(row.stock_available_shop ?? row.stock_in_shop) || 0;
+            const store = Number(row.stock_available_store ?? row.stock_in_store) || 0;
             return (
               <li key={row.product_code}>
                 <button

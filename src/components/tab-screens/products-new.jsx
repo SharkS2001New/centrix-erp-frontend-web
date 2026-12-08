@@ -215,13 +215,14 @@ export function ProductsNewScreen() {
       setFormError(vatError);
       return;
     }
+    let submissionForm = form;
     if (!vatEnabled && !form.vat_id) {
       const fallbackVatId = preferredVatIdForDisabledVat(vats);
       if (!fallbackVatId) {
         setFormError("No VAT rate available — create a 0% VAT rate on Centrix web first.");
         return;
       }
-      form.vat_id = String(fallbackVatId);
+      submissionForm = { ...form, vat_id: String(fallbackVatId) };
     }
     const retailError = validateRetailPackage(form, { hotelCatalogue });
     if (retailError) {
@@ -245,7 +246,7 @@ export function ProductsNewScreen() {
     setFormError(null);
     try {
       const uom = uoms.find((u) => String(u.id) === String(form.unit_id)) ?? null;
-      const body = buildProductBody(form, uom, {
+      const body = buildProductBody(submissionForm, uom, {
         allowDiscounts,
         openingStockBranchId: resolveOpeningStockBranchId(form, user),
         includeShelfLocation,

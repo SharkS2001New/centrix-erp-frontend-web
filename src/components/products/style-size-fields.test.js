@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { DEFAULT_STYLE_SIZE_OPTIONS } from "@/lib/catalog-mode";
-import { resolveStyleSizeChipOptions } from "@/components/products/style-size-fields";
+import { resolveStyleSizeChipOptions, StyleSizeFields } from "@/components/products/style-size-fields";
+import { mergeStyleSizeProducts } from "@/components/products/style-size-picker-modal";
 
 describe("resolveStyleSizeChipOptions", () => {
   it("uses provided org sizes when present", () => {
@@ -10,5 +13,33 @@ describe("resolveStyleSizeChipOptions", () => {
   it("falls back to default style size options", () => {
     expect(resolveStyleSizeChipOptions(null)).toEqual([...DEFAULT_STYLE_SIZE_OPTIONS]);
     expect(resolveStyleSizeChipOptions([])).toEqual([...DEFAULT_STYLE_SIZE_OPTIONS]);
+  });
+
+  it("does not nest a form inside the style product form", () => {
+    const markup = renderToStaticMarkup(
+      createElement("form", null, createElement(StyleSizeFields, { sizes: [], onChange: () => {} })),
+    );
+    expect(markup.match(/<form\b/g)).toHaveLength(1);
+    expect(markup).toContain('type="button"');
+  });
+});
+
+describe("mergeStyleSizeProducts", () => {
+  it("keeps the selected SKU's full pricing and stock data and excludes unavailable products", () => {
+    expect(mergeStyleSizeProducts(
+      [
+        { product_code: "F-24", style_code: "F", size_label: "24", stock_in_shop: 8 },
+        { product_code: "F-26", style_code: "F", size_label: "26" },
+      ],
+      [{ product_code: "F-24", unit_id: 3, sell_on_retail: true, stock_available_shop: 2 }],
+    )).toEqual([{
+      product_code: "F-24",
+      style_code: "F",
+      size_label: "24",
+      stock_in_shop: 8,
+      stock_available_shop: 2,
+      unit_id: 3,
+      sell_on_retail: true,
+    }]);
   });
 });

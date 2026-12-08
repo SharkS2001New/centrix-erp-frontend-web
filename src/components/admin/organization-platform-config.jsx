@@ -523,6 +523,7 @@ export function defaultSalesPlatformState(deploymentProfile = "wholesale_retail"
     require_product_images: false,
     show_load_tonnage: deploymentProfile === "distribution" || deploymentProfile === "wholesale_retail",
     as_mobile_ask_quantity_on_add: false,
+    as_mobile_pos_mode: "modern",
     as_mobile_legacy_pos_mode: false,
     as_mobile_show_order_items_by_line: true,
     as_mobile_post_login_screen: "module_home",
@@ -642,6 +643,11 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
     require_product_images: Boolean(apiPayload.require_product_images),
     show_load_tonnage: Boolean(apiPayload.show_load_tonnage),
     as_mobile_ask_quantity_on_add: Boolean(apiPayload.as_mobile_ask_quantity_on_add),
+    as_mobile_pos_mode: ["modern", "legacy", "line_items"].includes(apiPayload.as_mobile_pos_mode)
+      ? apiPayload.as_mobile_pos_mode
+      : apiPayload.as_mobile_legacy_pos_mode
+        ? "legacy"
+        : apiPayload.as_mobile_show_order_items_by_line !== false ? "line_items" : "modern",
     as_mobile_legacy_pos_mode: Boolean(apiPayload.as_mobile_legacy_pos_mode),
     as_mobile_show_order_items_by_line:
       apiPayload.as_mobile_show_order_items_by_line !== false,
@@ -1099,11 +1105,25 @@ export function OrganizationPlatformSalesSettings({
               }
             />
             <Toggle
-              label="Enable legacy POS mode in Centrix AS Mobile"
-              description="When on, customer and payment method are selected on the POS screen and Process Sale saves directly without the modern payment prompts. Off by default; the current Modern mode stays active until enabled."
-              checked={Boolean(salesPlatform?.as_mobile_legacy_pos_mode)}
+              label="Enable modern POS mode in Centrix AS Mobile"
+              description="Use the modern search and checkout experience."
+              checked={salesPlatform?.as_mobile_pos_mode === "modern"}
               disabled={salesPlatform?.enable_centrix_as_mobile === false}
-              onChange={(v) => patch({ as_mobile_legacy_pos_mode: v })}
+              onChange={() => patch({ as_mobile_pos_mode: "modern", as_mobile_legacy_pos_mode: false })}
+            />
+            <Toggle
+              label="Enable legacy POS mode in Centrix AS Mobile"
+              description="Customer and payment method are selected on the POS screen."
+              checked={salesPlatform?.as_mobile_pos_mode === "legacy"}
+              disabled={salesPlatform?.enable_centrix_as_mobile === false}
+              onChange={() => patch({ as_mobile_pos_mode: "legacy", as_mobile_legacy_pos_mode: true })}
+            />
+            <Toggle
+              label="Enable line-items POS mode in Centrix AS Mobile"
+              description="Show products as a list in POS with modern checkout."
+              checked={salesPlatform?.as_mobile_pos_mode === "line_items"}
+              disabled={salesPlatform?.enable_centrix_as_mobile === false}
+              onChange={() => patch({ as_mobile_pos_mode: "line_items", as_mobile_legacy_pos_mode: false })}
             />
             <Toggle
               label="List order items by line in Centrix AS Mobile"

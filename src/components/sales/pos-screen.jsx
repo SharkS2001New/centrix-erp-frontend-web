@@ -20834,6 +20834,7 @@ export function PosScreen({ standalone = false }) {
       <StyleSizePickerModal
         open={Boolean(styleSizePicker)}
         styleCode={styleSizePicker?.styleCode}
+        branchId={productBranchParams?.branch_id ?? user?.branch_id ?? null}
         styleName={styleSizePicker?.styleName}
         onClose={() => setStyleSizePicker(null)}
         onSelect={(sizeSku) => {

@@ -1171,6 +1171,7 @@ export function InventoryStockScreen() {
       <StyleSizePickerModal
         open={Boolean(styleSizePicker)}
         styleCode={styleSizePicker?.styleCode}
+        branchId={branchId || null}
         styleName={styleSizePicker?.styleName}
         onClose={() => setStyleSizePicker(null)}
         onSelect={(sizeSku) => {
