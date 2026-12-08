@@ -23,14 +23,12 @@ export function PasswordExpiryGuard({ children }) {
   const wasPasswordLockedRef = useRef(false);
 
   const mustChange = Boolean(user?.must_change_password);
-  const mustChangePin = Boolean(user?.must_change_pin);
   const expiryForced = isPasswordExpiryForced(user, passwordExpiry);
   const canPrompt = shouldPromptPasswordExpiry(user, passwordExpiry);
   const onChangePasswordPage = pathname === CHANGE_PASSWORD_PATH;
   const onChangePinPage = pathname === CHANGE_PIN_PATH;
   const onProfilePage = pathname === PROFILE_PATH;
   const passwordLocked = mustChange || expiryForced;
-  const credentialLocked = passwordLocked || mustChangePin;
 
   useEffect(() => {
     if (loading || !hasAuthSession()) return;
@@ -44,16 +42,10 @@ export function PasswordExpiryGuard({ children }) {
       router.replace(`${CHANGE_PASSWORD_PATH}?reason=expired`);
       return;
     }
-
-    if (mustChangePin && !onChangePinPage && !onProfilePage && !mustChange && !expiryForced) {
-      router.replace(CHANGE_PIN_PATH);
-      return;
-    }
   }, [
     expiryForced,
     loading,
     mustChange,
-    mustChangePin,
     onChangePasswordPage,
     onChangePinPage,
     onProfilePage,
@@ -96,7 +88,6 @@ export function PasswordExpiryGuard({ children }) {
       onChangePinPage ||
       onProfilePage ||
       mustChange ||
-      mustChangePin ||
       expiryForced
     ) {
       setPromptOpen(false);
@@ -108,7 +99,6 @@ export function PasswordExpiryGuard({ children }) {
     expiryForced,
     loading,
     mustChange,
-    mustChangePin,
     onChangePasswordPage,
     onChangePinPage,
     onProfilePage,
@@ -131,7 +121,7 @@ export function PasswordExpiryGuard({ children }) {
 
   if (
     !loading &&
-    credentialLocked &&
+    passwordLocked &&
     !onChangePasswordPage &&
     !onChangePinPage &&
     !onProfilePage

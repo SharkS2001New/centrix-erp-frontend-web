@@ -24,6 +24,7 @@ import { mapImportHeaders } from "@/components/catalog/catalog-data-import";
 import { productImportColumns } from "@/lib/product-import-format";
 import { activeProductBranches, defaultProductBranchId } from "@/lib/catalog-scope";
 import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
+import { invalidateProductStyleOptionsCache } from "@/lib/reference-data-cache";
 
 const RETAIL_SAMPLE_HEADERS = [
   "product_code",
@@ -277,6 +278,7 @@ function ImportModal({
   allowBranchAssignment,
 }) {
   const inputRef = useRef(null);
+  const { user } = useAuth();
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState(null);
   const [error, setError] = useState(null);
@@ -510,6 +512,9 @@ function ImportModal({
         failures: [...prepFailures, ...(Array.isArray(res.failures) ? res.failures : [])],
       });
       setResultVerb("Imported");
+      if (styleSizeCatalogue) {
+        invalidateProductStyleOptionsCache(user?.organization_id);
+      }
       if (Number(res.created ?? 0) > 0) onImported?.();
     } catch (err) {
       const failures = err instanceof ApiError && Array.isArray(err.body?.failures) ? err.body.failures : [];
@@ -542,7 +547,7 @@ function ImportModal({
             : hotelCatalogue
               ? "Upload a CSV or Excel file. Outlet and storeroom columns are in base units (same as the database)."
               : styleSizeCatalogue
-                ? "Style & size catalogue: one product name with a Size column per row (e.g. Fleece Jacket / 24). Shop stock is per size. Download the sample for the notebook layout."
+                ? "Style & size catalogue: use one size per row, or separate multiple sizes with commas, semicolons, or |. Each size becomes its own SKU; stock quantities are copied to each size. Download the sample for the notebook layout."
                 : "Upload a CSV or Excel file. Products and opening stock will be assigned to the selected branch."}
         </p>
         {allowBranchAssignment ? (

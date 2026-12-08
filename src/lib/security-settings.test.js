@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  isPasswordExpiryForced,
   nightSessionIdleMinutesForNow,
   resolveSecurityTimeouts,
+  shouldPromptPasswordExpiry,
 } from "./security-settings";
 
 describe("resolveSecurityTimeouts", () => {
@@ -67,5 +69,16 @@ describe("resolveSecurityTimeouts", () => {
       screen_lock_minutes: 5,
       session_idle_minutes: 60,
     });
+  });
+
+  it("does not let a mobile-only PIN requirement suppress web password expiry", () => {
+    const user = { must_change_pin: true };
+
+    expect(
+      isPasswordExpiryForced(user, { forced: true }),
+    ).toBe(true);
+    expect(
+      shouldPromptPasswordExpiry(user, { enabled: true, expired: true }),
+    ).toBe(true);
   });
 });

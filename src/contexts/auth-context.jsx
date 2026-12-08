@@ -496,10 +496,6 @@ export function AuthProvider({ children }) {
         router.replace("/change-password?reason=expired");
         return caps;
       }
-      if (res.must_change_pin || res.user?.must_change_pin) {
-        router.replace("/change-pin");
-        return caps;
-      }
       const ctx = buildAccessContext({
         user: res.user,
         organization: res.organization,
@@ -536,10 +532,6 @@ export function AuthProvider({ children }) {
       }
       if (res.password_expiry?.forced) {
         router.replace("/change-password?reason=expired");
-        return caps;
-      }
-      if (res.must_change_pin || res.user?.must_change_pin) {
-        router.replace("/change-pin");
         return caps;
       }
       const ctx = buildAccessContext({
@@ -672,10 +664,6 @@ export function AuthProvider({ children }) {
       }
       if (res.password_expiry?.forced) {
         router.replace("/change-password?reason=expired");
-        return caps;
-      }
-      if (res.must_change_pin || res.user?.must_change_pin) {
-        router.replace("/change-pin");
         return caps;
       }
       const ctx = buildAccessContext({
