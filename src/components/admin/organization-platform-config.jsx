@@ -535,6 +535,7 @@ export function defaultSalesPlatformState(deploymentProfile = "wholesale_retail"
     require_product_images: false,
     show_load_tonnage: deploymentProfile === "distribution" || deploymentProfile === "wholesale_retail",
     as_mobile_ask_quantity_on_add: false,
+    as_mobile_allow_price_update: false,
     as_mobile_pos_mode: "modern",
     as_mobile_legacy_pos_mode: false,
     as_mobile_show_order_items_by_line: true,
@@ -655,6 +656,7 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
     require_product_images: Boolean(apiPayload.require_product_images),
     show_load_tonnage: Boolean(apiPayload.show_load_tonnage),
     as_mobile_ask_quantity_on_add: Boolean(apiPayload.as_mobile_ask_quantity_on_add),
+    as_mobile_allow_price_update: Boolean(apiPayload.as_mobile_allow_price_update),
     as_mobile_pos_mode: ["modern", "legacy", "line_items"].includes(apiPayload.as_mobile_pos_mode)
       ? apiPayload.as_mobile_pos_mode
       : apiPayload.as_mobile_legacy_pos_mode
@@ -1114,6 +1116,15 @@ export function OrganizationPlatformSalesSettings({
               disabled={salesPlatform?.enable_centrix_as_mobile === false}
               onChange={(v) =>
                 patch({ as_mobile_ask_quantity_on_add: v })
+              }
+            />
+            <Toggle
+              label="Allow selling price updates in the quantity popup"
+              description="When on, Centrix AS Mobile users with the price-update permission can adjust a line's selling price by up to 20% above or below its current price."
+              checked={Boolean(salesPlatform?.as_mobile_allow_price_update)}
+              disabled={salesPlatform?.enable_centrix_as_mobile === false}
+              onChange={(v) =>
+                patch({ as_mobile_allow_price_update: v })
               }
             />
             <Toggle

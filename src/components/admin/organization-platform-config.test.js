@@ -32,6 +32,20 @@ describe("business-specific sales terminology", () => {
       allSalesPeople: "All Sales People",
     });
   });
+
+  it("defaults AS Mobile quantity-popup price updates off and reads the organization setting", () => {
+    expect(
+      defaultSalesPlatformState("small_shop").as_mobile_allow_price_update,
+    ).toBe(false);
+    expect(
+      salesPlatformFromApi({ as_mobile_allow_price_update: true })
+        .as_mobile_allow_price_update,
+    ).toBe(true);
+    expect(
+      salesPlatformFromApi({ as_mobile_allow_price_update: false })
+        .as_mobile_allow_price_update,
+    ).toBe(false);
+  });
 });
 
 describe("business category navigation labels", () => {
@@ -133,6 +147,8 @@ describe("OrganizationModuleToggles", () => {
 
     expect(markup).toContain("Ask for quantity when adding to cart");
     expect(markup).toContain("products are added at quantity 1");
+    expect(markup).toContain("Allow selling price updates in the quantity popup");
+    expect(markup).toContain("up to 20% above or below");
   });
 
   it("shows the organization control for listing AS Mobile order items by line", () => {

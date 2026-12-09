@@ -80,6 +80,7 @@
     "catalogue.uoms.edit",
     "catalogue.uoms.view",
     "centrix_as_mobile.app.access",
+    "centrix_as_mobile.sales_price.update",
     "centrix_payments.accounts.create",
     "centrix_payments.accounts.delete",
     "centrix_payments.accounts.edit",
