@@ -930,8 +930,12 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   ]);
 
   const stats = useMemo(() => {
-    const total = catalogStats?.total ?? 0;
-    const active = catalogStats?.active ?? total;
+    const total = styleSizeCatalogue
+      ? catalogStats?.catalogue_products ?? catalogStats?.total ?? 0
+      : catalogStats?.total ?? 0;
+    const active = styleSizeCatalogue
+      ? catalogStats?.catalogue_products ?? catalogStats?.active ?? total
+      : catalogStats?.active ?? total;
     return {
       total,
       active,
@@ -939,7 +943,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       lowStock: catalogStats?.low_stock ?? 0,
       outOfStock: catalogStats?.out_of_stock ?? 0,
     };
-  }, [catalogStats]);
+  }, [catalogStats, styleSizeCatalogue]);
 
   const safePage = Math.min(page, totalPages);
   const pageSlice = enriched;
@@ -1510,6 +1514,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
                       showProductImages={showProductImages}
                       kraFailedCodes={kraFailedCodeSet}
                       styleSizeCatalogue={styleSizeCatalogue && !deletedMode}
+                      catalogueProductsByCategory={catalogStats?.catalogue_products_by_category_id}
                     />
                   ))
                 )}
@@ -1648,11 +1653,19 @@ function CategoryGroup({
   showProductImages = false,
   kraFailedCodes = null,
   styleSizeCatalogue = false,
+  catalogueProductsByCategory = null,
 }) {
   const categoryKey = `category:${categoryName}`;
   const categoryCollapsed = isCollapsed(categoryKey);
-  const productCount = [...subMap.values()].reduce((n, items) => n + items.length, 0);
   const groupSizes = styleSizeCatalogue;
+  const visibleProductCount = [...subMap.values()].reduce(
+    (n, items) => n + (groupSizes ? groupProductsByStyle(items).length : items.length),
+    0,
+  );
+  const firstProduct = [...subMap.values()][0]?.[0];
+  const productCount = groupSizes && firstProduct?.category_id != null
+    ? Number(catalogueProductsByCategory?.[String(firstProduct.category_id)] ?? visibleProductCount)
+    : visibleProductCount;
 
   return (
     <>
@@ -1929,13 +1942,10 @@ function renderProductCell(
           <div className="pl-6">
             <Link
               href={`/products/${encodeURIComponent(product.product_code)}`}
-              className="theme-link pl-6 text-sm font-medium"
+              className="theme-link text-sm font-medium"
             >
               Size {product.size_label}
             </Link>
-            <span className="theme-subtext mt-0.5 block font-mono text-xs">
-              {product.product_code}
-            </span>
           </div>
         );
       }

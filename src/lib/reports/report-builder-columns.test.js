@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
   moveReportBuilderColumn,
   orderedReportBuilderPreviewKeys,
+  reportBuilderVisibleFields,
 } from "@/lib/reports/report-builder-columns";
 import {
   applyReportBuilderSuggestion,
@@ -69,6 +70,30 @@ describe("orderedReportBuilderPreviewKeys", () => {
       (k) => k,
     );
     expect(keys).toEqual(["sale_day", "total_sales"]);
+  });
+});
+
+describe("reportBuilderVisibleFields", () => {
+  it("keeps SKU, style, and size fields available for sized product reports", () => {
+    const fields = reportBuilderVisibleFields(
+      {
+        key: "products",
+        fields: [
+          { key: "product_name" },
+          { key: "product_code" },
+          { key: "style_code" },
+          { key: "size_label" },
+        ],
+      },
+      ["products"],
+    );
+
+    expect(fields.map((field) => field.key)).toEqual([
+      "product_name",
+      "product_code",
+      "style_code",
+      "size_label",
+    ]);
   });
 });
 

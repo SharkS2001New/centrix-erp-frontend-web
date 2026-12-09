@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "@/lib/api"
+import { loadFullReportDataset } from "@/lib/paginated-fetch";
 import { fetchBranchesCached } from "@/lib/reference-data-cache";
 import { useAuth } from "@/contexts/auth-context";
 import {
@@ -26,6 +27,10 @@ import { AppBreadcrumb } from "@/components/layout/app-breadcrumb";
 import { ReportChartsSection, ReportViewModeToggle } from "@/components/reports/report-charts";
 import { filterStructuredReportColumns } from "@/lib/reports/report-column-visibility";
 import { resolveListPageSize, useListPageSize } from "@/lib/use-list-page-controls";
+import {
+  enrichReportProductRows,
+  reportRowsWithDisplayProductNames,
+} from "@/lib/reports/product-metadata";
 import { getReportsDefaultDateRange } from "@/lib/sales-settings";
 import { clearTabPaneCache, readTabPaneCache, writeTabPaneCache } from "@/lib/tab-pane-session-cache";
 import {
@@ -147,7 +152,10 @@ export function CustomReportScreen({ templateId }) {
       }
       if (applied.branchId) searchParams.branch_id = applied.branchId;
       const res = await apiRequest(definition.apiPath, { searchParams, loading: false });
-      const nextRows = normalizeReportRows(res);
+      const nextRows = await enrichReportProductRows(
+        normalizeReportRows(res),
+        user?.organization_id,
+      );
       const nextMeta = normalizeReportMeta(res, page, pageSize);
       const nextSummary = normalizeReportSummary(res);
       setRows(nextRows);
@@ -174,7 +182,18 @@ export function CustomReportScreen({ templateId }) {
     } finally {
       setLoading(false);
     }
-  }, [definition, applied, workspaceId, page, pageSize, pageSizeReady, paneHref, depsKey]);
+  }, [
+    definition,
+    applied,
+    workspaceId,
+    page,
+    pageSize,
+    pageSizeReady,
+    paneHref,
+    depsKey,
+    templateId,
+    user?.organization_id,
+  ]);
 
   function handlePageSizeChange(next) {
     setPageSize(next);
@@ -257,6 +276,15 @@ export function CustomReportScreen({ templateId }) {
     return searchParams;
   }, [applied, definition?.showDateRange, workspaceId]);
 
+  const hasProductColumn = definition?.columns?.some((col) => col.key === "product_name");
+  const fetchAllReportRows = useCallback(async () => {
+    const allRows = await loadFullReportDataset(definition.apiPath, exportSearchParams, {
+      message: `Loading ${definition.title}…`,
+    });
+    const enrichedRows = await enrichReportProductRows(allRows, user?.organization_id);
+    return reportRowsWithDisplayProductNames(enrichedRows);
+  }, [definition, exportSearchParams, user?.organization_id]);
+
   const chartRows = rows;
   const hasCharts = Boolean(definition?.charts?.length);
   const showCharts = hasCharts && (viewMode === "charts" || viewMode === "both");
@@ -295,10 +323,14 @@ export function CustomReportScreen({ templateId }) {
           ...col,
           accessor: (row) => formatReportCell(col.key, col.accessor(row), undefined, row),
         })),
-        exportSource: {
-          path: definition.apiPath,
-          searchParams: exportSearchParams,
-        },
+        ...(hasProductColumn
+          ? { getRows: fetchAllReportRows }
+          : {
+              exportSource: {
+                path: definition.apiPath,
+                searchParams: exportSearchParams,
+              },
+            }),
         meta: {
           fromDate: applied.fromDate,
           toDate: applied.toDate,

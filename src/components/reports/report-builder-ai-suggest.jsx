@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ApiError } from "@/lib/api";
+import { reportProductLabel } from "@/lib/catalog-mode";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import { suggestReportBuilderWithAi } from "@/lib/reports/report-builder-ai-suggest";
 import { SECONDARY_BTN_CLASS, PrimaryButton, inputClassName } from "@/components/catalog/catalog-shared";
@@ -330,7 +331,7 @@ export function ReportBuilderAiSuggest({ workspaceId, onApply, className = "" })
                     disabled={busy}
                   />
                   <span className="min-w-0">
-                    <span className="block font-medium text-slate-900">{row.product_name}</span>
+                    <span className="block font-medium text-slate-900">{reportProductLabel(row)}</span>
                     <span className="block text-xs text-slate-500">
                       {row.product_code}
                       {row.query ? ` · matched “${row.query}”` : ""}

@@ -75,6 +75,7 @@ export function ReportExportToolbar({
         : `Preparing CSV for ${title}`;
 
     try {
+      let inlineRows = null;
       const fullMeta = buildReportMeta({
         organizationName: branding.organizationName || organizationName,
         title,
@@ -84,8 +85,8 @@ export function ReportExportToolbar({
       });
 
       if (!exportSource && getRows) {
-        const previewRows = await getRows();
-        if (!Array.isArray(previewRows) || previewRows.length === 0) {
+        inlineRows = await getRows();
+        if (!Array.isArray(inlineRows) || inlineRows.length === 0) {
           setExportError(EXPORT_EMPTY_ROWS_MESSAGE);
           return;
         }
@@ -113,9 +114,10 @@ export function ReportExportToolbar({
           : null,
         getRows: exportSource ? null : getRows,
       });
+      if (inlineRows) body.rows = inlineRows;
 
       await runBackgroundTask(
-        () => queueReportExport(body, exportSource ? null : getRows),
+        () => queueReportExport(body),
         {
           label,
           message: "Started fetching…",

@@ -24,8 +24,15 @@ import { resolveDashboardAnalyticsScope } from "@/lib/workspace-reports";
 import { getReportsDefaultDateRange } from "@/lib/sales-settings";
 import { P } from "@/lib/permission-codes";
 import { reportProductLabel } from "@/lib/catalog-mode";
+import { enrichReportProductRows } from "@/lib/reports/product-metadata";
 
-export function useReportsDashboard({ fromDate, toDate, branchId, enabled = true }) {
+export function useReportsDashboard({
+  fromDate,
+  toDate,
+  branchId,
+  organizationId,
+  enabled = true,
+}) {
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState(null);
@@ -43,8 +50,12 @@ export function useReportsDashboard({ fromDate, toDate, branchId, enabled = true
     const searchParams = { from_date: fromDate, to_date: toDate };
     if (branchId) searchParams.branch_id = branchId;
     apiRequest("/reports/dashboard", { searchParams, loading: false })
-      .then((data) => {
-        if (!cancelled) setDashboard(data);
+      .then(async (data) => {
+        const topProducts = await enrichReportProductRows(
+          data?.top_products ?? [],
+          organizationId,
+        );
+        if (!cancelled) setDashboard({ ...data, top_products: topProducts });
       })
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load dashboard");
@@ -55,7 +66,7 @@ export function useReportsDashboard({ fromDate, toDate, branchId, enabled = true
     return () => {
       cancelled = true;
     };
-  }, [fromDate, toDate, branchId, enabled, reloadToken]);
+  }, [fromDate, toDate, branchId, organizationId, enabled, reloadToken]);
 
   return { dashboard, loading, error, reload };
 }
@@ -73,7 +84,7 @@ export function ReportsDashboardSection({
   enabled: enabledProp,
   refreshKey = 0,
 }) {
-  const { user, isOrgWide, isOrgAdmin, hasPermission, capabilities } = useAuth();
+  const { user, organization, isOrgWide, isOrgAdmin, hasPermission, capabilities } = useAuth();
   const globalBranchId = useGlobalBranchId();
   const canViewReports = hasPermission(P.reports.hub.view);
   const scope = resolveDashboardAnalyticsScope(workspaceScope, hasPermission);
@@ -133,6 +144,7 @@ export function ReportsDashboardSection({
     fromDate: effectiveFrom,
     toDate: effectiveTo,
     branchId: effectiveBranch,
+    organizationId: organization?.id ?? user?.organization_id,
     enabled,
   });
 

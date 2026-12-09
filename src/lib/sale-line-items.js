@@ -53,9 +53,18 @@ export function enrichSaleLinesForQtyPrint(sale, { productByCode = null, uomById
   if (!items.length) return sale;
 
   const nextItems = items.map((line) => {
-    if (saleLineUom(line, uomById)) return line;
-
     const fromCatalog = productByCode?.[line?.product_code] ?? null;
+    const sizeLabel =
+      [
+        line?.size_label,
+        line?.product?.size_label,
+        fromCatalog?.size_label,
+      ].find((label) => String(label ?? "").trim()) ?? null;
+    const withSize = sizeLabel && !line?.size_label
+      ? { ...line, size_label: sizeLabel }
+      : line;
+    if (saleLineUom(line, uomById)) return withSize;
+
     const unit =
       fromCatalog?.uom ??
       fromCatalog?.unit ??
@@ -68,15 +77,15 @@ export function enrichSaleLinesForQtyPrint(sale, { productByCode = null, uomById
       line?.product?.unit_id ??
       null;
 
-    if (!unit && unitId == null) return line;
+    if (!unit && unitId == null) return withSize;
 
     const resolvedUnit =
       unit ??
       (unitId != null && uomById?.get ? uomById.get(unitId) : null);
-    if (!resolvedUnit) return line;
+    if (!resolvedUnit) return withSize;
 
     return {
-      ...line,
+      ...withSize,
       unit: resolvedUnit,
       unit_id: unitId ?? resolvedUnit.id ?? line.unit_id ?? null,
       product: {
@@ -191,10 +200,11 @@ export function saleLineProductName(line, productByCode) {
   const code = line?.product_code;
   const catalog = code && productByCode?.[code] ? productByCode[code] : null;
   const sizeLabel =
-    line?.size_label ??
-    line?.product?.size_label ??
-    catalog?.size_label ??
-    null;
+    [
+      line?.size_label,
+      line?.product?.size_label,
+      catalog?.size_label,
+    ].find((label) => String(label ?? "").trim()) ?? null;
 
   const fromRelation = line?.product?.product_name;
   if (fromRelation) return withSizeLabel(fromRelation, sizeLabel);

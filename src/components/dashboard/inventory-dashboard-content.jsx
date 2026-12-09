@@ -27,6 +27,8 @@ import {
 } from "@/lib/inventory-routes";
 import { AiAnalyzeButton, AiInsightPanel } from "@/components/ai/ai-insight-panel";
 import { P } from "@/lib/permission-codes";
+import { reportProductLabel } from "@/lib/catalog-mode";
+import { enrichReportProductRows } from "@/lib/reports/product-metadata";
 import {
   availableStockLocations,
   isSerializedInventoryEnabled,
@@ -107,8 +109,14 @@ export function InventoryDashboardContent() {
         }),
         apiRequest("/reports/low-stock", { searchParams: { per_page: 10, ...valuationParams } }),
       ]);
-      setTopStockRows(stockRes.data ?? []);
-      setLowStockRows(lowRes.data ?? []);
+      const stockRows = stockRes.data ?? [];
+      const lowRows = lowRes.data ?? [];
+      const enrichedStockRows = await enrichReportProductRows(
+        [...stockRows, ...lowRows],
+        user?.organization_id,
+      );
+      setTopStockRows(enrichedStockRows.slice(0, stockRows.length));
+      setLowStockRows(enrichedStockRows.slice(stockRows.length));
       const shopValue = valuationRes?.shop_cost_value ?? valuationRes?.shop_value ?? null;
       const storeValue = valuationRes?.store_cost_value ?? valuationRes?.store_value ?? null;
       setInventoryValue({
@@ -131,7 +139,7 @@ export function InventoryDashboardContent() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.branch_id, isOrgWide, singleLocation]);
+  }, [user?.branch_id, user?.organization_id, isOrgWide, singleLocation]);
 
   useTabAwareDataLoad(loadDashboard);
 
@@ -149,7 +157,7 @@ export function InventoryDashboardContent() {
       [...topStockRows]
         .slice(0, 6)
         .map((r, i) => ({
-          label: (r.product_name ?? r.product_code ?? "—").slice(0, 18),
+          label: reportProductLabel(r).slice(0, 18),
         value: availableTotal(r, availableLocations),
           color: CHART_COLORS[i % CHART_COLORS.length],
         })),
@@ -304,7 +312,9 @@ export function InventoryDashboardContent() {
               formatValue={(key, value, row) =>
                 key === "available_total_units"
                   ? formatInventoryQtyWithUom(value, row)
-                  : value
+                  : key === "product_name"
+                    ? reportProductLabel(row)
+                    : value
               }
               viewAllHref={ITEMS_CURRENTLY_IN_STOCK_HREF}
               viewAllLabel={`Open ${ITEMS_CURRENTLY_IN_STOCK_LABEL.toLowerCase()} →`}
@@ -335,7 +345,9 @@ export function InventoryDashboardContent() {
                   ? formatInventoryQtyWithUom(value, row)
                   : key === "reorder_point"
                     ? formatReorderPointDisplay(row)
-                    : value
+                    : key === "product_name"
+                      ? reportProductLabel(row)
+                      : value
               }
               viewAllHref="/reports/low-stock"
             />

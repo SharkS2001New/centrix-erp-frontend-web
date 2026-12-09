@@ -34,6 +34,7 @@ import { enrichProductForLpo } from "@/components/lpo/lpo-product-utils";
 import {
   cartLineEnteredDiscountPerUnit,
   cartLinePackQtyForDiscount,
+  saleLineProductLabel,
   saleLineProductName,
   snapshotUomForPrint,
 } from "@/lib/sale-line-items";
@@ -7541,7 +7542,11 @@ export function PosScreen({ standalone = false }) {
           editSourceLine?.client_line_id ??
           resolvedMergeTarget?.update_code,
         product_code: product.product_code,
-        product_name: product.product_name ?? product.description ?? product.product_code,
+        product_name:
+          saleLineProductName(product) ??
+          product.product_name ??
+          product.description ??
+          product.product_code,
         style_code: product.style_code ?? null,
         size_label: product.size_label ?? null,
         quantity: finalComputed.baseQty,
@@ -9091,7 +9096,11 @@ export function PosScreen({ standalone = false }) {
       client_line_id: liveLine.client_line_id ?? preservedRef,
       product_code: product.product_code,
       product_name:
-        product.product_name ?? product.description ?? product.product_code,
+        saleLineProductName(product) ??
+        product.product_name ??
+        product.description ??
+        product.product_code,
+      size_label: product.size_label ?? null,
       quantity: computed.baseQty,
       unit_price: computed.unitPricePerBase,
       display_unit_price: computed.displayUnitPrice,
@@ -19644,6 +19653,7 @@ export function PosScreen({ standalone = false }) {
               <ClassicPosCartTable
                 tableScrollRef={classicCartTableScrollRef}
                 lines={cart?.lines ?? []}
+                productByCode={productByCode}
                 selectedLineId={selectedLineId}
                 onSelectLine={(lineId) => handleClassicSelectLine(lineId)}
                 orderCaption={classicOrderCaption}
@@ -20068,13 +20078,13 @@ export function PosScreen({ standalone = false }) {
                                   key={component.id}
                                   className="block"
                                 >
-                                  {component.product_name}
+                                  {saleLineProductLabel(component, productByCode)}
                                 </span>
                               ))}
                             </>
                           ) : (
                             <>
-                              <div>{line.product_name}</div>
+                              <div>{saleLineProductLabel(line, productByCode)}</div>
                               {line.serial_unit?.imei ? (
                                 <small className="theme-subtext">
                                   IMEI: {line.serial_unit.imei}

@@ -27,6 +27,7 @@ import {
   isStyleSizeCatalogue,
   productDisplayName,
 } from "@/lib/catalog-mode";
+import { enrichReportProductRows } from "@/lib/reports/product-metadata";
 import { StyleSizePickerModal } from "@/components/products/style-size-picker-modal";
 import {
   availableStockLocations,
@@ -155,7 +156,7 @@ function enrichStockRow(row) {
 
 function stockRowToExport(row, includeRepStock = false) {
   return {
-    product_name: row.product_name,
+    product_name: productDisplayName(row),
     product_code: row.product_code,
     shop: formatMixedStockDisplay(
       stockQuantityForDisplay(row, "shop", includeRepStock),
@@ -338,11 +339,15 @@ export function InventoryStockScreen() {
       });
       const stockRes = await apiRequest("/reports/stock-on-hand", { searchParams, loading: false });
       const parsed = parsePaginator(stockRes);
-      setStockRows(parsed.items);
+      const enrichedItems = await enrichReportProductRows(
+        parsed.items,
+        user?.organization_id,
+      );
+      setStockRows(enrichedItems);
       setTotalStockRows(parsed.total);
       setTotalPages(parsed.totalPages);
 
-      const codes = parsed.items.map((row) => row.product_code).filter(Boolean);
+      const codes = enrichedItems.map((row) => row.product_code).filter(Boolean);
       if (repStockEnabled && codes.length) {
         try {
           const allocations = await fetchAllPaginatedRowsSmart(
@@ -467,7 +472,17 @@ export function InventoryStockScreen() {
     } finally {
       setListLoading(false);
     }
-  }, [branchId, page, pageSize, debouncedSearch, subcategoryFilter, locationFilter, singleLocation, repStockEnabled]);
+  }, [
+    branchId,
+    page,
+    pageSize,
+    debouncedSearch,
+    subcategoryFilter,
+    locationFilter,
+    singleLocation,
+    repStockEnabled,
+    user?.organization_id,
+  ]);
 
   useTabAwareDataLoad(loadReferenceData);
 
@@ -604,10 +619,19 @@ export function InventoryStockScreen() {
       perPage: 200,
       message: "Loading stock for export…",
     });
-    return (allRows ?? []).map((row) =>
+    const enrichedRows = await enrichReportProductRows(allRows ?? [], user?.organization_id);
+    return enrichedRows.map((row) =>
       stockRowToExport(enrichStockRow(row), repStockEnabled),
     );
-  }, [branchId, debouncedSearch, subcategoryFilter, locationFilter, singleLocation, repStockEnabled]);
+  }, [
+    branchId,
+    debouncedSearch,
+    subcategoryFilter,
+    locationFilter,
+    singleLocation,
+    repStockEnabled,
+    user?.organization_id,
+  ]);
   const pageRowIds = useMemo(() => pageSlice.map((row) => row.product_code), [pageSlice]);
   const allOnPageSelected = isAllOnPageSelected(pageRowIds);
   const someOnPageSelected = isSomeOnPageSelected(pageRowIds);
@@ -838,7 +862,11 @@ export function InventoryStockScreen() {
       const allRows = await fetchAllPaginatedRowsSmart("/reports/stock-on-hand", baseParams, {
         perPage: 200,
       });
-      const enrichedRows = (allRows ?? []).map((row) => {
+      const rowsWithProductMetadata = await enrichReportProductRows(
+        allRows ?? [],
+        user?.organization_id,
+      );
+      const enrichedRows = rowsWithProductMetadata.map((row) => {
         const base = enrichStockRow(row);
         return {
           ...base,

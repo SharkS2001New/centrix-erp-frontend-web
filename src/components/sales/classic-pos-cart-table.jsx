@@ -200,6 +200,7 @@ function ClassicSelectAllHeader({ checked, indeterminate, onChange }) {
  */
 export function ClassicPosCartTable({
   lines = [],
+  productByCode = null,
   selectedLineId,
   selectionEnabled = false,
   selectedLineIds,
@@ -626,7 +627,7 @@ export function ClassicPosCartTable({
                     swapLinePreview.productName
                   ) : (
                     <>
-                      <div>{saleLineProductLabel(line)}</div>
+                      <div>{saleLineProductLabel(line, productByCode)}</div>
                       {line.serial_unit?.imei ? (
                         <small className="text-slate-500">
                           IMEI: {line.serial_unit.imei}

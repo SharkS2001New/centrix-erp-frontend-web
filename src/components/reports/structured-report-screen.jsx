@@ -18,6 +18,10 @@ import { formatReportCell } from "@/lib/reports/format";
 import { isInventoryQtyField, isLpoPackQtyField } from "@/lib/inventory-qty-display";
 import { loadFullReportDataset } from "@/lib/paginated-fetch";
 import {
+  enrichReportProductRows,
+  reportRowsWithDisplayProductNames,
+} from "@/lib/reports/product-metadata";
+import {
   ReportFilterBar,
   ReportKpiGrid,
   ReportPageShell,
@@ -225,7 +229,10 @@ function StandardReportScreen({ definition }) {
         searchParams.date_column = definition.dateColumn;
       }
       const res = await apiRequest(definition.apiPath, { searchParams, loading: false });
-      let centrixRows = normalizeReportRows(res);
+      let centrixRows = await enrichReportProductRows(
+        normalizeReportRows(res),
+        user?.organization_id,
+      );
       if (filterRowsRef.current) {
         centrixRows = filterRowsRef.current(centrixRows, currentApplied.extraFilters);
       }
@@ -262,7 +269,17 @@ function StandardReportScreen({ definition }) {
     } finally {
       setLoading(false);
     }
-  }, [definition.key, definition.apiPath, definition.dateColumn, page, pageSize, pageSizeReady, paneHref, depsKey]);
+  }, [
+    definition.key,
+    definition.apiPath,
+    definition.dateColumn,
+    page,
+    pageSize,
+    pageSizeReady,
+    paneHref,
+    depsKey,
+    user?.organization_id,
+  ]);
 
   function handlePageSizeChange(next) {
     setPageSize(next);
@@ -417,15 +434,21 @@ function StandardReportScreen({ definition }) {
       message: `Loading ${definition.title}…`,
     });
 
-    let combined = [...centrixRows];
+    let combined = await enrichReportProductRows(centrixRows, user?.organization_id);
     if (definition.filterRows) {
       combined = definition.filterRows(combined, applied.extraFilters);
     }
     if (definition.key === "stock-movement") {
       combined = filterStockMovementRows(combined, capabilities);
     }
-    return combined;
-  }, [applied.extraFilters, capabilities, definition, exportSearchParams]);
+    return reportRowsWithDisplayProductNames(combined);
+  }, [
+    applied.extraFilters,
+    capabilities,
+    definition,
+    exportSearchParams,
+    user?.organization_id,
+  ]);
 
   // Charts: use the already-loaded table page (no auto full-dataset crawl).
   // Full export still goes through the queued path via fetchAllReportRows.
@@ -493,7 +516,8 @@ function StandardReportScreen({ definition }) {
                 ...col,
                 accessor: (row) => formatReportCell(col.key, col.accessor(row), undefined, row),
               })),
-              ...(definition.filterRows
+              ...(definition.filterRows ||
+              definition.columns?.some((col) => col.key === "product_name")
                 ? { getRows: fetchAllReportRows }
                 : {
                     exportSource: {

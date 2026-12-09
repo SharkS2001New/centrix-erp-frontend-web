@@ -22,6 +22,12 @@ import {
 } from "@/lib/reports/report-column-visibility";
 import { ReportExportToolbar } from "@/components/reports/report-export-toolbar";
 import { normalizeReportMeta, normalizeReportRows, normalizeReportSummary } from "@/lib/reports/api-response";
+import { loadFullReportDataset } from "@/lib/paginated-fetch";
+import {
+  enrichReportProductRows,
+  reportRowsWithDisplayProductNames,
+} from "@/lib/reports/product-metadata";
+import { reportProductLabel } from "@/lib/catalog-mode";
 import { defaultReportBranchId, defaultReportDateRange } from "@/lib/reports/report-filters";
 import { REPORT_EXTRA_FILTERS } from "@/lib/reports/report-filter-config";
 import {
@@ -174,7 +180,10 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
       if (payrollRunId) searchParams.payroll_run_id = payrollRunId;
 
       const res = await apiRequest(apiPath, { searchParams, loading: false });
-      const centrixRows = normalizeReportRows(res);
+      const centrixRows = await enrichReportProductRows(
+        normalizeReportRows(res),
+        user?.organization_id,
+      );
       const nextMeta = normalizeReportMeta(res, page, pageSize);
       const nextSummary = normalizeReportSummary(res);
       setRows(centrixRows);
@@ -203,7 +212,18 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
     } finally {
       setLoading(false);
     }
-  }, [apiPath, page, pageSize, pageSizeReady, applied, payrollRunId, reportKey, paneHref, depsKey]);
+  }, [
+    apiPath,
+    page,
+    pageSize,
+    pageSizeReady,
+    applied,
+    payrollRunId,
+    reportKey,
+    paneHref,
+    depsKey,
+    user?.organization_id,
+  ]);
 
   function handlePageSizeChange(next) {
     setPageSize(next);
@@ -272,7 +292,12 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
     return filterReportColumnKeys(Object.keys(sample), { multiBranch, reportKey, rows }).map((key) => ({
       key,
       label: key === "notes" && reportKey === "stock-transfers" ? "Reason" : labelizeKey(key),
-      accessor: (row) => formatCell(key, row[key], row),
+      accessor: (row) =>
+        formatCell(
+          key,
+          key === "product_name" ? reportProductLabel(row) : row[key],
+          row,
+        ),
       ...(key === "notes" && reportKey === "stock-transfers" ? { printAsRow: true } : {}),
     }));
   }, [rows, multiBranch, reportKey]);
@@ -287,6 +312,15 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
     if (payrollRunId) searchParams.payroll_run_id = payrollRunId;
     return searchParams;
   }, [applied, payrollRunId, reportKey]);
+
+  const hasProductColumn = columns.some((key) => key === "product_name");
+  const fetchAllReportRows = useCallback(async () => {
+    const allRows = await loadFullReportDataset(apiPath, exportSearchParams, {
+      message: `Loading ${label ?? "report"}…`,
+    });
+    const enrichedRows = await enrichReportProductRows(allRows, user?.organization_id);
+    return reportRowsWithDisplayProductNames(enrichedRows);
+  }, [apiPath, exportSearchParams, label, user?.organization_id]);
 
   const totalPages = meta?.last_page ?? 1;
   const total = meta?.total ?? rows.length;
@@ -320,11 +354,15 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
               title={label ?? "Report"}
               subtitle={subtitle ?? ""}
               columns={exportColumns}
-              exportSource={{
-                path: apiPath,
-                searchParams: exportSearchParams,
-                estimatedRowCount: total,
-              }}
+              {...(hasProductColumn
+                ? { getRows: fetchAllReportRows }
+                : {
+                    exportSource: {
+                      path: apiPath,
+                      searchParams: exportSearchParams,
+                      estimatedRowCount: total,
+                    },
+                  })}
               estimatedRowCount={total}
               meta={{
                 fromDate,
@@ -439,7 +477,11 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
                   <tr key={row.id ?? idx} className="border-b border-slate-100 last:border-b-0">
                     {columns.map((col) => (
                       <td key={col} className="whitespace-nowrap px-4 py-2.5 text-slate-800">
-                        <ReportCellLink columnKey={col} row={row} value={row[col]} />
+                        <ReportCellLink
+                          columnKey={col}
+                          row={row}
+                          value={col === "product_name" ? reportProductLabel(row) : row[col]}
+                        />
                       </td>
                     ))}
                   </tr>

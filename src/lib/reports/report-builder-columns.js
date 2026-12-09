@@ -6,6 +6,8 @@
 export const REPORT_BUILDER_MASTER_FIELDS = {
   product_name: "products",
   product_code: "products",
+  style_code: "products",
+  size_label: "products",
   category_name: "products",
   customer_name: "customers",
   customer_num: "customers",
@@ -39,9 +41,12 @@ export function reportBuilderVisibleFields(sourceSchema, selectedSources = []) {
   const sourceKey = sourceSchema?.key;
   const selected = new Set(selectedSources);
   const hasProductName = fields.some((field) => field.key === "product_name");
+  const hasSizeIdentity = fields.some(
+    (field) => field.key === "size_label" || field.key === "style_code",
+  );
 
   return fields.filter((field) => {
-    if (hasProductName && field.key === "product_code") return false;
+    if (hasProductName && !hasSizeIdentity && field.key === "product_code") return false;
 
     const masterSource = REPORT_BUILDER_MASTER_FIELDS[field.key];
     if (!masterSource) return true;

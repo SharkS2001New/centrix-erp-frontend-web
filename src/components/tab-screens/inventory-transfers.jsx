@@ -33,6 +33,9 @@ import {
 import { parsePaginator } from "@/lib/paginated-api";
 import { useListPageSize } from "@/lib/use-list-page-controls";
 import { useListRefreshUi } from "@/lib/list-refresh-ui";
+import { productDisplayName } from "@/lib/catalog-mode";
+import { enrichReportProductRows, reportRowsWithDisplayProductNames } from "@/lib/reports/product-metadata";
+import { fetchAllPaginatedRowsSmart } from "@/lib/paginated-fetch";
 import { P } from "@/lib/permission-codes";
 import { availableStockLocations } from "@/lib/inventory-settings";
 
@@ -170,6 +173,27 @@ export function InventoryTransfersScreen() {
   }, [appliedFrom, appliedTo, page, pageSize, appliedSearch, user?.organization_id]);
 
   const uomByProduct = useMemo(() => buildUomByProductCode(products, uoms), [products, uoms]);
+  const productByCode = useMemo(
+    () => new Map(products.map((product) => [product.product_code, product])),
+    [products],
+  );
+  const fetchAllTransferRows = useCallback(async () => {
+    const searchParams = {
+      from_date: appliedFrom,
+      to_date: appliedTo,
+      ...(appliedSearch.trim() ? { q: appliedSearch.trim() } : {}),
+    };
+    const transferRows = await fetchAllPaginatedRowsSmart(
+      "/reports/stock-transfers",
+      searchParams,
+      { perPage: 200, message: "Loading transfers for export…" },
+    );
+    const enrichedRows = await enrichReportProductRows(
+      transferRows,
+      user?.organization_id,
+    );
+    return reportRowsWithDisplayProductNames(enrichedRows);
+  }, [appliedFrom, appliedTo, appliedSearch, user?.organization_id]);
   const listRefresh = useListRefreshUi({
     loading: false,
     listLoading: loading || listLoading,
@@ -211,6 +235,7 @@ export function InventoryTransfersScreen() {
             filename="stock-transfers"
             apiPath="/reports/stock-transfers"
             columns={STOCK_TRANSFER_EXPORT_COLUMNS}
+            getInlineRows={fetchAllTransferRows}
             totalCount={total}
             getSearchParams={() => ({
               per_page: 200,
@@ -319,7 +344,7 @@ export function InventoryTransfersScreen() {
                   >
                     <td className="px-1 py-3 pr-4">{date(r.transfer_date)}</td>
                     <td className="px-1 py-3 pr-4">
-                      <span className="font-medium">{r.product_name ?? r.product_code}</span>
+                      <span className="font-medium">{productDisplayName(r, productByCode)}</span>
                       <span className="ml-2 font-mono text-xs text-slate-500">{r.product_code}</span>
                     </td>
                     <td className="px-1 py-3 pr-4">{transferLocationLabel(r.from_location)}</td>

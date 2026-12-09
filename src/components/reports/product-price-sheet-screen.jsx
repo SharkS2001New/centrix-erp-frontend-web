@@ -26,6 +26,7 @@ import {
   priceSheetPriceWithMargin,
 } from "@/lib/product-price-sheet";
 import { reportProductLabel } from "@/lib/catalog-mode";
+import { enrichReportProductRows } from "@/lib/reports/product-metadata";
 import { printHtmlDocument } from "@/lib/print-dispatch";
 import {
   CatalogPageShell,
@@ -255,7 +256,8 @@ export function ProductPriceSheetScreen() {
       });
       const res = await apiRequest("/reports/product-price-sheet", { searchParams });
       const parsed = parsePaginator(res);
-      setRows(enrichPriceSheetRows(parsed.items));
+      const enrichedRows = await enrichReportProductRows(parsed.items, organization?.id);
+      setRows(enrichPriceSheetRows(enrichedRows));
       setTotalRows(parsed.total);
       setTotalPages(parsed.totalPages);
     } catch (e) {
@@ -267,7 +269,7 @@ export function ProductPriceSheetScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [page, pageSize, debouncedSearch, sheetExtra]);
+  }, [page, pageSize, debouncedSearch, sheetExtra, organization?.id]);
 
   // Report rows and filter meta in parallel — do not wait on categories first.
   useTabAwareDataLoad(loadPage);
@@ -366,7 +368,8 @@ export function ProductPriceSheetScreen() {
         perPage: 200,
         message: "Preparing full price sheet for print…",
       });
-      const printRows = enrichPriceSheetRows(builtRows);
+      const enrichedRows = await enrichReportProductRows(builtRows, organization?.id);
+      const printRows = enrichPriceSheetRows(enrichedRows);
       const printGroups = groupPriceSheetBySubcategory(printRows);
       const printAvailable = priceSheetColumnVisibility(printRows, { retailPricingEnabled });
       const printCols = {

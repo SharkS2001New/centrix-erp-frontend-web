@@ -3,6 +3,13 @@
 import { useEffect, useState } from "react";
 import { apiRequest, ApiError } from "@/lib/api";
 import { formatOrgCurrency } from "@/lib/format";
+import { useAuth } from "@/contexts/auth-context";
+import { availableStockLocations } from "@/lib/inventory-settings";
+import {
+  formatInventoryQtyWithUom,
+  resolveUomFromInventoryRow,
+} from "@/lib/inventory-qty-display";
+import { formatDisplayQty, uomConversionFactor } from "@/lib/stock-uom";
 
 export function mergeStyleSizeProducts(sizeRows, products) {
   const byCode = new Map(products.map((product) => [String(product.product_code), product]));
@@ -10,6 +17,37 @@ export function mergeStyleSizeProducts(sizeRows, products) {
     const product = byCode.get(String(size.product_code));
     return product ? [{ ...size, ...product, style_code: size.style_code, size_label: size.size_label }] : [];
   });
+}
+
+export function formatStyleSizeStock(row, locations) {
+  return locations
+    .map((location) => {
+      const quantity =
+        location === "shop"
+          ? Number(row.stock_available_shop ?? row.stock_in_shop) || 0
+          : Number(row.stock_available_store ?? row.stock_in_store) || 0;
+      const label = location === "shop" ? "Shop" : "Store";
+      const uom = resolveUomFromInventoryRow(row);
+      if (uom && uomConversionFactor(uom) === 1) {
+        const unit = String(
+          row.uom_name ??
+            uom.full_name ??
+            row.package_name ??
+            "",
+        ).trim();
+        const normalizedUnit = unit.toLowerCase();
+        const displayUnit = ["pc", "pcs", "piece", "pieces"].includes(normalizedUnit)
+          ? quantity === 1
+            ? "piece"
+            : "pieces"
+          : unit;
+        if (displayUnit) {
+          return `${label} ${formatDisplayQty(quantity)} ${displayUnit}`;
+        }
+      }
+      return `${label} ${formatInventoryQtyWithUom(quantity, row)}`;
+    })
+    .join(" · ");
 }
 
 /**
@@ -23,6 +61,8 @@ export function StyleSizePickerModal({
   onClose,
   onSelect,
 }) {
+  const { capabilities } = useAuth();
+  const stockLocations = availableStockLocations(capabilities);
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -96,8 +136,6 @@ export function StyleSizePickerModal({
         ) : null}
         <ul className="mt-2 max-h-[50vh] space-y-2 overflow-y-auto">
           {rows.map((row) => {
-            const shop = Number(row.stock_available_shop ?? row.stock_in_shop) || 0;
-            const store = Number(row.stock_available_store ?? row.stock_in_store) || 0;
             return (
               <li key={row.product_code}>
                 <button
@@ -111,7 +149,7 @@ export function StyleSizePickerModal({
                     </span>
                     <span className="block font-mono text-xs text-slate-500">{row.product_code}</span>
                     <span className="block text-xs text-slate-500">
-                      Shop {shop} · Store {store}
+                      {formatStyleSizeStock(row, stockLocations)}
                     </span>
                   </span>
                   <span className="text-sm font-medium text-slate-800">

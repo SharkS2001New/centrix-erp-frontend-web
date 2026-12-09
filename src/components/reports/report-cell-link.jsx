@@ -4,6 +4,7 @@ import { isValidElement } from "react";
 import Link from "next/link";
 import { formatReportCell } from "@/lib/reports/format";
 import { reportCellHref } from "@/lib/reports/report-entity-links";
+import { reportProductLabel } from "@/lib/catalog-mode";
 
 /**
  * @param {{
@@ -19,7 +20,9 @@ export function ReportCellLink({ columnKey, row, value, link }) {
   }
 
   const href = reportCellHref(columnKey, row, link);
-  const display = formatReportCell(columnKey, value, undefined, row);
+  const displayValue =
+    columnKey === "product_name" ? reportProductLabel(row) : value;
+  const display = formatReportCell(columnKey, displayValue, undefined, row);
 
   if (!href || display === "—") {
     return display;

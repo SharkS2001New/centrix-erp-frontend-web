@@ -21,6 +21,10 @@ import { ReportBuilderAiSuggest } from "@/components/reports/report-builder-ai-s
 import { applyReportBuilderSuggestion } from "@/lib/reports/report-builder-ai-suggest";
 import { filterReportColumnKeys, reportColumnLabel } from "@/lib/reports/report-column-visibility";
 import {
+  enrichReportProductRows,
+  reportRowsWithDisplayProductNames,
+} from "@/lib/reports/product-metadata";
+import {
   REPORT_BUILDER_MASTER_FIELDS,
   moveReportBuilderColumn,
   orderedReportBuilderPreviewKeys,
@@ -425,9 +429,13 @@ export function ReportBuilderScreen() {
           message: "Started fetching…",
         },
       );
-      const rows = res.data ?? [];
-      setPreviewRows(rows);
-      if (rows.length === 0) {
+      const rows = await enrichReportProductRows(
+        res.data ?? [],
+        user?.organization_id,
+      );
+      const displayRows = reportRowsWithDisplayProductNames(rows);
+      setPreviewRows(displayRows);
+      if (displayRows.length === 0) {
         setPreviewFeedback({
           kind: "empty",
           message: emptyPreviewMessage(selectedSources),

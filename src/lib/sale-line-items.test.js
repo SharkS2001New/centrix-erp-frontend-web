@@ -27,6 +27,12 @@ describe("sized sale line labels", () => {
       }),
     ).toBe("Dress (Size 25)");
     expect(saleLineProductName({ product_name: "Dress" })).toBe("Dress");
+    expect(
+      saleLineProductName(
+        { product_code: "DRESS-26", product_name: "Dress" },
+        { "DRESS-26": { size_label: "26" } },
+      ),
+    ).toBe("Dress (Size 26)");
   });
 });
 

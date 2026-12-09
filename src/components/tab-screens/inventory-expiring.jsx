@@ -29,6 +29,8 @@ import { useConfirm } from "@/lib/use-confirm";
 import { useListRefreshUi } from "@/lib/list-refresh-ui";
 import { formatSupplierKes } from "@/components/suppliers/suppliers-shared";
 import { BranchFilterField } from "@/components/catalog/branch-filter-field";
+import { productDisplayName } from "@/lib/catalog-mode";
+import { enrichReportProductRows } from "@/lib/reports/product-metadata";
 
 const STATUS_OPTIONS = [
   { value: "open", label: "Open (expired + within horizon)" },
@@ -126,7 +128,9 @@ export function InventoryExpiringScreen() {
       });
       const res = await apiRequest("/inventory/expiring-batches", { searchParams });
       const parsed = parsePaginator(res);
-      setRows(parsed.items);
+      setRows(
+        await enrichReportProductRows(parsed.items, user?.organization_id),
+      );
       setTotal(parsed.total);
       setTotalPages(parsed.totalPages);
     } catch (e) {
@@ -135,7 +139,16 @@ export function InventoryExpiringScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [batchTrackingOn, page, pageSize, debouncedSearch, status, withinMonths, branchId]);
+  }, [
+    batchTrackingOn,
+    page,
+    pageSize,
+    debouncedSearch,
+    status,
+    withinMonths,
+    branchId,
+    user?.organization_id,
+  ]);
 
   useTabAwareDataLoad(loadRows);
 
@@ -156,7 +169,7 @@ export function InventoryExpiringScreen() {
 
   async function clearBatch(row) {
     const qty = Number(row.suggested_clear_qty ?? 0);
-    const product = row.product_name || row.product_code;
+    const product = productDisplayName(row);
     const batch = row.batch_no ? ` batch ${row.batch_no}` : "";
     const stockNote =
       qty > 0
@@ -316,7 +329,7 @@ export function InventoryExpiringScreen() {
                             href={`/products/${encodeURIComponent(row.product_code)}`}
                             className="font-medium text-[#185FA5] hover:underline"
                           >
-                            {row.product_name || row.product_code}
+                            {productDisplayName(row)}
                           </Link>
                           <div className="text-xs text-slate-500">{row.product_code}</div>
                           <div className="text-[11px] uppercase text-slate-400">

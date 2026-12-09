@@ -5,6 +5,7 @@ import {
   resolveSaleReceiptTenders,
 } from "@/components/sales/sale-receipt-print";
 import { buildSaleInvoiceHtml } from "@/components/sales/sale-invoice-print";
+import { enrichSaleLinesForQtyPrint } from "@/lib/sale-line-items";
 
 const unpaidMobileSale = {
   id: 3917,
@@ -31,6 +32,27 @@ const unpaidMobileSale = {
 };
 
 describe("sale receipt payment rows", () => {
+  it("prints the selected size in the product description", () => {
+    const sale = enrichSaleLinesForQtyPrint(
+      {
+        ...unpaidMobileSale,
+        items: [
+          {
+            product_code: "DRESS-26",
+            product_name: "Dress",
+            size_label: "",
+            quantity: 1,
+            unit_price: 500,
+            line_total: 500,
+          },
+        ],
+      },
+      { productByCode: { "DRESS-26": { size_label: "26" } } },
+    );
+
+    expect(buildSaleReceiptHtml(sale)).toContain("Dress (Size 26)");
+  });
+
   it("uses the configured thermal receipt title alignment", () => {
     const html = buildSaleReceiptHtml(unpaidMobileSale, {
       salesSettings: {

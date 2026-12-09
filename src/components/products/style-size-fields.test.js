@@ -3,7 +3,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DEFAULT_STYLE_SIZE_OPTIONS } from "@/lib/catalog-mode";
 import { resolveStyleSizeChipOptions, StyleSizeFields } from "@/components/products/style-size-fields";
-import { mergeStyleSizeProducts } from "@/components/products/style-size-picker-modal";
+import {
+  formatStyleSizeStock,
+  mergeStyleSizeProducts,
+} from "@/components/products/style-size-picker-modal";
 
 describe("resolveStyleSizeChipOptions", () => {
   it("uses provided org sizes when present", () => {
@@ -41,5 +44,24 @@ describe("mergeStyleSizeProducts", () => {
       unit_id: 3,
       sell_on_retail: true,
     }]);
+  });
+});
+
+describe("formatStyleSizeStock", () => {
+  const row = {
+    stock_available_shop: 20,
+    stock_available_store: 8,
+    uom_name: "pieces",
+    conversion_factor: 1,
+  };
+
+  it("shows only configured locations and includes the stock unit", () => {
+    expect(formatStyleSizeStock(row, ["shop"])).toBe("Shop 20 pieces");
+  });
+
+  it("includes both locations when the organization uses them", () => {
+    expect(formatStyleSizeStock(row, ["shop", "store"])).toBe(
+      "Shop 20 pieces · Store 8 pieces",
+    );
   });
 });

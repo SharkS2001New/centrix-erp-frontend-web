@@ -40,6 +40,7 @@ import { BranchFilterField } from "@/components/catalog/branch-filter-field";
 import { INVENTORY_TRANSACTION_TYPE_LABELS } from "@/lib/user-facing-labels";
 import { fetchUomsCached, fetchUsersCached } from "@/lib/reference-data-cache";
 import { availableStockLocations } from "@/lib/inventory-settings";
+import { enrichReportProductRows } from "@/lib/reports/product-metadata";
 
 const TYPE_OPTIONS = [
   { value: "all", label: "All types" },
@@ -152,7 +153,9 @@ export function InventoryTransactionsScreen() {
         loading: false,
       });
       const parsed = parsePaginator(txnRes);
-      setRows(parsed.items);
+      setRows(
+        await enrichReportProductRows(parsed.items, user?.organization_id),
+      );
       setTotalMovements(parsed.total);
       setTotalPages(parsed.totalPages);
     } catch (e) {
@@ -161,7 +164,17 @@ export function InventoryTransactionsScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [availableLocations, branchId, appliedFrom, appliedTo, typeFilter, referenceIdFilter, page, debouncedSearch]);
+  }, [
+    availableLocations,
+    branchId,
+    appliedFrom,
+    appliedTo,
+    typeFilter,
+    referenceIdFilter,
+    page,
+    debouncedSearch,
+    user?.organization_id,
+  ]);
 
   useTabAwareDataLoad(loadReferenceData);
 
