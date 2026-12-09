@@ -127,6 +127,8 @@ const AS_MOBILE_HOME_CARD_OPTIONS = [
   { key: "customers", label: "Customers / guests" },
   { key: "reports", label: "Reports" },
   { key: "repayment", label: "Repayments / folio pay" },
+  { key: "intermediaries", label: "Intermediaries" },
+  { key: "my_intermediary_sales", label: "My intermediary sales" },
 ];
 
 function defaultAsMobileHomeCards() {

@@ -379,6 +379,8 @@ describe("defaultSalesPlatformState", () => {
     expect(defaults.debtors).toBe(true);
     expect(defaults.receive_stock).toBe(true);
     expect(defaults.stock_take).toBe(true);
+    expect(defaults.intermediaries).toBe(true);
+    expect(defaults.my_intermediary_sales).toBe(true);
 
     const fromApi = salesPlatformFromApi({
       as_mobile_home_cards: {
@@ -388,6 +390,8 @@ describe("defaultSalesPlatformState", () => {
         debtors: false,
         receive_stock: false,
         stock_take: false,
+        intermediaries: false,
+        my_intermediary_sales: false,
       },
     }).as_mobile_home_cards;
     expect(fromApi.products).toBe(false);
@@ -396,6 +400,8 @@ describe("defaultSalesPlatformState", () => {
     expect(fromApi.debtors).toBe(false);
     expect(fromApi.receive_stock).toBe(false);
     expect(fromApi.stock_take).toBe(false);
+    expect(fromApi.intermediaries).toBe(false);
+    expect(fromApi.my_intermediary_sales).toBe(false);
     expect(fromApi.sales).toBe(true);
   });
 
