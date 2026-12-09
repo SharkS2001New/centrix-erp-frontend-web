@@ -40,10 +40,14 @@ describe("products navigation active state", () => {
     });
   });
 
-  describe("product sizes navigation", () => {
+  describe("size and style navigation", () => {
     const item = navSections
       .find((section) => section.id === "products")
       .items.find((navItem) => navItem.href === "/product-sizes");
+
+    it("labels the product size management link Size & Style", () => {
+      expect(item.label).toBe("Size & Style");
+    });
 
     it("hides the link for Normal and IMEI catalogues", () => {
       expect(

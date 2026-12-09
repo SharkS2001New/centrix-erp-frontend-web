@@ -25,6 +25,7 @@ import {
   formatRouteNamesPhrase,
 } from "@/components/fulfillment/picking-list-print";
 import { formatSaleKes } from "@/lib/sales";
+import { productDisplayName } from "@/lib/catalog-mode";
 import { formatTonnage, summarizePickingTonnage } from "@/lib/load-weight";
 import {
   getMobileSheetsDefaultDateRange,
@@ -571,7 +572,7 @@ export default function MobilePickingSheetsScreen() {
                   <tbody>
                     {pickLines.map((line) => (
                       <tr key={`${line.product_code}-${line.line_no}`} className="theme-table-body-row">
-                        <td className="px-3 py-2 font-medium">{line.product_name}</td>
+                        <td className="px-3 py-2 font-medium">{productDisplayName(line)}</td>
                         <td className="px-3 py-2">
                           <div className="tabular-nums">
                             {cleanPickingQuantityLabel(line.quantity_label)}

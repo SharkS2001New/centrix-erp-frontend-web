@@ -62,6 +62,8 @@ function mapGrnLine({
   return {
     product_code: line.product_code,
     product_name: line.product_name ?? line.product_code,
+    style_code: line.style_code ?? null,
+    size_label: line.size_label ?? null,
     ordered_label: orderedLabel,
     received_label: receivedLabel,
     offer_label: offerLabel,
@@ -222,6 +224,8 @@ export function buildGrnFromStockReceiptGroup(group, { productByCode, uomByProdu
       line: {
         product_code: row.product_code,
         product_name: product?.product_name ?? row.product_name ?? row.product_code,
+        style_code: product?.style_code ?? row.style_code ?? null,
+        size_label: product?.size_label ?? row.size_label ?? null,
       },
       uom,
       orderedLabel: "—",

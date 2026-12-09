@@ -7,6 +7,7 @@ import {
   productDisplayName,
   reportProductLabel,
   resolveBusinessStockSetup,
+  styleSizePickerRequest,
 } from "@/lib/catalog-mode";
 
 describe("style & size catalogue helpers", () => {
@@ -22,6 +23,17 @@ describe("style & size catalogue helpers", () => {
     expect(isStyleSizeCatalogue({ product_catalogue_mode: "standard" }, { product_catalogue_mode: "style_size" })).toBe(
       false,
     );
+  });
+
+  it("requests a size choice for style products only in size catalogues", () => {
+    expect(
+      styleSizePickerRequest(
+        { style_code: "FJ", product_name: "Fleece Jacket" },
+        true,
+      ),
+    ).toEqual({ styleCode: "FJ", styleName: "Fleece Jacket" });
+    expect(styleSizePickerRequest({ style_code: "FJ" }, false)).toBeNull();
+    expect(styleSizePickerRequest({ product_code: "SKU" }, true)).toBeNull();
   });
 
   it("maps platform stock setup dropdown to catalogue mode and IMEI flag", () => {

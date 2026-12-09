@@ -28,4 +28,17 @@ describe("customer return IMEI lookup", () => {
       serial_unit: serialUnit,
     }).serial_unit).toBe(serialUnit);
   });
+
+  it("keeps the selected size on a return line", () => {
+    const line = emptyReturnLineFromSaleItem({
+      product_code: "DRESS-22",
+      product: { product_name: "Dress", style_code: "DRESS", size_label: "22" },
+    });
+
+    expect(line).toMatchObject({
+      product_name: "Dress (Size 22)",
+      style_code: "DRESS",
+      size_label: "22",
+    });
+  });
 });

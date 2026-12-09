@@ -14,6 +14,7 @@ import {
   inputClassName,
 } from "@/components/catalog/catalog-shared";
 import { ProductSearchSelect } from "@/components/catalog/product-search-select";
+import { StyleSizePickerModal } from "@/components/products/style-size-picker-modal";
 import { formatPackagingLabel } from "@/components/lpo/lpo-product-utils";
 import { lpoRowDisplayNumber } from "@/components/lpo/lpo-shared";
 import { displayToBaseQty } from "@/lib/stock-uom";
@@ -28,7 +29,7 @@ import {
   availableStockLocations,
   defaultStockLocation,
 } from "@/lib/inventory-settings";
-import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
+import { isStyleSizeCatalogue, styleSizePickerRequest } from "@/lib/catalog-mode";
 
 export function ReceiveStockDrawer({ open, onClose, onSaved }) {
   const { user, capabilities, organization } = useAuth();
@@ -50,6 +51,7 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
   const [mode, setMode] = useState("lpo");
   const [suppliers, setSuppliers] = useState([]);
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [styleSizePicker, setStyleSizePicker] = useState(null);
   const [uoms, setUoms] = useState([]);
   const [lpoOptions, setLpoOptions] = useState([]);
   const [lpoData, setLpoData] = useState(null);
@@ -178,6 +180,7 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
       expiry_date: "",
     });
     setSelectedProduct(null);
+    setStyleSizePicker(null);
     setLpoData(null);
     setProducts([]);
     setReceiveQty({});
@@ -592,11 +595,21 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
           <Field label="Product">
             <ProductSearchSelect
               value={form.product_code}
+              lockedProduct={selectedProduct}
               onChange={(code) => {
                 setForm((p) => ({ ...p, product_code: code }));
                 if (!code) setSelectedProduct(null);
               }}
               onProductSelect={(product) => {
+                const pickerRequest = styleSizePickerRequest(product, styleSizeCatalogue);
+                if (pickerRequest) {
+                  setSelectedProduct(null);
+                  setForm((p) => ({ ...p, product_code: "" }));
+                  setReceiveQty((p) => ({ ...p, manual: "" }));
+                  setManualSerialText("");
+                  setStyleSizePicker(pickerRequest);
+                  return;
+                }
                 setSelectedProduct(product);
                 setForm((p) => ({
                   ...p,
@@ -608,6 +621,33 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
               required
             />
           </Field>
+
+          <StyleSizePickerModal
+            open={Boolean(styleSizePicker)}
+            styleCode={styleSizePicker?.styleCode}
+            branchId={branchId || effectiveBranchId || null}
+            styleName={styleSizePicker?.styleName}
+            onClose={() => setStyleSizePicker(null)}
+            onSelect={(sizeSku) => {
+              const picker = styleSizePicker;
+              setStyleSizePicker(null);
+              const product = {
+                ...sizeSku,
+                product_name: sizeSku.product_name || picker?.styleName,
+                style_code: sizeSku.style_code || picker?.styleCode,
+                size_label: sizeSku.size_label,
+              };
+              setSelectedProduct(product);
+              setForm((p) => ({
+                ...p,
+                product_code: product.product_code,
+                cost_price:
+                  product.last_cost_price != null
+                    ? String(product.last_cost_price)
+                    : p.cost_price,
+              }));
+            }}
+          />
 
           {manualProduct?.uom ? (
             <p className="text-xs text-slate-500">

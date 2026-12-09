@@ -15,6 +15,10 @@ export function isAdvancedDataImportEnabled(capabilities) {
 }
 
 export function isAdvancedDataImportPageEnabled(capabilities, page) {
+  const salesRepStockEnabled = Boolean(
+    capabilities?.module_settings?.sales?.sales_rep_stock_enabled,
+  );
+  if (page === "products" && salesRepStockEnabled) return true;
   if (!isAdvancedDataImportEnabled(capabilities)) return false;
   if (!page) return true;
   const pages = capabilities?.advanced_data_import_pages;
@@ -27,7 +31,8 @@ export function isAdvancedDataImportPageEnabled(capabilities, page) {
 
 /**
  * Import buttons when the platform enabled advanced import, the page is allowed,
- * and the user may manage that data.
+ * and the user may manage that data. Sales-rep stock distribution also enables
+ * product imports so its intermediary pricing can be populated.
  */
 export function canUseAdvancedDataImport({
   user,

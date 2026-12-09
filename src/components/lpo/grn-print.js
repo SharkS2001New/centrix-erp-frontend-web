@@ -3,6 +3,7 @@ import { mergeGeneralSettings } from "@/lib/general-settings";
 import { resolvePrintFooter } from "@/lib/print-footer-settings";
 import { resolvePrintedByUser } from "@/lib/printed-by-user";
 import { lpoDisplayLabel } from "@/lib/grn-document";
+import { productDisplayName } from "@/lib/catalog-mode";
 import {
   buildBrandedA4DocumentHtml,
   buildDocItemsTable,
@@ -91,7 +92,7 @@ function buildGrnItemsTable(grn) {
     const original = Number(line.original_unit_cost ?? line.unit_cost ?? 0);
     const stock = Number(line.stock_unit_cost ?? line.unit_cost ?? 0);
     return {
-      product_name: line.product_name ?? line.product_code ?? "—",
+      product_name: productDisplayName(line),
       ordered_label: line.ordered_label ?? "—",
       received_label: line.received_label ?? "—",
       offer_label: line.offer_label ?? "—",

@@ -31,6 +31,7 @@ import {
 } from "@/lib/professional-a4-print";
 import { resolveOrgDocumentTemplateId } from "@/lib/document-print-templates";
 import { formatDisplayQty } from "@/lib/stock-uom";
+import { productDisplayName } from "@/lib/catalog-mode";
 
 function formatPrintDate(value) {
   if (!value) return "—";
@@ -191,7 +192,7 @@ export function buildLpoPrintHtml({
     const pkg = (line.packaging_label || line.package_name || line.uom || "—").toLowerCase();
     const row = {
       no: String(index + 1),
-      description: line.product_name ?? "—",
+      description: productDisplayName(line),
       specification: pkg,
       qty: formatQty(line.ordered_qty),
     };

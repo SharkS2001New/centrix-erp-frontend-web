@@ -8,6 +8,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { Field, PrimaryButton, SearchableSelect, inputClassName } from "@/components/catalog/catalog-shared";
 import { ProductSearchSelect } from "@/components/catalog/product-search-select";
 import { formatReceiptNumber, formatSaleKes } from "@/lib/sales";
+import { saleLineProductName } from "@/lib/sale-line-items";
 import {
   resolveCustomerReturnStatuses,
   salesSettingsFromCapabilities,
@@ -36,7 +37,9 @@ function creditLineFromReturnLine(line) {
   return {
     sale_item_id: line.sale_item_id ?? null,
     product_code: line.product_code,
-    product_name: line.product_name ?? line.product?.product_name ?? line.product_code,
+    product_name: saleLineProductName(line) ?? line.product_code,
+    style_code: line.style_code ?? line.product?.style_code ?? null,
+    size_label: line.size_label ?? line.product?.size_label ?? null,
     uom: line.uom ?? null,
     quantity_sold: Number(line.quantity_sold ?? 0),
     line_total: lineTotal > 0 ? lineTotal : creditAmount,
@@ -69,7 +72,9 @@ function emptyCreditLineFromSaleItem(item) {
   return {
     sale_item_id: item.sale_item_id ?? item.id,
     product_code: item.product_code,
-    product_name: item.product_name ?? item.product?.product_name ?? item.product_code,
+    product_name: saleLineProductName(item) ?? item.product_code,
+    style_code: item.style_code ?? item.product?.style_code ?? null,
+    size_label: item.size_label ?? item.product?.size_label ?? null,
     uom: item.uom ?? null,
     quantity_sold: Number(item.quantity_sold ?? item.quantity ?? 0),
     line_total: lineTotal,
@@ -393,7 +398,9 @@ export function CreditNoteForm({
       {
         sale_item_id: null,
         product_code: code,
-        product_name: pickedProduct.product_name ?? code,
+        product_name: saleLineProductName(pickedProduct) ?? code,
+        style_code: pickedProduct.style_code ?? null,
+        size_label: pickedProduct.size_label ?? null,
         uom: pickedProduct.uom ?? null,
         quantity_sold: 0,
         line_total: null,
@@ -769,7 +776,7 @@ export function CreditNoteForm({
                       className="border-t border-slate-100"
                     >
                       <td className="px-3 py-2">
-                        <div className="font-medium text-slate-900">{line.product_name}</div>
+                        <div className="font-medium text-slate-900">{saleLineProductName(line) ?? line.product_name}</div>
                         <div className="text-xs text-slate-500">{line.product_code}</div>
                       </td>
                       <td className="px-3 py-2 text-right text-slate-700">

@@ -44,6 +44,7 @@ import { parseReturnReason, resolveReturnReason } from "@/components/sales/custo
 import { ReturnReasonFields, isReturnReasonValid } from "@/components/returns/return-reason-fields";
 import { defaultUomMeasureLevel } from "@/components/inventory/damage-measure-select";
 import { SerializedUnitPickerDialog } from "@/components/sales/serialized-unit-picker-dialog";
+import { productDisplayName } from "@/lib/catalog-mode";
 
 const RETURN_MODES = {
   LPO: "lpo",
@@ -456,6 +457,8 @@ export function RecordSupplierReturnForm({
         key: newLineKey(),
         product_code: product.product_code,
         product_name: product.product_name,
+        style_code: product.style_code ?? null,
+        size_label: product.size_label ?? null,
         quantity: tracked ? "0" : "1",
         package_type: tracked ? "pieces" : packageType,
         stock_location: defaultLocation,
@@ -484,7 +487,7 @@ export function RecordSupplierReturnForm({
 
   function selectLpoLine(line) {
     if (lines.some((l) => l.product_code === line.product_code)) {
-      setAddError(`${line.product_name} is already on this return. Edit the existing line or remove it first.`);
+      setAddError(`${productDisplayName(line)} is already on this return. Edit the existing line or remove it first.`);
       setPendingManual(null);
       setPendingLpoLine(null);
       return;
@@ -569,6 +572,8 @@ export function RecordSupplierReturnForm({
         packaging_label: packagingLabelFromProduct(pendingManual, uomById),
         extras: {
           track_imei: Boolean(pendingManual.track_imei),
+          style_code: pendingManual.style_code ?? null,
+          size_label: pendingManual.size_label ?? null,
           conversion_factor: Number(
             pendingManual.conversion_factor ?? pendingManual.uom?.conversion_factor ?? 1,
           ),
@@ -593,6 +598,8 @@ export function RecordSupplierReturnForm({
           max_return_qty: pendingLpoLine.max_return_qty,
           received_qty: pendingLpoLine.received_qty,
           ordered_qty: pendingLpoLine.ordered_qty,
+          style_code: pendingLpoLine.style_code ?? null,
+          size_label: pendingLpoLine.size_label ?? null,
           received_stock_location: pendingLpoLine.received_stock_location,
           received_location_options: pendingLpoLine.received_location_options,
           received_qty_by_location: pendingLpoLine.received_qty_by_location,
@@ -691,7 +698,7 @@ export function RecordSupplierReturnForm({
       if (line.track_imei && (line.serial_units ?? []).length === 0) {
         return {
           ok: false,
-          formError: `${line.product_name}: select the exact IMEI device(s) being returned.`,
+          formError: `${productDisplayName(line)}: select the exact IMEI device(s) being returned.`,
           returnReasonError: null,
         };
       }
@@ -708,7 +715,7 @@ export function RecordSupplierReturnForm({
       ) {
         return {
           ok: false,
-          formError: `${line.product_name}: return reason is required (at least 3 characters).`,
+          formError: `${productDisplayName(line)}: return reason is required (at least 3 characters).`,
           returnReasonError: null,
         };
       }
@@ -719,7 +726,7 @@ export function RecordSupplierReturnForm({
       ) {
         return {
           ok: false,
-          formError: `${line.product_name}: quantity exceeds max returnable on the LPO.`,
+          formError: `${productDisplayName(line)}: quantity exceeds max returnable on the LPO.`,
           returnReasonError: null,
         };
       }
@@ -1282,7 +1289,7 @@ export function RecordSupplierReturnForm({
                               >
                                 <td className="px-2 py-2">
                                   <span className="theme-heading font-medium">
-                                    {line.product_name}
+                                    {productDisplayName(line)}
                                   </span>
                                   <span className="theme-subtext block font-mono text-[10px]">
                                     {line.product_code}
@@ -1322,14 +1329,14 @@ export function RecordSupplierReturnForm({
 
                 {pendingManual ? (
                   renderPendingAddBar({
-                    title: pendingManual.product_name,
+                    title: productDisplayName(pendingManual),
                     subtitle: `${pendingManual.product_code} · ${formatPackagingLabel(pendingManual.uom)}`,
                   })
                 ) : null}
 
                 {pendingLpoLine ? (
                   renderPendingAddBar({
-                    title: pendingLpoLine.product_name,
+                    title: productDisplayName(pendingLpoLine),
                     subtitle: `Received ${pendingLpoLine.received_qty} of ${pendingLpoLine.ordered_qty} · max return ${pendingLpoLine.max_return_qty}`,
                   })
                 ) : null}
@@ -1501,7 +1508,7 @@ export function RecordSupplierReturnForm({
                             <li key={line.key} className="p-4">
                               <div className="flex flex-wrap items-start justify-between gap-2">
                                 <div className="min-w-0 flex-1">
-                                  <p className="theme-heading font-medium">{line.product_name}</p>
+                                  <p className="theme-heading font-medium">{productDisplayName(line)}</p>
                                   <p className="theme-subtext font-mono text-xs">{line.product_code}</p>
                                   {stockPreview != null ? (
                                     <p className="theme-subtext mt-0.5 text-[11px]">
@@ -1662,7 +1669,11 @@ export function RecordSupplierReturnForm({
                   return line ? (
                     <SerializedUnitPickerDialog
                       open
-                      product={{ product_code: line.product_code, product_name: line.product_name }}
+                      product={{
+                        product_code: line.product_code,
+                        product_name: line.product_name,
+                        size_label: line.size_label,
+                      }}
                       branchId={branchId}
                       stockLocation={line.stock_location}
                       excludeIds={(line.serial_units ?? []).map((unit) => unit.id)}

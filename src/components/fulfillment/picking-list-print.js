@@ -25,6 +25,7 @@ import { formatTonnage, pickingLineWeightKg, summarizePickingTonnage } from "@/l
 import { isLoadTonnageEnabled } from "@/lib/loading-sheet-print-settings";
 import { formatOrgNumber } from "@/lib/format";
 import { formatDisplayQty } from "@/lib/stock-uom";
+import { productDisplayName } from "@/lib/catalog-mode";
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -359,7 +360,7 @@ function buildDistributionPickingLineRows(lines, includeShelfLocation = true, sh
           <div class="col-no">${line.line_no}</div>
         ${shelfCell}
           <div class="col-product">
-            <div class="main">${escapeHtml(String(line.product_name ?? "").toUpperCase())}</div>
+            <div class="main">${escapeHtml(productDisplayName(line).toUpperCase())}</div>
           </div>
           <div class="col-qty">${escapeHtml(line.quantity_label)}</div>
           <div class="col-picked">${escapeHtml(line.picked_label)}</div>
@@ -386,7 +387,7 @@ function buildSalesPickingLineRows(lines, showTonnage = true) {
         <div class="pick-line" role="row">
           <div class="col-no">${line.line_no}</div>
           <div class="col-product">
-          <div class="main">${escapeHtml(String(line.product_name ?? "").toUpperCase())}</div>
+          <div class="main">${escapeHtml(productDisplayName(line).toUpperCase())}</div>
           </div>
           <div class="col-qty">
             <div class="main">${escapeHtml(line.quantity_label)}</div>

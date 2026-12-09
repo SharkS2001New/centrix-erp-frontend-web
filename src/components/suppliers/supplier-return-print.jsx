@@ -1,6 +1,7 @@
 import { resolvePrintedByUser } from "@/lib/printed-by-user";
 import { apiRequest } from "@/lib/api";
 import { lpoRowDisplayNumber } from "@/components/lpo/lpo-shared";
+import { productDisplayName } from "@/lib/catalog-mode";
 import {
   buildBrandedA4DocumentHtml,
   buildDocItemsTable,
@@ -103,7 +104,7 @@ export async function printSupplierReturn(
       .filter(Boolean)
       .join(", ");
     return {
-      description: line.product_name ?? line.product_code ?? "—",
+      description: productDisplayName(line),
       serialNumbers: serialNumbers || "—",
       qty: formatDocQty(qty),
       unitCost: unitCost > 0 ? formatDocAmount(unitCost) : "—",

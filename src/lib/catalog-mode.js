@@ -98,6 +98,15 @@ export function isStyleSizeCatalogue(capabilities, organization = null) {
   return productCatalogueMode(capabilities, organization) === PRODUCT_CATALOGUE_MODE_STYLE_SIZE;
 }
 
+export function styleSizePickerRequest(product, styleSizeCatalogue) {
+  const styleCode = String(product?.style_code ?? "").trim();
+  if (!styleSizeCatalogue || !styleCode) return null;
+  return {
+    styleCode,
+    styleName: String(product?.product_name ?? ""),
+  };
+}
+
 /**
  * Receipt / cart / report label: "Fleece Jacket · Size 24".
  * @param {{ product_name?: string, size_label?: string|null, style_code?: string|null, product_code?: string, product?: object }} product

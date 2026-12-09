@@ -8,7 +8,7 @@ export const RETAIL_PRODUCT_IMPORT_COLUMNS = [
   { key: "measure_name", label: "Unit", aliases: ["uom", "unit_of_measure", "measurement_unit"] },
   { key: "unit_id", label: "Unit ID" },
   { key: "uom_label", label: "Unit of measure" },
-  { key: "unit_price", label: "Unit price", aliases: ["selling_price", "retail_price", "price"] },
+  { key: "unit_price", label: "Retail price", aliases: ["unit_price", "selling_price", "price"] },
   { key: "last_cost_price", label: "Cost price", aliases: ["cost", "purchase_price"] },
   { key: "discount_type", label: "Discount type" },
   { key: "discount_percentage", label: "Discount percentage" },
@@ -39,7 +39,7 @@ export const STYLE_SIZE_PRODUCT_IMPORT_COLUMNS = [
   { key: "measure_name", label: "Unit", aliases: ["uom", "unit_of_measure", "measurement_unit"] },
   { key: "unit_id", label: "Unit ID" },
   { key: "uom_label", label: "Unit of measure" },
-  { key: "unit_price", label: "Unit price", aliases: ["selling_price", "retail_price", "price"] },
+  { key: "unit_price", label: "Retail price", aliases: ["unit_price", "selling_price", "price"] },
   { key: "last_cost_price", label: "Cost price", aliases: ["cost", "purchase_price"] },
   { key: "shelf_location", label: "Shelf location" },
   { key: "stock_in_shop", label: "Shop stock", aliases: ["shop_stock", "outlet_stock", "quantity", "qty"] },
@@ -52,6 +52,12 @@ export const STYLE_SIZE_PRODUCT_IMPORT_COLUMNS = [
   { key: "sell_on_retail", label: "Sell on retail" },
 ];
 
+const INTERMEDIARY_PRICE_COLUMN = {
+  key: "intermediary_wholesale_price",
+  label: "Intermediary price",
+  aliases: ["intermediary_price", "sales_rep_price", "rep_price"],
+};
+
 export const MENU_PRODUCT_IMPORT_COLUMNS = [
   { key: "product_code", label: "Product code", aliases: ["sku", "item_code", "barcode", "code"] },
   { key: "product_name", label: "Product name", aliases: ["product", "name", "item", "item_name", "description"] },
@@ -61,7 +67,7 @@ export const MENU_PRODUCT_IMPORT_COLUMNS = [
   { key: "measure_name", label: "Unit", aliases: ["uom", "unit_of_measure", "measurement_unit"] },
   { key: "unit_id", label: "Unit ID" },
   { key: "uom_label", label: "Unit of measure" },
-  { key: "unit_price", label: "Unit price", aliases: ["selling_price", "retail_price", "price"] },
+  { key: "unit_price", label: "Retail price", aliases: ["unit_price", "selling_price", "price"] },
   { key: "last_cost_price", label: "Cost price", aliases: ["cost", "purchase_price"] },
   { key: "shelf_location", label: "Storeroom shelf" },
   { key: "stock_in_shop", label: "Outlet stock", aliases: ["shop_stock", "shop stock", "outlet_stock"] },
@@ -74,17 +80,64 @@ export const MENU_PRODUCT_IMPORT_COLUMNS = [
 ];
 
 /**
- * @param {{ includeShelfLocation?: boolean, hotelCatalogue?: boolean, styleSizeCatalogue?: boolean }} [options]
+ * @param {{ includeShelfLocation?: boolean, hotelCatalogue?: boolean, styleSizeCatalogue?: boolean, intermediaryPriceEnabled?: boolean }} [options]
  */
 export function productImportColumns({
   includeShelfLocation = true,
   hotelCatalogue = false,
   styleSizeCatalogue = false,
+  intermediaryPriceEnabled = false,
 } = {}) {
   const columns = hotelCatalogue
     ? MENU_PRODUCT_IMPORT_COLUMNS
     : styleSizeCatalogue
       ? STYLE_SIZE_PRODUCT_IMPORT_COLUMNS
       : RETAIL_PRODUCT_IMPORT_COLUMNS;
-  return includeShelfLocation ? columns : columns.filter((column) => column.key !== "shelf_location");
+  return columns.filter((column) => (
+    (includeShelfLocation || column.key !== "shelf_location")
+    && (intermediaryPriceEnabled || column.key !== INTERMEDIARY_PRICE_COLUMN.key)
+  )).concat(
+    intermediaryPriceEnabled && !hotelCatalogue ? [INTERMEDIARY_PRICE_COLUMN] : [],
+  );
+}
+
+export function parseProductImportPrice(value, label) {
+  if (value == null || String(value).trim() === "") return null;
+
+  const amount = Number(String(value).replace(/[\s,]/g, ""));
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new Error(`${label} must be a non-negative number.`);
+  }
+  return amount;
+}
+
+export function normalizeProductImportPrices(row, requireIntermediaryPrices = false) {
+  const prices = {
+    unit_price: parseProductImportPrice(row.unit_price, "Retail price"),
+    last_cost_price: parseProductImportPrice(row.last_cost_price, "Cost price"),
+    intermediary_wholesale_price: parseProductImportPrice(
+      row.intermediary_wholesale_price,
+      "Intermediary price",
+    ),
+  };
+
+  if (requireIntermediaryPrices) {
+    for (const [key, label] of [
+      ["unit_price", "Retail price"],
+      ["last_cost_price", "Cost price"],
+      ["intermediary_wholesale_price", "Intermediary price"],
+    ]) {
+      if (prices[key] === null) {
+        throw new Error(`${label} is required when intermediary pricing is enabled.`);
+      }
+    }
+  }
+
+  return {
+    unit_price: prices.unit_price ?? 0,
+    ...(prices.last_cost_price === null ? {} : { last_cost_price: prices.last_cost_price }),
+    ...(prices.intermediary_wholesale_price === null
+      ? {}
+      : { intermediary_wholesale_price: prices.intermediary_wholesale_price }),
+  };
 }

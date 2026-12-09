@@ -9,7 +9,12 @@ import { TABLE_ROW_CHECKBOX_CLASS } from "@/components/catalog/table-row-selecti
 import { formatMixedStockDisplay } from "@/lib/stock-uom";
 import { productStockAtLocation } from "@/lib/pos-stock";
 import { availableStockLocations } from "@/lib/inventory-settings";
-import { productDisplayName } from "@/lib/catalog-mode";
+import {
+  isStyleSizeCatalogue,
+  productDisplayName,
+  styleSizePickerRequest,
+} from "@/lib/catalog-mode";
+import { StyleSizePickerModal } from "@/components/products/style-size-picker-modal";
 import { enrichProductForLpo } from "./lpo-product-utils";
 
 function formatStock(baseQty, product) {
@@ -22,7 +27,7 @@ function formatStock(baseQty, product) {
 }
 
 /**
- * Product finder used on Create LPO — search by name/code, table with shop/store stock.
+ * Product finder for LPO and inventory forms — search by name/code with location stock.
  */
 export function LpoProductSearchPanel({
   uomById,
@@ -43,7 +48,8 @@ export function LpoProductSearchPanel({
   /** Cap scroll area ~half viewport; height grows with rows until cap (supplier return page). */
   compactHalfPage = false,
 }) {
-  const { capabilities, user, isOrgWide } = useAuth();
+  const { capabilities, organization, user, isOrgWide } = useAuth();
+  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const globalBranchId = useGlobalBranchId();
   const branchId =
@@ -55,10 +61,11 @@ export function LpoProductSearchPanel({
   const [searchError, setSearchError] = useState(null);
   const [selectedCode, setSelectedCode] = useState(null);
   const [selectedCodes, setSelectedCodes] = useState(() => new Set());
+  const [styleSizePicker, setStyleSizePicker] = useState(null);
   const searchSeq = useRef(0);
   const uomByIdRef = useRef(uomById);
   const vatByIdRef = useRef(vatById);
-  const multiple = selectionMode === "multiple";
+  const multiple = selectionMode === "multiple" && !styleSizeCatalogue;
 
   useEffect(() => {
     uomByIdRef.current = uomById;
@@ -144,7 +151,12 @@ export function LpoProductSearchPanel({
 
   function confirmSelect(product) {
     if (!product || disabled) return;
-    onSelect?.(product);
+    const pickerRequest = styleSizePickerRequest(product, styleSizeCatalogue);
+    if (pickerRequest) {
+      setStyleSizePicker(pickerRequest);
+    } else {
+      onSelect?.(product);
+    }
     if (clearOnSelect) clearProductSearch();
   }
 
@@ -333,7 +345,29 @@ export function LpoProductSearchPanel({
       >
         {addButtonLabel}
       </button>
-      <p className="theme-subtext mt-1 shrink-0 text-[11px]">{hint}</p>
+      <p className="theme-subtext mt-1 shrink-0 text-[11px]">
+        {styleSizeCatalogue ? "Choose a style, then select its size to add it." : hint}
+      </p>
+      <StyleSizePickerModal
+        open={Boolean(styleSizePicker)}
+        styleCode={styleSizePicker?.styleCode}
+        branchId={branchId}
+        styleName={styleSizePicker?.styleName}
+        onClose={() => setStyleSizePicker(null)}
+        onSelect={(sizeSku) => {
+          const picker = styleSizePicker;
+          setStyleSizePicker(null);
+          onSelect?.(
+            {
+              ...sizeSku,
+              product_name: sizeSku.product_name || picker?.styleName,
+              style_code: sizeSku.style_code || picker?.styleCode,
+              size_label: sizeSku.size_label,
+            },
+            { sizeResolved: true },
+          );
+        }}
+      />
     </div>
   );
 }

@@ -22,6 +22,7 @@ import {
   lpoReceivedLocationMeta,
   stockLocationSelectOptions,
 } from "@/components/suppliers/supplier-return-shared";
+import { productDisplayName } from "@/lib/catalog-mode";
 
 export function RecordSupplierReturnForm({
   lpoNo,
@@ -252,7 +253,7 @@ export function RecordSupplierReturnForm({
                   { value: "", label: "Select product" },
                   ...returnableLines.map((line) => ({
                     value: line.product_code,
-                    label: `${line.product_name} — max return ${line.max_return_qty ?? line.returnable_qty} ${line.package_name || "packs"}`,
+                    label: `${productDisplayName(line)} — max return ${line.max_return_qty ?? line.returnable_qty} ${line.package_name || "packs"}`,
                   })),
                 ]}
               />

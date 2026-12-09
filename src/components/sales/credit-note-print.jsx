@@ -20,6 +20,7 @@ import { resolveOrgDocumentTemplateId } from "@/lib/document-print-templates";
 import { resolvePrintFooter } from "@/lib/print-footer-settings";
 import { mergeSalesSettings } from "@/lib/sales-settings";
 import { brandingWithDocumentLogo } from "@/lib/document-logo-settings";
+import { saleLineProductName } from "@/lib/sale-line-items";
 
 const KRA_REFUND_REASONS = {
   "01": "Missing Quantity",
@@ -64,7 +65,7 @@ function buildCustomerReturnLineRows(lines, uomById, customerReturn) {
     // Prefer sold/pack unit price — never amount ÷ base return_qty (piece price).
     const unitPrice = Number.isFinite(storedDisplay) && storedDisplay > 0 ? storedDisplay : 0;
     return {
-      description: line.product_name ?? line.product_code ?? "—",
+      description: saleLineProductName(line) ?? line.product_code ?? "—",
       qty,
       unitPrice: formatDocAmount(unitPrice),
       amount: formatDocAmount(amount),

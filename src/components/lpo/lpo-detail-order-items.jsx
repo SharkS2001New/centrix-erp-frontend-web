@@ -14,6 +14,7 @@ import {
 } from "./lpo-shared";
 import { formatLpoPackQtyDisplay } from "./lpo-product-utils";
 import { LpoReceivedQtyCell } from "./lpo-received-qty";
+import { productDisplayName } from "@/lib/catalog-mode";
 
 function formatReturnedCell(line, uom) {
   const returned = lpoLineReturnedQty(line);
@@ -75,7 +76,7 @@ export function LpoDetailOrderItemsTable({ lines, uomById, lpo, lpoNo, supplierR
               <tr key={line.id} className="theme-table-body-row">
                 <td className="px-2 py-2.5 align-middle theme-subtext">{i + 1}</td>
                 <td className="px-2 py-2.5 align-middle">
-                  <span className="theme-heading font-medium">{line.product_name}</span>
+                  <span className="theme-heading font-medium">{productDisplayName(line)}</span>
                   <span className="theme-subtext block font-mono text-[10px]">{line.product_code}</span>
                 </td>
                 <td className="px-2 py-2.5 text-right align-middle tabular-nums">

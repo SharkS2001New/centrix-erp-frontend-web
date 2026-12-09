@@ -16,6 +16,7 @@ import {
   stockLocationLabel,
 } from "@/components/sales/customer-returns-shared";
 import { resolveCustomerReturnActionFlags } from "@/components/sales/customer-return-actions";
+import { saleLineProductName } from "@/lib/sale-line-items";
 
 export function CustomerReturnDetailModal({
   open,
@@ -266,7 +267,7 @@ export function CustomerReturnDetailModal({
                   {(row.lines ?? []).map((line) => (
                     <tr key={line.id ?? line.product_code} className="border-t border-slate-100">
                       <td className="px-3 py-2">
-                        <p className="font-medium text-slate-900">{line.product_name ?? line.product_code}</p>
+                        <p className="font-medium text-slate-900">{saleLineProductName(line) ?? line.product_code}</p>
                       </td>
                       <td className="px-3 py-2 text-right">
                         {customerReturnLineQtyLabel(line, uomById, "return_qty", {

@@ -10,6 +10,7 @@ import { fetchBranchesCached, fetchSuppliersCached } from "@/lib/reference-data-
 import { Field, PrimaryButton, SearchableSelect, inputClassName } from "@/components/catalog/catalog-shared";
 import { ProductSearchSelect } from "@/components/catalog/product-search-select";
 import { formatSaleKes } from "@/lib/sales";
+import { productDisplayName } from "@/lib/catalog-mode";
 import {
   RETURN_REASON_OTHER,
   SUPPLIER_CREDIT_NOTE_REASONS,
@@ -338,7 +339,9 @@ export function SupplierCreditNoteForm({
                       onProductSelect={(product) =>
                         updateLine(index, {
                           product_code: product.product_code,
-                          product_name: product.product_name,
+                          product_name: productDisplayName(product),
+                          style_code: product.style_code ?? null,
+                          size_label: product.size_label ?? null,
                         })
                       }
                       placeholder="Search product…"

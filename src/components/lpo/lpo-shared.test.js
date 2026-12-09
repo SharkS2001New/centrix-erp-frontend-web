@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeLpoLineTotals, computeLpoTotals } from "./lpo-shared";
+import { computeLpoLineTotals, computeLpoTotals, lpoHeaderToForm } from "./lpo-shared";
 
 describe("LPO VAT-inclusive cost totals", () => {
   it("extracts VAT from inclusive cost instead of adding it", () => {
@@ -27,5 +27,18 @@ describe("LPO VAT-inclusive cost totals", () => {
     expect(totals.gross).toBe(7_560_000);
     expect(totals.net).toBeCloseTo(6_517_241.38, 1);
     expect(totals.vat).toBeCloseTo(1_042_758.62, 1);
+  });
+
+  it("preserves size SKU metadata when loading an LPO for editing", () => {
+    const form = lpoHeaderToForm(
+      { supplier_id: 1 },
+      [{ product_code: "DRESS-22", product_name: "Dress", style_code: "DRESS", size_label: "22" }],
+    );
+
+    expect(form.lines[0]).toMatchObject({
+      product_code: "DRESS-22",
+      style_code: "DRESS",
+      size_label: "22",
+    });
   });
 });

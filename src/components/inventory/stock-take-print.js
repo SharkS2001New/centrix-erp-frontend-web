@@ -3,6 +3,7 @@ import { escapeHtml } from "@/lib/sale-document-print-shared";
 import { downloadExcelFromRows } from "@/lib/spreadsheet";
 import { formatMixedStockDisplay, uomForAmountStock } from "@/lib/stock-uom";
 import { uomHierarchyChain } from "@/lib/uom-packaging";
+import { productDisplayName } from "@/lib/catalog-mode";
 
 function formatDate(value) {
   if (!value) return "—";
@@ -396,7 +397,10 @@ export function stockTakePrintRowsFromLines(lines, productByCode, uomById) {
       const uom = uomFromLineOrMap(line, product, uomById);
       row = {
         product_code: line.product_code,
-        product_name: line.product_name ?? product?.product_name ?? line.product_code,
+        product_name: productDisplayName({
+          product_name: line.product_name ?? product?.product_name ?? line.product_code,
+          size_label: line.size_label ?? product?.size_label,
+        }),
         uom,
         hierarchy: uomHierarchyChain(uom),
         shop: null,

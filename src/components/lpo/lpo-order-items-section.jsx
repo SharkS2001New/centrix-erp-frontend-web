@@ -19,6 +19,7 @@ import {
 import { StockTakeCountInputs } from "@/components/inventory/stock-take-count-inputs";
 import { uomStockTakeLevels } from "@/lib/uom-packaging";
 import { useConfirm } from "@/lib/use-confirm";
+import { productDisplayName } from "@/lib/catalog-mode";
 
 export function LpoOrderItemsSection({
   lines,
@@ -210,7 +211,7 @@ export function LpoOrderItemsSection({
                         }`}
                       >
                         <td className="px-2 py-2">
-                          <span className="font-medium text-slate-900">{line.product_name}</span>
+                          <span className="font-medium text-slate-900">{productDisplayName(line)}</span>
                           <span className="block font-mono text-[10px] text-slate-500">
                             {line.product_code}
                           </span>

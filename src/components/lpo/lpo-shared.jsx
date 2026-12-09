@@ -269,6 +269,8 @@ export function lpoHeaderToForm(lpo, lines = [], uomById) {
             return {
               product_code: l.product_code,
               product_name: l.product_name ?? l.product_code,
+              style_code: l.style_code ?? null,
+              size_label: l.size_label ?? null,
               packaging_label: uom
                 ? formatLpoPackagingLabel(uom)
                 : (l.packaging_label ?? l.uom ?? ""),

@@ -434,10 +434,10 @@ export function OrganizationTenantProfile({
   );
 }
 
-function Toggle({ checked, onChange, label, description }) {
+function Toggle({ checked, onChange, label, description, disabled = false }) {
   return (
-    <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
-      <input type="checkbox" className="mt-1" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    <label className={`flex items-start gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 ${disabled ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}>
+      <input type="checkbox" className="mt-1" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span>
         <span className="block text-sm font-medium text-slate-900">{label}</span>
         {description ? <span className="mt-0.5 block text-xs text-slate-500">{description}</span> : null}
@@ -470,21 +470,31 @@ function AdvancedDataImportPlatformFields({ salesPlatform, onPatch, industry = "
           <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
             Import screens for this organization
           </p>
-          {pages.map(({ key, label }) => (
-            <Toggle
-              key={key}
-              label={label}
-              checked={Boolean(salesPlatform?.advanced_data_import_pages?.[key])}
-              onChange={(enabled) =>
-                onPatch({
-                  advanced_data_import_pages: {
-                    ...(salesPlatform?.advanced_data_import_pages ?? defaultAdvancedDataImportPages()),
-                    [key]: enabled,
-                  },
-                })
-              }
-            />
-          ))}
+          {pages.map(({ key, label }) => {
+            const productsEnabledByRepStock =
+              key === "products" && Boolean(salesPlatform?.sales_rep_stock_enabled);
+            return (
+              <Toggle
+                key={key}
+                label={label}
+                description={
+                  productsEnabledByRepStock
+                    ? "Automatically enabled while stock distribution to sales reps is on."
+                    : undefined
+                }
+                checked={Boolean(salesPlatform?.advanced_data_import_pages?.[key]) || productsEnabledByRepStock}
+                disabled={productsEnabledByRepStock}
+                onChange={(enabled) =>
+                  onPatch({
+                    advanced_data_import_pages: {
+                      ...(salesPlatform?.advanced_data_import_pages ?? defaultAdvancedDataImportPages()),
+                      [key]: enabled,
+                    },
+                  })
+                }
+              />
+            );
+          })}
           {salesPlatform?.advanced_data_import_pages?.products ? (
             <Toggle
               label="Allow duplicate product names"
@@ -1004,7 +1014,7 @@ export function OrganizationPlatformSalesSettings({
           />
           <Toggle
             label="Distribute stock to sales reps"
-            description="When enabled, stock can be allocated from a branch's configured Shop/Store stock to individual sales reps. Rep sales deduct from their allocation; organization admins selling on the web use unallocated branch stock."
+            description="When enabled, stock can be allocated from a branch's configured Shop/Store stock to individual sales reps. Rep sales deduct from their allocation; organization admins selling on the web use unallocated branch stock. Product catalogue imports are also enabled for users with product-create permission, including intermediary prices."
             checked={Boolean(salesPlatform?.sales_rep_stock_enabled)}
             onChange={(v) => patch({ sales_rep_stock_enabled: v })}
           />

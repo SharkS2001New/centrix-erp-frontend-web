@@ -21,6 +21,7 @@ import {
   canResetStockTakeStocks,
 } from "@/lib/approval-permissions";
 import { useConfirm } from "@/lib/use-confirm";
+import { productDisplayName } from "@/lib/catalog-mode";
 import {
   FormModal,
   PrimaryButton,
@@ -215,6 +216,8 @@ export function InventoryStockTakeIdScreen() {
           productMap.set(line.product_code, {
             product_code: line.product_code,
             product_name: line.product_name,
+            style_code: line.style_code,
+            size_label: line.size_label,
             unit_id: line.unit_id,
             subcategory_id: line.subcategory_id,
             sell_by_amount: line.sell_by_amount,
@@ -390,6 +393,8 @@ export function InventoryStockTakeIdScreen() {
         row = {
           product_code: line.product_code,
           product_name: line.product_name ?? product?.product_name ?? line.product_code,
+          style_code: line.style_code ?? product?.style_code ?? null,
+          size_label: line.size_label ?? product?.size_label ?? null,
           ...meta,
           shop: null,
           store: null,
@@ -762,6 +767,8 @@ export function InventoryStockTakeIdScreen() {
         printProductByCode.set(line.product_code, {
           product_code: line.product_code,
           product_name: line.product_name,
+          style_code: line.style_code,
+          size_label: line.size_label,
           unit_id: line.unit_id,
           subcategory_id: line.subcategory_id,
           sell_by_amount: line.sell_by_amount,
@@ -1207,7 +1214,9 @@ export function InventoryStockTakeIdScreen() {
                   groupedProducts.map((row) => (
                     <tr key={row.product_code} className="border-b border-slate-100">
                       <td className="px-3 py-2.5">
-                        <span className="font-medium text-slate-900">{row.product_name}</span>
+                        <span className="font-medium text-slate-900">
+                          {productDisplayName({ product_name: row.product_name, size_label: row.size_label })}
+                        </span>
                         <p className="text-xs text-slate-500">{row.hierarchy}</p>
                         {!readOnly ? (
                           <p className="mt-0.5 text-[10px] text-slate-400">{row.countHint}</p>

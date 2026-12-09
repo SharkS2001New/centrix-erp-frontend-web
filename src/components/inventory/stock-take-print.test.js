@@ -211,6 +211,23 @@ describe("stockTakePrintRowsFromLines", () => {
     expect(rows[0].shop).toBeTruthy();
   });
 
+  it("includes the size label in stock-take product names", () => {
+    const rows = stockTakePrintRowsFromLines(
+      [
+        {
+          product_code: "DRESS-22",
+          product_name: "Dress",
+          stock_location: "shop",
+          unit_id: 9,
+        },
+      ],
+      new Map([["DRESS-22", { product_code: "DRESS-22", unit_id: 9, size_label: "22" }]]),
+      new Map(),
+    );
+
+    expect(rows[0].product_name).toBe("Dress · Size 22");
+  });
+
   it("prints amount-based liquid stock with its small-unit count", () => {
     const rows = stockTakePrintRowsFromLines(
       [

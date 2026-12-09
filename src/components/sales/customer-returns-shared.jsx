@@ -6,7 +6,12 @@ import {
   uomIsFullPackageOnly,
   uomStockTakeLevels,
 } from "@/lib/uom-packaging";
-import { legacySaleLineQtyLabel, legacySaleLineUom, saleLineQtyLabel } from "@/lib/sale-line-items";
+import {
+  legacySaleLineQtyLabel,
+  legacySaleLineUom,
+  saleLineProductName,
+  saleLineQtyLabel,
+} from "@/lib/sale-line-items";
 import { formatDisplayQty, stockTakeCountsToBase } from "@/lib/stock-uom";
 import {
   countKey,
@@ -227,7 +232,9 @@ export function emptyReturnLineFromSaleItem(item) {
   return {
     sale_item_id: item.sale_item_id ?? item.id ?? null,
     product_code: item.product_code,
-    product_name: item.product_name ?? item.product_code,
+    product_name: saleLineProductName(item) ?? item.product_code,
+    style_code: item.style_code ?? item.product?.style_code ?? null,
+    size_label: item.size_label ?? item.product?.size_label ?? null,
     uom: item.uom ?? item.product?.unit?.uom_type ?? null,
     sold_uom: item.sold_uom ?? item.uom ?? null,
     product: item.product ?? null,

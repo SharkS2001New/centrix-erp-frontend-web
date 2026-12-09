@@ -21,10 +21,11 @@ import { downloadExcelFromRows } from "@/lib/spreadsheet";
 import { reportPrintedAt } from "@/lib/reports/export";
 import { downloadBlob, parseSpreadsheet } from "@/components/catalog/catalog-import-export-shared";
 import { mapImportHeaders } from "@/components/catalog/catalog-data-import";
-import { productImportColumns } from "@/lib/product-import-format";
+import { normalizeProductImportPrices, productImportColumns } from "@/lib/product-import-format";
 import { activeProductBranches, defaultProductBranchId } from "@/lib/catalog-scope";
 import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
 import { invalidateProductStyleOptionsCache } from "@/lib/reference-data-cache";
+import { mergeSalesSettings } from "@/lib/sales-settings";
 
 const RETAIL_SAMPLE_HEADERS = [
   "product_code",
@@ -32,8 +33,9 @@ const RETAIL_SAMPLE_HEADERS = [
   "category_name",
   "subcategory_name",
   "measure_name",
-  "unit_price",
+  "retail_price",
   "last_cost_price",
+  "intermediary_price",
   "discount_type",
   "discount_percentage",
   "discount_value",
@@ -57,6 +59,7 @@ const RETAIL_SAMPLE_ROW = [
   "CARTON",
   "100",
   "80",
+  "90",
   "percentage",
   "0",
   "0",
@@ -78,7 +81,7 @@ const MENU_SAMPLE_HEADERS = [
   "category_name",
   "subcategory_name",
   "measure_name",
-  "unit_price",
+  "retail_price",
   "last_cost_price",
   "stock_in_shop",
   "stock_in_store",
@@ -112,8 +115,9 @@ const STYLE_SIZE_SAMPLE_HEADERS = [
   "category_name",
   "subcategory_name",
   "measure_name",
-  "unit_price",
+  "retail_price",
   "last_cost_price",
+  "intermediary_price",
   "stock_in_shop",
   "stock_in_store",
   "reorder_point",
@@ -123,12 +127,12 @@ const STYLE_SIZE_SAMPLE_HEADERS = [
 ];
 
 const STYLE_SIZE_SAMPLE_ROWS = [
-  ["Product 1", "", "PROD1", "Uniforms", "Jackets", "Piece", "2500", "1800", "", "", "2", "Nairobi Uniforms", "A", "true"],
-  ["", "24", "", "", "", "", "", "", "4", "0", "", "", "", ""],
-  ["", "26", "", "", "", "", "", "", "5", "0", "", "", "", ""],
-  ["Product 2", "", "PROD2", "Uniforms", "Tracksuits", "Piece", "3200", "2200", "", "", "1", "Nairobi Uniforms", "A", "true"],
-  ["", "22", "", "", "", "", "", "", "1", "0", "", "", "", ""],
-  ["", "24", "", "", "", "", "", "", "3", "0", "", "", "", ""],
+  ["Product 1", "", "PROD1", "Uniforms", "Jackets", "Piece", "2500", "1800", "2200", "", "", "2", "Nairobi Uniforms", "A", "true"],
+  ["", "24", "", "", "", "", "", "", "", "4", "0", "", "", "", ""],
+  ["", "26", "", "", "", "", "", "", "", "5", "0", "", "", "", ""],
+  ["Product 2", "", "PROD2", "Uniforms", "Tracksuits", "Piece", "3200", "2200", "2800", "", "", "1", "Nairobi Uniforms", "A", "true"],
+  ["", "22", "", "", "", "", "", "", "", "1", "0", "", "", "", ""],
+  ["", "24", "", "", "", "", "", "", "", "3", "0", "", "", "", ""],
 ];
 
 /**
@@ -181,23 +185,36 @@ function expandStyleSizeGroupedRows(rows) {
   return out;
 }
 
-function productSampleImportData(includeShelfLocation, hotelCatalogue = false, styleSizeCatalogue = false) {
+export function productSampleImportData(
+  includeShelfLocation,
+  hotelCatalogue = false,
+  styleSizeCatalogue = false,
+  intermediaryPriceEnabled = false,
+) {
   if (hotelCatalogue) {
     return { headers: MENU_SAMPLE_HEADERS, row: MENU_SAMPLE_ROW, rows: null };
   }
+  const filterColumns = (headers, row) => headers.reduce(
+    (result, header, index) => {
+      if ((!includeShelfLocation && header === "shelf_location")
+        || (!intermediaryPriceEnabled && header === "intermediary_price")) return result;
+      result.headers.push(header);
+      result.row.push(row[index]);
+      return result;
+    },
+    { headers: [], row: [] },
+  );
   if (styleSizeCatalogue) {
-    return { headers: STYLE_SIZE_SAMPLE_HEADERS, row: STYLE_SIZE_SAMPLE_ROWS[0], rows: STYLE_SIZE_SAMPLE_ROWS };
+    const filtered = filterColumns(STYLE_SIZE_SAMPLE_HEADERS, STYLE_SIZE_SAMPLE_ROWS[0]);
+    const rows = STYLE_SIZE_SAMPLE_ROWS.map((row) =>
+      filterColumns(STYLE_SIZE_SAMPLE_HEADERS, row).row,
+    );
+    return { headers: filtered.headers, row: rows[0], rows };
   }
-  if (includeShelfLocation) {
-    return { headers: RETAIL_SAMPLE_HEADERS, row: RETAIL_SAMPLE_ROW, rows: null };
-  }
-  const shelfIndex = RETAIL_SAMPLE_HEADERS.indexOf("shelf_location");
-  if (shelfIndex < 0) {
-    return { headers: RETAIL_SAMPLE_HEADERS, row: RETAIL_SAMPLE_ROW, rows: null };
-  }
+  const filtered = filterColumns(RETAIL_SAMPLE_HEADERS, RETAIL_SAMPLE_ROW);
   return {
-    headers: RETAIL_SAMPLE_HEADERS.filter((key) => key !== "shelf_location"),
-    row: RETAIL_SAMPLE_ROW.filter((_, index) => index !== shelfIndex),
+    headers: filtered.headers,
+    row: filtered.row,
     rows: null,
   };
 }
@@ -322,6 +339,7 @@ function ImportModal({
   includeShelfLocation = false,
   hotelCatalogue = false,
   styleSizeCatalogue = false,
+  intermediaryPriceEnabled = false,
   branches = [],
   branchId,
   onBranchChange,
@@ -343,8 +361,13 @@ function ImportModal({
       : "Please wait while products are imported…",
   );
   const importColumns = useMemo(
-    () => productImportColumns({ includeShelfLocation, hotelCatalogue, styleSizeCatalogue }),
-    [includeShelfLocation, hotelCatalogue, styleSizeCatalogue],
+    () => productImportColumns({
+      includeShelfLocation,
+      hotelCatalogue,
+      styleSizeCatalogue,
+      intermediaryPriceEnabled,
+    }),
+    [includeShelfLocation, hotelCatalogue, styleSizeCatalogue, intermediaryPriceEnabled],
   );
 
   if (!open) return null;
@@ -353,7 +376,12 @@ function ImportModal({
     const assignmentSample = importMode === "assign_existing";
     const sample = assignmentSample
       ? { headers: ["product_code"], row: ["100001"], rows: null }
-      : productSampleImportData(includeShelfLocation, hotelCatalogue, styleSizeCatalogue);
+      : productSampleImportData(
+          includeShelfLocation,
+          hotelCatalogue,
+          styleSizeCatalogue,
+          intermediaryPriceEnabled,
+        );
     const dataRows = sample.rows?.length ? sample.rows : [sample.row];
     const csv = `${sample.headers.join(",")}\n${dataRows.map((r) => r.join(",")).join("\n")}\n`;
     const sampleName = assignmentSample
@@ -371,10 +399,14 @@ function ImportModal({
   }
 
   function normalizeRow(row, selectedBranchId) {
+    const prices = normalizeProductImportPrices(
+      row,
+      intermediaryPriceEnabled && !hotelCatalogue,
+    );
     const body = {
+      ...prices,
       product_code: String(row.product_code ?? "").trim(),
       product_name: String(row.product_name ?? "").trim(),
-      unit_price: Number(row.unit_price ?? 0),
       catalog_scope: "branch",
       branch_id: Number(selectedBranchId),
     };
@@ -405,7 +437,6 @@ function ImportModal({
 
     const optional = hotelCatalogue
       ? [
-          "last_cost_price",
           ...(includeShelfLocation ? ["shelf_location"] : []),
           "stock_in_shop",
           "stock_in_store",
@@ -414,7 +445,6 @@ function ImportModal({
           "vat_code",
         ]
       : [
-          "last_cost_price",
           "discount_type",
           "discount_percentage",
           "discount_value",
@@ -430,7 +460,8 @@ function ImportModal({
         ];
     for (const key of optional) {
       const val = row[key];
-      if (val !== "" && val != null) body[key] = val;
+      if (val === "" || val == null) continue;
+      body[key] = val;
     }
     if (hotelCatalogue) {
       body.sell_on_retail = false;
@@ -726,6 +757,9 @@ export function ProductImportExport({
   const { user, organization, capabilities, isOrgWide } = useAuth();
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
   const styleSizeCatalogue = !hotelCatalogue && isStyleSizeCatalogue(capabilities, organization);
+  const intermediaryPriceEnabled = Boolean(
+    mergeSalesSettings(capabilities?.module_settings).sales_rep_stock_enabled,
+  );
   const activeBranches = useMemo(() => activeProductBranches(branches), [branches]);
   const allowBranchSelection = Boolean(isOrgWide() && activeBranches.length > 1);
   const allowBranchAssignment = Boolean(
@@ -776,6 +810,7 @@ export function ProductImportExport({
         includeShelfLocation={includeShelfLocation}
         hotelCatalogue={hotelCatalogue}
         styleSizeCatalogue={styleSizeCatalogue}
+        intermediaryPriceEnabled={intermediaryPriceEnabled}
         branches={activeBranches}
         branchId={importBranchId}
         onBranchChange={setImportBranchId}

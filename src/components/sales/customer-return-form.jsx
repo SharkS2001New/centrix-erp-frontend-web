@@ -8,6 +8,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { Field, PrimaryButton, SearchableSelect, inputClassName } from "@/components/catalog/catalog-shared";
 import { ReturnProofField } from "@/components/returns/return-proof-field";
 import { formatReceiptNumber, formatSaleKes } from "@/lib/sales";
+import { saleLineProductName } from "@/lib/sale-line-items";
 import {
   resolveCustomerReturnStatuses,
   salesSettingsFromCapabilities,
@@ -125,7 +126,9 @@ export function CustomerReturnForm({
       recalcReturnLine({
         sale_item_id: line.sale_item_id,
         product_code: line.product_code,
-        product_name: line.product_name,
+        product_name: saleLineProductName(line) ?? line.product_name,
+        style_code: line.style_code ?? line.product?.style_code ?? null,
+        size_label: line.size_label ?? line.product?.size_label ?? null,
         uom: line.uom,
         product: line.product ?? null,
         quantity_sold: line.quantity_sold,
@@ -203,7 +206,7 @@ export function CustomerReturnForm({
       if (pendingLines.length > 0) {
         const pendingParts = pendingLines.map(
           (line) =>
-            `${line.product_name || line.product_code}: ${customerReturnLineQtyLabel(line, uomById, "pending_return_qty")}`,
+            `${saleLineProductName(line) || line.product_code}: ${customerReturnLineQtyLabel(line, uomById, "pending_return_qty")}`,
         );
         setInvoiceHint(
           `Loaded ${nextLines.length} item(s). Pending return already holds ${pendingParts.join("; ")} — approve or edit that return; only the leftover quantity can be returned here.`,
@@ -418,7 +421,7 @@ export function CustomerReturnForm({
         lines: payloadLines.map((line) => ({
           sale_item_id: line.sale_item_id,
           product_code: line.product_code,
-          product_name: line.product_name,
+          product_name: saleLineProductName(line) ?? line.product_name,
           uom: line.uom ?? null,
           quantity_sold: line.quantity_sold,
           return_qty: line.return_qty,
@@ -610,7 +613,7 @@ export function CustomerReturnForm({
               lines.map((line, index) => (
                 <tr key={`${line.product_code}-${index}`} className="border-t border-slate-100">
                   <td className="px-3 py-3">
-                    <p className="font-medium text-slate-900">{line.product_name}</p>
+                    <p className="font-medium text-slate-900">{saleLineProductName(line) ?? line.product_name}</p>
                     <p className="font-mono text-xs text-slate-400">{line.product_code}</p>
                     {line.serial_unit?.imei ? (
                       <p className="font-mono text-xs text-slate-500">
