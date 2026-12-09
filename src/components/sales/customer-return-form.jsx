@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { tabAddTitle, tabEditTitle, useTabFormExit } from "@/hooks/use-tab-form-exit";
 import { TabFormCancelButton, TabFormPageHeader } from "@/components/layout/tab-form-exit-button";
 import { apiRequest, apiRequestMultipart, ApiError } from "@/lib/api";
+import { notifySuccess } from "@/lib/notify";
 import { useAuth } from "@/contexts/auth-context";
 import { Field, PrimaryButton, SearchableSelect, inputClassName } from "@/components/catalog/catalog-shared";
 import { ReturnProofField } from "@/components/returns/return-proof-field";
@@ -430,6 +431,7 @@ export function CustomerReturnForm({
           line_no: line.line_no,
         })),
       };
+      let createdReturn = null;
 
       if (editing?.id) {
         if (proofFile) {
@@ -438,9 +440,12 @@ export function CustomerReturnForm({
           await apiRequest(`/customer-returns/${editing.id}`, { method: "PUT", body });
         }
       } else if (proofFile) {
-        await apiRequestMultipart("/customer-returns", { ...body, proof: proofFile });
+        createdReturn = await apiRequestMultipart("/customer-returns", { ...body, proof: proofFile });
       } else {
-        await apiRequest("/customer-returns", { method: "POST", body });
+        createdReturn = await apiRequest("/customer-returns", { method: "POST", body });
+      }
+      if (createdReturn?.status === "pending") {
+        notifySuccess("Return submitted for approval. Stock updates after the return is approved.");
       }
       if (onSaved) {
         await onSaved();

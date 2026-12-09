@@ -40,6 +40,11 @@ export const PRODUCT_LIST_EXPORT_COLUMN_DEFS = {
   branch: { key: "branch_name", label: "Branch" },
   unit_price: { key: "unit_price", label: "Unit price", align: "right" },
   cost_price: { key: "last_cost_price", label: "Cost price", align: "right" },
+  intermediary_price: {
+    key: "intermediary_wholesale_price",
+    label: "Intermediary price",
+    align: "right",
+  },
   discount: { key: "discount", label: "Discount" },
   shop: { key: "shop_qty", label: "Shop stock", align: "right" },
   store: { key: "store_qty", label: "Store stock", align: "right" },

@@ -100,6 +100,7 @@ const PRODUCT_COLUMNS = [
   { id: "branch", label: "Branch", defaultVisible: false },
   { id: "unit_price", label: "Unit price (KES)", defaultVisible: true, align: "right", sortKey: "unit_price" },
   { id: "cost_price", label: "Cost price (KES)", defaultVisible: true, align: "right", sortKey: "last_cost_price" },
+  { id: "intermediary_price", label: "Intermediary price (KES)", defaultVisible: true, required: true, align: "right" },
   { id: "discount", label: "Discount", defaultVisible: true },
   { id: "weight", label: "Weight", defaultVisible: false, align: "right", sortKey: "product_weight" },
   { id: "shop", label: "Shop avail.", defaultVisible: true, align: "center" },
@@ -315,9 +316,9 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const router = useAppRouter();
   const confirm = useConfirm();
   const { capabilities, organization, user, isOrgWide } = useAuth();
-  const retailPricingEnabled = Boolean(
-    mergeSalesSettings(capabilities?.module_settings).enable_retail_pricing,
-  );
+  const salesSettings = mergeSalesSettings(capabilities?.module_settings);
+  const retailPricingEnabled = Boolean(salesSettings.enable_retail_pricing);
+  const intermediaryPriceEnabled = Boolean(salesSettings.sales_rep_stock_enabled);
   const globalBranchId = useGlobalBranchId();
   const { showBranchFilter } = useBranchScope();
   const { workspaceId } = useTabWorkspace();
@@ -512,6 +513,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       visibleColumnIds
         .filter((id) => {
           if (id === "branch" && !hasMultipleBranches) return false;
+          if (id === "intermediary_price" && !intermediaryPriceEnabled) return false;
           if (id === "shop") return availableLocations.includes("shop");
           if (id === "store") return availableLocations.includes("store");
           if (id === "pricing" && !retailPricingEnabled && !hotelCatalogue) return false;
@@ -537,6 +539,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       visibleColumnIds,
       hotelCatalogue,
       retailPricingEnabled,
+      intermediaryPriceEnabled,
       stockLabels,
       hasMultipleBranches,
     ],
@@ -545,7 +548,9 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     () =>
       productExportColumnsFromVisibleIds(
         visibleColumnIds.filter((id) =>
-          id === "branch" && !hasMultipleBranches
+          id === "intermediary_price" && !intermediaryPriceEnabled
+            ? false
+            : id === "branch" && !hasMultipleBranches
             ? false
             : id === "shop" || id === "store"
             ? availableLocations.includes(id)
@@ -560,6 +565,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       visibleColumnIds,
       hotelCatalogue,
       retailPricingEnabled,
+      intermediaryPriceEnabled,
       hasMultipleBranches,
     ],
   );
@@ -567,6 +573,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     () =>
       PRODUCT_COLUMNS.map((col) => {
         if (col.id === "branch" && !hasMultipleBranches) return null;
+        if (col.id === "intermediary_price" && !intermediaryPriceEnabled) return null;
         if (col.id === "shop" && !availableLocations.includes("shop")) return null;
         if (col.id === "store" && !availableLocations.includes("store")) return null;
         if (col.id === "pricing" && !retailPricingEnabled && !hotelCatalogue) return null;
@@ -576,7 +583,14 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
         if (col.id === "store") return { ...col, label: stockLabels.store };
         return col;
       }).filter(Boolean),
-    [availableLocations, hotelCatalogue, retailPricingEnabled, stockLabels, hasMultipleBranches],
+    [
+      availableLocations,
+      hotelCatalogue,
+      intermediaryPriceEnabled,
+      retailPricingEnabled,
+      stockLabels,
+      hasMultipleBranches,
+    ],
   );
 
   const tableColCount = 1 + visibleColumns.length;
@@ -1773,6 +1787,12 @@ function CategoryGroup({
                           formatMoneyAmount(product.last_cost_price),
                         )}
                       </span>
+                    ) : col.id === "intermediary_price" ? (
+                      <span className="theme-text-muted">
+                        {commonProductLabel(sizes, (product) =>
+                          formatMoneyAmount(product.intermediary_wholesale_price),
+                        )}
+                      </span>
                     ) : col.id === "discount" ? (
                       <span className="theme-text-muted">
                         {commonProductLabel(sizes, formatDiscount)}
@@ -1999,6 +2019,12 @@ function renderProductCell(
           onSaved={onPriceSaved}
           title="Click to update cost price"
         />
+      );
+    case "intermediary_price":
+      return (
+        <span className="theme-text-muted">
+          {formatMoneyAmount(product.intermediary_wholesale_price)}
+        </span>
       );
     case "discount":
       return <span className="theme-text-muted">{formatDiscount(product)}</span>;

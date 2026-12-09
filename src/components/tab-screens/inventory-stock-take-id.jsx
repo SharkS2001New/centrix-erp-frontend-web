@@ -1,6 +1,6 @@
 "use client";
 
-import { notifyError, notifySuccess } from "@/lib/notify";
+import { notifyError, notifySuccess, notifyWarning } from "@/lib/notify";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { apiRequest, ApiError } from "@/lib/api";
@@ -101,7 +101,8 @@ export function InventoryStockTakeIdScreen() {
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const sessionId = params.id;
   const canResetStocks = canResetStockTakeStocks({ hasPermission });
-  const canResolveSerials = canApproveStockTakeCompletions({ hasPermission, capabilities });
+  const canApproveStockTake = canApproveStockTakeCompletions({ hasPermission, capabilities });
+  const canResolveSerials = canApproveStockTake;
 
   const [session, setSession] = useState(null);
   const [lines, setLines] = useState([]);
@@ -124,6 +125,7 @@ export function InventoryStockTakeIdScreen() {
   const [exportOpen, setExportOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [completionPendingApproval, setCompletionPendingApproval] = useState(false);
   const [resettingStocks, setResettingStocks] = useState(false);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search);
@@ -663,12 +665,22 @@ export function InventoryStockTakeIdScreen() {
           searchParams: session?.branch_id != null ? { branch_id: session.branch_id } : undefined,
         });
 
+      let result;
       if (totalLines > 50) {
-        await runQueuedTask(completeRequest, {
+        result = await runQueuedTask(completeRequest, {
           message: `Completing stock take (${totalLines} lines)…`,
         });
       } else {
-        await completeRequest();
+        result = await completeRequest();
+      }
+      if (result?.pending_approval) {
+        setCompletionPendingApproval(true);
+        setCompleteOpen(false);
+        notifyWarning(
+          result.message ??
+            "Stock take submitted for approval. Stock will update after an approver completes it.",
+        );
+        return;
       }
       setCompleteOpen(false);
       router.push("/inventory/stock-take");
@@ -979,10 +991,14 @@ export function InventoryStockTakeIdScreen() {
               <button
                 type="button"
                 onClick={() => setCompleteOpen(true)}
-                disabled={!totalLines || dirty || saving}
+                disabled={!totalLines || dirty || saving || completionPendingApproval}
                 className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
               >
-                Close stock take
+                {completionPendingApproval
+                  ? "Approval requested"
+                  : canApproveStockTake
+                    ? "Close stock take"
+                    : "Request approval"}
               </button>
             </>
           ) : null}
@@ -997,6 +1013,14 @@ export function InventoryStockTakeIdScreen() {
         ]}
       />
       <div className="mb-4 space-y-1">
+        {completionPendingApproval ? (
+          <p
+            role="status"
+            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+          >
+            Stock take completion is awaiting approval. Stock balances have not changed yet.
+          </p>
+        ) : null}
         {capabilities?.module_settings?.sales?.serialized_inventory_enabled ? (
           <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
             IMEI counting is enabled per product. Turn on <strong>Track each device by IMEI</strong> in product setup before counting that product; other products remain quantity-based.
@@ -1258,11 +1282,12 @@ export function InventoryStockTakeIdScreen() {
         onClose={() => !completing && setCompleteOpen(false)}
         onSubmit={completeSession}
         saving={completing}
-        submitLabel="Close & update stock"
+        submitLabel={canApproveStockTake ? "Close & update stock" : "Request approval"}
       >
         <p className="text-sm text-slate-600">
-          Closing updates stock only for products you saved counts for. Uncounted lines are left
-          unchanged so POS sales and receipts stay correct.
+          {canApproveStockTake
+            ? "Closing updates stock only for products you saved counts for. Uncounted lines are left unchanged so POS sales and receipts stay correct."
+            : "Your request will be sent to an approver. Stock balances remain unchanged until the request is approved."}
         </p>
         {pageVariances.length > 0 ? (
           <p className="mt-2 text-sm text-slate-500">
