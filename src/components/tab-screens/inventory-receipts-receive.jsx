@@ -47,7 +47,11 @@ import {
 } from "@/components/inventory/lpo-receive-stock";
 import { LpoReceiveSessionFooter } from "@/components/inventory/lpo-receive-session-footer";
 import { LpoSupplierInvoicePicker } from "@/components/inventory/lpo-supplier-invoice-picker";
-import { formatQty, InventoryPageShell } from "@/components/inventory/inventory-shared";
+import {
+  formatQty,
+  InventoryPageShell,
+  productDisplayName,
+} from "@/components/inventory/inventory-shared";
 import { LpoReceivedQtyCell } from "@/components/lpo/lpo-received-qty";
 import { uomStockTakeLevels } from "@/lib/uom-packaging";
 import { baseToDisplayQty } from "@/lib/stock-uom";
@@ -55,6 +59,7 @@ import {
   availableStockLocations,
   defaultStockLocation,
 } from "@/lib/inventory-settings";
+import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
 import { formDraftKey } from "@/stores/form-drafts";
 import { useFormDraft } from "@/hooks/use-form-draft";
 
@@ -76,7 +81,8 @@ const EMPTY_RECEIVE_FORM = {
 export function InventoryReceiptsReceiveScreen() {
   const { exitTo } = useTabFormExit(tabAddTitle("stock receipt"));
   const searchParams = useSearchParams();
-  const { user, capabilities } = useAuth();
+  const { user, capabilities, organization } = useAuth();
+  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
   const { branches, showBranchFilter, effectiveBranchId, globalBranchId } = useBranchScope();
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const defaultLocation = defaultStockLocation(capabilities, "store");
@@ -645,6 +651,11 @@ export function InventoryReceiptsReceiveScreen() {
       backHref="/inventory/receipts"
       backLabel="Back to stock receipts"
     >
+      {styleSizeCatalogue ? (
+        <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+          Receive sized products by size. Each size is a separate SKU with its own quantity and stock.
+        </p>
+      ) : null}
       {serializedInventoryEnabled ? (
         <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
           IMEI intake is enabled per product. Turn on <strong>Track each device by IMEI</strong> in product setup before receiving phones; other products remain quantity-based.
@@ -836,7 +847,9 @@ export function InventoryReceiptsReceiveScreen() {
                         return (
                           <tr key={line.id} className="border-b border-slate-100">
                             <td className="px-3 py-2.5">
-                              <p className="font-medium text-slate-900">{line.product_name}</p>
+                              <p className="font-medium text-slate-900">
+                                {productDisplayName(line, productByCode)}
+                              </p>
                               <p className="text-xs text-slate-500">
                                 {line.packaging_label || line.package_name}
                               </p>

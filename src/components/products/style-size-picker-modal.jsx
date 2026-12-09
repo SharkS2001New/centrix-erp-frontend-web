@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { apiRequest, ApiError } from "@/lib/api";
 import { formatOrgCurrency } from "@/lib/format";
-import { productDisplayName } from "@/lib/catalog-mode";
 
 export function mergeStyleSizeProducts(sizeRows, products) {
   const byCode = new Map(products.map((product) => [String(product.product_code), product]));
@@ -124,7 +123,7 @@ export function StyleSizePickerModal({
           })}
         </ul>
         <p className="mt-3 text-xs text-slate-400">
-          Cart and receipts show {productDisplayName({ product_name: styleName || "Style", size_label: "…" })}.
+          Cart and receipts show {styleName || "Style"} (Size …).
         </p>
       </div>
     </div>

@@ -16,6 +16,7 @@ import { shouldSyncParentSearchQuery } from "@/lib/pos-search-draft-sync";
 import { posProductSearchColumnDefs } from "@/lib/pos-product-search-columns";
 import { TouchSearchField } from "@/components/pos/touch-search-keypad";
 import { limitSearchValue } from "@/lib/search-length";
+import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
 
 import { INPUT_CLASS } from "@/components/catalog/catalog-shared";
 
@@ -106,6 +107,7 @@ export const PosProductSearch = forwardRef(function PosProductSearch(
   const [menuBox, setMenuBox] = useState(null);
   const classic = variant === "classic";
   const { capabilities } = useAuth();
+  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities);
   const touchSearchKeypad = isPosTouchSearchKeypadEnabled(capabilities);
   const imeiOnlyMode = Boolean(
     capabilities?.module_settings?.sales?.serialized_inventory_enabled,
@@ -250,12 +252,29 @@ export const PosProductSearch = forwardRef(function PosProductSearch(
     const list = Array.isArray(results) ? results : [];
     if (!list.length) return [];
     const filtered = list.filter((product) => productMatchesPosSearch(product, q));
-    if (filtered.length) return filtered;
+    const matches = filtered.length ? filtered : list;
+    if (!styleSizeCatalogue) return matches;
+
+    const grouped = new Map();
+    for (const product of matches) {
+      const styleCode = String(product?.style_code ?? "").trim();
+      if (!styleCode || !String(product?.size_label ?? "").trim()) {
+        grouped.set(`sku:${product?.product_code}`, product);
+        continue;
+      }
+      const key = `style:${styleCode.toLowerCase()}`;
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.__styleSizeCount += 1;
+      } else {
+        grouped.set(key, { ...product, __styleSizeCount: 1 });
+      }
+    }
+    return [...grouped.values()];
     // Never blank the list mid-type. While debounce lags (searching=false) or a
     // longer query is in flight, keep the last committed hits until searchProducts
     // replaces them — otherwise yab→yabal / kamand→kamande blinks empty.
-    return list;
-  }, [results, draftQuery]);
+  }, [results, draftQuery, styleSizeCatalogue]);
   const dropdownActive = hasActiveQuery ? !userDismissed : open && !inputLocked;
   const showDropdown = dropdownActive && !dropdownSuppressed;
 
@@ -569,16 +588,19 @@ export const PosProductSearch = forwardRef(function PosProductSearch(
                         className={keyboardActive ? "classic-pos-find-row--active" : undefined}
                       >
                         <td className="max-w-[8rem] break-all font-mono text-xs">
-                          {product.product_code}
+                          {product.__styleSizeCount ? product.style_code : product.product_code}
                         </td>
                         <td>
                           <span className="classic-pos-find-name">{product.product_name}</span>
+                          {product.__styleSizeCount ? (
+                            <small className="ml-1 text-slate-500">Choose size</small>
+                          ) : null}
                         </td>
                         <td className="classic-pos-find-num classic-pos-find-price">
-                          {Number(price).toLocaleString()}
+                          {product.__styleSizeCount ? "Choose size" : Number(price).toLocaleString()}
                         </td>
                         <td className="classic-pos-find-num classic-pos-find-stock">
-                          {formatStockQty(qty, product)}
+                          {product.__styleSizeCount ? "—" : formatStockQty(qty, product)}
                         </td>
                       </tr>
                     );
@@ -724,22 +746,25 @@ export const PosProductSearch = forwardRef(function PosProductSearch(
                       }`}
                     >
                       <td className="max-w-[8rem] break-all px-2 py-1.5 font-mono text-[10px] tabular-nums text-slate-600">
-                        {product.product_code}
+                        {product.__styleSizeCount ? product.style_code : product.product_code}
                       </td>
                       <td className="px-2 py-1.5 font-medium text-slate-900">
                         {product.product_name}
+                        {product.__styleSizeCount ? (
+                          <span className="ml-1 text-xs font-normal text-slate-500">Choose size</span>
+                        ) : null}
                       </td>
                       <td className="px-2 py-1.5 text-right tabular-nums font-bold">
-                        {Number(price).toLocaleString()}
+                        {product.__styleSizeCount ? "Choose size" : Number(price).toLocaleString()}
                       </td>
                       {showShopStock ? (
                         <td className="px-2 py-1.5 text-right tabular-nums text-slate-600">
-                          {formatStockQty(productStockAtLocation(product, "shop"), product)}
+                          {product.__styleSizeCount ? "—" : formatStockQty(productStockAtLocation(product, "shop"), product)}
                         </td>
                       ) : null}
                       {showStoreStock ? (
                         <td className="px-2 py-1.5 text-right tabular-nums text-slate-600">
-                          {formatStockQty(productStockAtLocation(product, "store"), product)}
+                          {product.__styleSizeCount ? "—" : formatStockQty(productStockAtLocation(product, "store"), product)}
                         </td>
                       ) : null}
                     </tr>

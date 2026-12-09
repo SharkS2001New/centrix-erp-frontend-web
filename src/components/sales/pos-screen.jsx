@@ -8836,7 +8836,7 @@ export function PosScreen({ standalone = false }) {
     );
     setLineForm({
       product_code: parkCode,
-      description: product.product_name ?? "",
+      description: saleLineProductName(product) ?? product.product_name ?? "",
       package: shellPriced.retailPackageOnly
         ? shellPriced.packagingLabel
         : product.uom
@@ -12385,7 +12385,8 @@ export function PosScreen({ standalone = false }) {
             ).displayUnitPrice;
       setLineForm({
         product_code: line.product_code,
-        description: line.product_name ?? product.product_name ?? "",
+        description:
+          saleLineProductName(line) ?? saleLineProductName(product) ?? product.product_name ?? "",
         package: line.uom ?? "",
         quantity: entryQty,
         retail_measure_level: line.retail_measure_level ?? "full",

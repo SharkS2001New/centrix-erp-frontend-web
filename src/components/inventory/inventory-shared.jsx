@@ -5,6 +5,7 @@ import { TabFormPageHeader } from "@/components/layout/tab-form-exit-button";
 import { workspaceCardClassName } from "@/components/catalog/catalog-shared";
 import { formatOrgCurrency, formatOrgCurrencyCompact } from "@/lib/format";
 import { GENERAL_DEFAULTS } from "@/lib/general-settings";
+import { productDisplayName as catalogueProductDisplayName } from "@/lib/catalog-mode";
 import {
   baseToDisplayQty,
   displayToBaseQty,
@@ -240,17 +241,13 @@ export function ProductCodeLink({ code }) {
 
 /** Resolve a human-readable product label from an API row and optional catalog map. */
 export function productDisplayName(row, productByCode) {
-  const fromRow = row?.product?.product_name?.trim();
-  if (fromRow) return fromRow;
-
   const code = row?.product_code;
-  const fromMap = code ? productByCode?.get?.(code)?.product_name?.trim() : "";
-  if (fromMap) return fromMap;
-
-  const legacy = row?.product_name?.trim();
-  if (legacy) return legacy;
-
-  return code ?? "—";
+  const hasName =
+    row?.product?.product_name ||
+    productByCode?.get?.(String(code ?? ""))?.product_name ||
+    row?.product_name;
+  if (!hasName && !code) return "—";
+  return catalogueProductDisplayName(row, productByCode) || "—";
 }
 
 export function formatReceiptDate(value) {

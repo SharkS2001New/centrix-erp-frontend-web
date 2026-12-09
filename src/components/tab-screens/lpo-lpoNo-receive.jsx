@@ -7,10 +7,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { apiRequest, ApiError } from "@/lib/api";
+import { fetchProductsByCodesCached } from "@/lib/catalog-cache";
 import { useAuth } from "@/contexts/auth-context";
 import { useTabAwareDataLoad } from "@/contexts/tab-pane-activity-context";
 import { fetchUomsCached } from "@/lib/reference-data-cache";
 import { formatShortDate, inputClassName } from "@/components/catalog/catalog-shared";
+import { productDisplayName } from "@/components/inventory/inventory-shared";
 import {
   ReadonlyHierarchyQty,
   StockTakeCountInputs,
@@ -64,6 +66,7 @@ export function LpoLpoNoReceiveScreen() {
   const lpoNo = params.lpoNo;
 
   const [data, setData] = useState(null);
+  const [products, setProducts] = useState([]);
   const [uoms, setUoms] = useState([]);
   const [receiveCounts, setReceiveCounts] = useState({});
   const [lineUnitCosts, setLineUnitCosts] = useState({});
@@ -75,6 +78,10 @@ export function LpoLpoNoReceiveScreen() {
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState(null);
   const { uomById } = useInventoryCatalogMaps(uoms);
+  const productByCode = useMemo(
+    () => new Map(products.map((product) => [String(product.product_code), product])),
+    [products],
+  );
 
   const draftValue = useMemo(
     () => ({ receiveCounts, lineUnitCosts, selectedInvoiceId }),
@@ -158,8 +165,15 @@ export function LpoLpoNoReceiveScreen() {
         apiRequest(`/lpo-mst/${lpoNo}/summary`),
         fetchUomsCached(user?.organization_id),
       ]);
+      const productCodes = (res.lines ?? []).map((line) => line.product_code).filter(Boolean);
+      const catalogProducts = await fetchProductsByCodesCached(
+        user?.organization_id,
+        productCodes,
+        { status: "all" },
+      );
       const uomList = uomsData ?? [];
       setUoms(uomList);
+      setProducts(catalogProducts);
       setData(res);
       setLineUnitCosts(buildInitialLineUnitCosts(res.lines));
       const uomMap = new Map(uomList.map((u) => [u.id, u]));
@@ -178,6 +192,7 @@ export function LpoLpoNoReceiveScreen() {
       }
     } catch (e) {
       notifyError(e instanceof Error ? e.message : "Failed to load LPO");
+      setProducts([]);
     } finally {
       setLoading(false);
     }
@@ -497,7 +512,7 @@ export function LpoLpoNoReceiveScreen() {
                         className={`border-b border-slate-100 ${!canReceive ? "bg-slate-50/80" : ""}`}
                       >
                         <td className="py-3 pr-3 align-top font-medium text-slate-900">
-                          {line.product_name}
+                          {productDisplayName(line, productByCode)}
                           <p className="text-sm font-normal text-slate-500">{line.product_code}</p>
                         </td>
                         <td className="py-3 pr-3 text-right align-top tabular-nums">

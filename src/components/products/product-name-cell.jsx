@@ -12,6 +12,7 @@ import {
   productHasPhoto,
 } from "@/lib/download-product-image";
 import { notifyError } from "@/lib/notify";
+import { productDisplayName } from "@/lib/catalog-mode";
 
 function PhotoPlaceholderIcon({ className = "h-4 w-4" }) {
   return (
@@ -106,10 +107,7 @@ export function ProductPhotoThumb({
 }
 
 export function ProductNameCell({ product, showPhoto = false, deleted = false }) {
-  const sizeLabel = String(product?.size_label ?? "").trim();
-  const title = sizeLabel
-    ? `${product.product_name} · Size ${sizeLabel}`
-    : product.product_name;
+  const title = productDisplayName(product);
 
   return (
     <div className={`flex min-w-0 items-start ${showPhoto ? "gap-2.5" : ""}`}>

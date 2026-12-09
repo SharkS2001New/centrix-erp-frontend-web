@@ -7,17 +7,18 @@ import {
   searchProductCatalogCached,
 } from "@/lib/catalog-cache";
 import { inputClassName } from "@/components/catalog/catalog-shared";
+import { productDisplayName } from "@/lib/catalog-mode";
 
 /** Stable default so excludeCodes=[] does not recreate filtered results every render. */
 const EMPTY_EXCLUDE_CODES = Object.freeze([]);
 
 function displayLabel(p) {
-  const name = p?.product_name?.trim();
+  const name = productDisplayName(p);
   const code = p?.product_code ?? "";
-  if (name && name !== code) {
+  if (p?.product_name?.trim() && p.product_name.trim() !== code) {
     return `${name} (${code})`;
   }
-  return code || name || "";
+  return name || code || "";
 }
 
 /**

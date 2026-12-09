@@ -9,6 +9,7 @@ import { TABLE_ROW_CHECKBOX_CLASS } from "@/components/catalog/table-row-selecti
 import { formatMixedStockDisplay } from "@/lib/stock-uom";
 import { productStockAtLocation } from "@/lib/pos-stock";
 import { availableStockLocations } from "@/lib/inventory-settings";
+import { productDisplayName } from "@/lib/catalog-mode";
 import { enrichProductForLpo } from "./lpo-product-utils";
 
 function formatStock(baseQty, product) {
@@ -301,7 +302,7 @@ export function LpoProductSearchPanel({
                         </td>
                       ) : null}
                       <td className="px-2 py-2 font-medium">
-                        {product.product_name}
+                        {productDisplayName(product)}
                         <span className="theme-subtext mt-0.5 block font-mono text-[10px] font-normal">
                           {product.product_code}
                         </span>

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { inputClassName } from "@/components/catalog/catalog-shared";
 import { LpoProductSearchPanel } from "@/components/lpo/lpo-product-search-panel";
 import { lineFromEnrichedProduct } from "@/components/lpo/lpo-product-utils";
+import { productDisplayName } from "@/lib/catalog-mode";
 
 /**
  * LPO-style product search + lines table for inventory forms.
@@ -136,7 +137,7 @@ export function InventoryProductLines({
                       }`}
                     >
                       <td className="px-3 py-2">
-                        <span className="font-medium text-slate-900">{line.product_name}</span>
+                        <span className="font-medium text-slate-900">{productDisplayName(line)}</span>
                         <span className="block font-mono text-[10px] text-slate-500">
                           {line.product_code}
                         </span>

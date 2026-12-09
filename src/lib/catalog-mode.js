@@ -100,11 +100,23 @@ export function isStyleSizeCatalogue(capabilities, organization = null) {
 
 /**
  * Receipt / cart / report label: "Fleece Jacket · Size 24".
- * @param {{ product_name?: string, size_label?: string|null, style_code?: string|null }} product
+ * @param {{ product_name?: string, size_label?: string|null, style_code?: string|null, product_code?: string, product?: object }} product
+ * @param {Map<string, object>|null} productByCode
  */
-export function productDisplayName(product) {
-  const name = String(product?.product_name ?? "").trim() || "Product";
-  const size = String(product?.size_label ?? "").trim();
+export function productDisplayName(product, productByCode = null) {
+  const nested = product?.product && typeof product.product === "object" ? product.product : null;
+  const catalogProduct = productByCode?.get?.(String(product?.product_code ?? "")) ?? null;
+  const name =
+    String(
+      product?.product_name ??
+        nested?.product_name ??
+        catalogProduct?.product_name ??
+        product?.product_code ??
+        "",
+    ).trim() || "Product";
+  const size = String(
+    product?.size_label ?? nested?.size_label ?? catalogProduct?.size_label ?? "",
+  ).trim();
   if (!size || name.includes(`Size ${size}`)) return name;
   return `${name} · Size ${size}`;
 }

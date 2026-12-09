@@ -14,7 +14,21 @@ import {
   saleLinePackQtyForDiscount,
   saleLineEntryQtyToBase,
   saleLineUom,
+  saleLineProductName,
 } from "@/lib/sale-line-items";
+
+describe("sized sale line labels", () => {
+  it("shows the selected size in parentheses on cart and receipt labels", () => {
+    expect(
+      saleLineProductName({
+        product_name: "Dress",
+        style_code: "DRESS",
+        size_label: "25",
+      }),
+    ).toBe("Dress (Size 25)");
+    expect(saleLineProductName({ product_name: "Dress" })).toBe("Dress");
+  });
+});
 
 describe("groupMixtureSaleLinesForDisplay", () => {
   it("shows grouped components as one priced mixture without changing component data", () => {

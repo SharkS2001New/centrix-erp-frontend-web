@@ -57,6 +57,12 @@ describe("style & size catalogue helpers", () => {
       "Fleece Jacket · Size 24",
     );
     expect(productDisplayName({ product_name: "Beard oil" })).toBe("Beard oil");
+    expect(
+      productDisplayName(
+        { product_code: "FJ-26", product_name: "Fleece Jacket" },
+        new Map([["FJ-26", { product_name: "Fleece Jacket", size_label: "26" }]]),
+      ),
+    ).toBe("Fleece Jacket · Size 26");
   });
 
   it("formats report product labels from flat and nested rows", () => {

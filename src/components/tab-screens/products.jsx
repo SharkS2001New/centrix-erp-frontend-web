@@ -188,6 +188,15 @@ function locationStockStatus(qty, reorderPoint) {
   return "in_stock";
 }
 
+function sameProductValue(products, getValue) {
+  const first = getValue(products[0]);
+  return products.every((product) => String(getValue(product) ?? "") === String(first ?? ""));
+}
+
+function commonProductLabel(products, getValue, formatValue = (value) => String(value ?? "—")) {
+  return sameProductValue(products, getValue) ? formatValue(getValue(products[0])) : "Varies";
+}
+
 function vatTreatment(vat) {
   if (!vat) return "—";
   const rate = Number(vat.vat_percentage ?? 0);
@@ -400,7 +409,6 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const [collapsed, setCollapsed] = useState(new Set());
   const [visibleColumnIds, setVisibleColumnIds] = useState(() => defaultVisibleColumnIds());
   const [columnsOpen, setColumnsOpen] = useState(false);
-  const [styleCollapsed, setStyleCollapsed] = useState(new Set());
 
   const effectiveStockBranchId = useMemo(() => {
     if (globalBranchId) return Number(globalBranchId);
@@ -1009,19 +1017,6 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     return collapsed.has(key);
   }
 
-  function toggleStyleSection(key) {
-    setStyleCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }
-
-  function isStyleCollapsed(key) {
-    return styleCollapsed.has(key);
-  }
-
   function toggleColumn(id) {
     const col = PRODUCT_COLUMNS.find((c) => c.id === id);
     if (!col || col.required) return;
@@ -1514,9 +1509,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
                       hotelCatalogue={hotelCatalogue}
                       showProductImages={showProductImages}
                       kraFailedCodes={kraFailedCodeSet}
-                      styleSizeCatalogue={styleSizeCatalogue}
-                      isStyleCollapsed={isStyleCollapsed}
-                      onToggleStyleSection={toggleStyleSection}
+                      styleSizeCatalogue={styleSizeCatalogue && !deletedMode}
                     />
                   ))
                 )}
@@ -1655,8 +1648,6 @@ function CategoryGroup({
   showProductImages = false,
   kraFailedCodes = null,
   styleSizeCatalogue = false,
-  isStyleCollapsed = null,
-  onToggleStyleSection = null,
 }) {
   const categoryKey = `category:${categoryName}`;
   const categoryCollapsed = isCollapsed(categoryKey);
@@ -1684,10 +1675,10 @@ function CategoryGroup({
       )}
       {!categoryCollapsed &&
         [...subMap.entries()].flatMap(([subName, items]) => {
-          const renderRow = (p, display = p) => (
+          const renderRow = (p, styleSizeChild = false) => (
             <ProductRow
               key={p.product_code}
-              product={display}
+              product={p}
               selectionEnabled={selectionEnabled}
               checked={selected.has(String(p.product_code))}
               onToggle={() => onToggle(p.product_code)}
@@ -1700,45 +1691,130 @@ function CategoryGroup({
               deletedMode={deletedMode}
               hotelCatalogue={hotelCatalogue}
               showProductImages={showProductImages}
+              styleSizeChild={styleSizeChild}
               kraUploadFailed={Boolean(kraFailedCodes?.has(String(p.product_code)))}
             />
           );
           if (!groupSizes) return items.map((p) => renderRow(p));
 
-          const byStyle = new Map();
-          for (const p of items) {
-            const key = String(p.style_code || p.product_name || p.product_code).toLowerCase();
-            if (!byStyle.has(key)) byStyle.set(key, []);
-            byStyle.get(key).push(p);
-          }
-          return [...byStyle.entries()].flatMap(([styleKey, sizes]) => {
+          return groupProductsByStyle(items).flatMap(({ key: styleKey, products: sizes }) => {
             if (sizes.length < 2 || !sizes.every((p) => p.size_label)) {
               return sizes.map((p) => renderRow(p));
             }
             const groupKey = `style:${categoryName}:${subName}:${styleKey}`;
             const expanded = !isCollapsed(groupKey);
-            const totalStock = sizes.reduce(
-              (n, p) => n + Number(p.shop_qty ?? 0) + Number(p.store_qty ?? 0),
-              0,
+            const orderedSizes = [...sizes].sort((a, b) =>
+              String(a.size_label).localeCompare(String(b.size_label), undefined, {
+                numeric: true,
+                sensitivity: "base",
+              }),
+            );
+            const shopQty = sizes.reduce((n, p) => n + Number(p.shop_qty ?? 0), 0);
+            const storeQty = sizes.reduce((n, p) => n + Number(p.store_qty ?? 0), 0);
+            const managed = sizes.some((p) => p.manage_stock !== false && p.manage_stock !== 0);
+            const summaryProduct = {
+              ...sizes[0],
+              shop_qty: managed ? shopQty : null,
+              store_qty: managed ? storeQty : null,
+              shop_stock_status: locationStockStatus(shopQty, sizes[0].effective_reorder_point),
+              store_stock_status: locationStockStatus(storeQty, sizes[0].effective_reorder_point),
+            };
+            const latestProduct = sizes.reduce((latest, product) =>
+              new Date(product.audit_date ?? 0) > new Date(latest.audit_date ?? 0) ? product : latest,
             );
             return [
-              <tr key={groupKey} className={`${TABLE_BODY_ROW_CLASS} bg-[var(--theme-surface)]`}>
-                <td colSpan={tableColCount} className="px-4 py-2.5">
-                  <button
-                    type="button"
-                    onClick={() => onToggleSection(groupKey)}
-                    className="theme-heading flex w-full items-center gap-2 text-left text-sm font-semibold"
-                  >
-                    <ChevronToggle expanded={expanded} />
-                    {sizes[0].product_name}
-                    <span className="theme-subtext text-xs font-normal">
-                      ({sizes.length} sizes · {formatQty(totalStock)} in stock)
-                    </span>
-                  </button>
-                </td>
+              <tr key={groupKey} className={`${TABLE_BODY_ROW_CLASS} bg-[var(--theme-surface-muted)]`}>
+                {selectionEnabled ? <td className="w-10 px-3 py-3" /> : null}
+                {visibleColumns.map((col) => (
+                  <td key={col.id} className={`px-3 py-3 ${alignClass(col.align)}`}>
+                    {col.id === "product" ? (
+                      <div>
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          onClick={() => onToggleSection(groupKey)}
+                          className="theme-heading inline-flex items-center gap-2 text-left text-sm font-semibold"
+                        >
+                          <ChevronToggle expanded={expanded} />
+                          {sizes[0].product_name}
+                          <span className="theme-subtext text-xs font-normal">
+                            ({sizes.length} sizes)
+                          </span>
+                        </button>
+                        <p className="theme-subtext ml-6 mt-0.5 text-xs">
+                          {formatQty(shopQty + storeQty)} total available across sizes
+                        </p>
+                      </div>
+                    ) : col.id === "unit_price" ? (
+                      <span className="theme-text-muted">
+                        {commonProductLabel(
+                          sizes,
+                          (product) =>
+                            productSellByAmountPriceLabel(product) ||
+                            formatMoneyAmount(product.unit_price),
+                        )}
+                      </span>
+                    ) : col.id === "cost_price" ? (
+                      <span className="theme-text-muted">
+                        {commonProductLabel(sizes, (product) =>
+                          formatMoneyAmount(product.last_cost_price),
+                        )}
+                      </span>
+                    ) : col.id === "discount" ? (
+                      <span className="theme-text-muted">
+                        {commonProductLabel(sizes, formatDiscount)}
+                      </span>
+                    ) : col.id === "shop" || col.id === "store" ? (
+                      renderProductCell(
+                        summaryProduct,
+                        col.id,
+                        undefined,
+                        hotelCatalogue,
+                        false,
+                        showProductImages,
+                      )
+                    ) : col.id === "actions" ? null : col.id === "branch" ? (
+                      commonProductLabel(sizes, (product) =>
+                        product.branch_id ? product.branch_name || "—" : "Unassigned",
+                      )
+                    ) : col.id === "weight" ? (
+                      commonProductLabel(sizes, (product) =>
+                        product.display_weight == null
+                          ? "—"
+                          : `${formatQty(product.display_weight)} kg`,
+                      )
+                    ) : col.id === "reorder" ? (
+                      sameProductValue(sizes, (product) => product.effective_reorder_point) ? (
+                        renderProductCell(summaryProduct, col.id)
+                      ) : (
+                        "Varies"
+                      )
+                    ) : col.id === "supplier" ? (
+                      commonProductLabel(sizes, (product) => product.supplier_name)
+                    ) : col.id === "vat" ? (
+                      sameProductValue(sizes, (product) => product.vat_treatment) ? (
+                        renderProductCell(summaryProduct, col.id)
+                      ) : (
+                        "Varies"
+                      )
+                    ) : col.id === "pricing" ? (
+                      sameProductValue(sizes, (product) =>
+                        `${product.pricing}:${product.menu_channels_label}`,
+                      ) ? (
+                        renderProductCell(summaryProduct, col.id)
+                      ) : (
+                        "Varies"
+                      )
+                    ) : col.id === "updated" ? (
+                      renderProductCell(latestProduct, col.id)
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                ))}
               </tr>,
               ...(expanded
-                ? sizes.map((p) => renderRow(p, { ...p, product_name: `Size ${p.size_label}` }))
+                ? orderedSizes.map((p) => renderRow(p, true))
                 : []),
             ];
           });
@@ -1762,6 +1838,7 @@ function ProductRow({
   hotelCatalogue = false,
   showProductImages = false,
   kraUploadFailed = false,
+  styleSizeChild = false,
 }) {
   return (
     <tr className={`${TABLE_BODY_ROW_CLASS} bg-[var(--theme-surface)]`}>
@@ -1827,6 +1904,7 @@ function ProductRow({
               hotelCatalogue,
               kraUploadFailed,
               showProductImages,
+              styleSizeChild,
             )
           )}
         </td>
@@ -1842,11 +1920,27 @@ function renderProductCell(
   hotelCatalogue = false,
   kraUploadFailed = false,
   showProductImages = false,
+  styleSizeChild = false,
 ) {
   switch (columnId) {
     case "product":
+      if (styleSizeChild) {
+        return (
+          <div className="pl-6">
+            <Link
+              href={`/products/${encodeURIComponent(product.product_code)}`}
+              className="theme-link pl-6 text-sm font-medium"
+            >
+              Size {product.size_label}
+            </Link>
+            <span className="theme-subtext mt-0.5 block font-mono text-xs">
+              {product.product_code}
+            </span>
+          </div>
+        );
+      }
       return (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={`flex flex-wrap items-center gap-2 ${styleSizeChild ? "pl-6" : ""}`}>
           <ProductNameCell
             product={product}
             showPhoto={showProductImages}

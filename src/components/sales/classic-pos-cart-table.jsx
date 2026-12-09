@@ -2,6 +2,7 @@
 
 import { isPosClassicAltShortcut, isPosFunctionKeyEvent } from "@/lib/pos-keyboard-shortcuts";
 import { cartLineMatchesRef, cartLineRef } from "@/lib/pos-cart-merge";
+import { saleLineProductLabel } from "@/lib/sale-line-items";
 import { TABLE_ROW_CHECKBOX_CLASS } from "@/components/catalog/table-row-selection";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -625,7 +626,7 @@ export function ClassicPosCartTable({
                     swapLinePreview.productName
                   ) : (
                     <>
-                      <div>{line.product_name}</div>
+                      <div>{saleLineProductLabel(line)}</div>
                       {line.serial_unit?.imei ? (
                         <small className="text-slate-500">
                           IMEI: {line.serial_unit.imei}

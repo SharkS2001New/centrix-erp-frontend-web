@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest, ApiError } from "@/lib/api";
+import { fetchProductsByCodesCached } from "@/lib/catalog-cache";
 import { fetchUomsCached, fetchSuppliersCached } from "@/lib/reference-data-cache";
 import { useAuth } from "@/contexts/auth-context";
 import { useBranchScope } from "@/hooks/use-branch-scope";
@@ -16,7 +17,7 @@ import { ProductSearchSelect } from "@/components/catalog/product-search-select"
 import { formatPackagingLabel } from "@/components/lpo/lpo-product-utils";
 import { lpoRowDisplayNumber } from "@/components/lpo/lpo-shared";
 import { displayToBaseQty } from "@/lib/stock-uom";
-import { formatQty } from "@/components/inventory/inventory-shared";
+import { formatQty, productDisplayName } from "@/components/inventory/inventory-shared";
 import { countImeiDevices, parseImeiRows } from "@/lib/serialized-imei-import";
 import {
   packQtyFromReceiveBase,
@@ -27,9 +28,11 @@ import {
   availableStockLocations,
   defaultStockLocation,
 } from "@/lib/inventory-settings";
+import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
 
 export function ReceiveStockDrawer({ open, onClose, onSaved }) {
-  const { user, capabilities } = useAuth();
+  const { user, capabilities, organization } = useAuth();
+  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
   const { branches, effectiveBranchId, showBranchFilter } = useBranchScope();
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const defaultLocation = defaultStockLocation(
@@ -50,6 +53,7 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
   const [uoms, setUoms] = useState([]);
   const [lpoOptions, setLpoOptions] = useState([]);
   const [lpoData, setLpoData] = useState(null);
+  const [products, setProducts] = useState([]);
   const [receiveQty, setReceiveQty] = useState({});
   const [serialRowsByLine, setSerialRowsByLine] = useState({});
   const [manualSerialText, setManualSerialText] = useState("");
@@ -95,6 +99,10 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
   }, [open, user?.organization_id]);
 
   const uomById = useMemo(() => new Map(uoms.map((u) => [u.id, u])), [uoms]);
+  const productByCode = useMemo(
+    () => new Map(products.map((product) => [String(product.product_code), product])),
+    [products],
+  );
 
   const manualProduct = useMemo(() => {
     if (!form.product_code || !selectedProduct) return null;
@@ -117,6 +125,7 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
   const loadLpo = useCallback(async (lpoNo) => {
     if (!lpoNo) {
       setLpoData(null);
+      setProducts([]);
       setReceiveQty({});
       setSerialRowsByLine({});
       return;
@@ -125,7 +134,14 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
     setError(null);
     try {
       const res = await apiRequest(`/lpo-mst/${lpoNo}/summary`);
+      const productCodes = (res.lines ?? []).map((line) => line.product_code).filter(Boolean);
+      const catalogProducts = await fetchProductsByCodesCached(
+        user?.organization_id,
+        productCodes,
+        { status: "all" },
+      );
       setLpoData(res);
+      setProducts(catalogProducts);
       const initial = {};
       const serialInitial = {};
       for (const line of res.lines ?? []) {
@@ -137,10 +153,11 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load LPO");
       setLpoData(null);
+      setProducts([]);
     } finally {
       setLoadingLpo(false);
     }
-  }, []);
+  }, [user?.organization_id]);
 
   useEffect(() => {
     if (open && mode === "lpo" && form.lpo_no) {
@@ -162,6 +179,7 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
     });
     setSelectedProduct(null);
     setLpoData(null);
+    setProducts([]);
     setReceiveQty({});
     setSerialRowsByLine({});
     setManualSerialText("");
@@ -374,6 +392,12 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
         </button>
       </div>
 
+      {styleSizeCatalogue ? (
+        <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+          Receive sized products by size. Each size is a separate SKU with its own quantity and stock.
+        </p>
+      ) : null}
+
       {mode === "lpo" ? (
         <form onSubmit={submitLpo} className="space-y-4">
           {error ? (
@@ -460,7 +484,9 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
                   <li key={line.id} className="space-y-3 px-3 py-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-slate-900">{line.product_name}</p>
+                        <p className="text-sm font-medium text-slate-900">
+                          {productDisplayName(line, productByCode)}
+                        </p>
                         <p className="text-xs text-slate-500">
                           Ordered {formatQty(line.ordered_qty)} {line.package_name || line.uom} · Received{" "}
                           {formatQty(line.received_qty ?? 0)}

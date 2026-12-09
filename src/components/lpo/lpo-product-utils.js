@@ -173,6 +173,8 @@ export function lineFromEnrichedProduct(product) {
   return {
     product_code: product.product_code,
     product_name: product.product_name ?? product.product_code,
+    style_code: product.style_code ?? null,
+    size_label: product.size_label ?? null,
     packaging_label: product.packaging_label ?? formatLpoPackagingLabel(uom),
     conversion_factor: Number(product.conversion_factor ?? uom?.conversion_factor ?? 1),
     package_name: packName,

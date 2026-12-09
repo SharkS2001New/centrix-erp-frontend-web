@@ -183,7 +183,7 @@ function withSizeLabel(name, sizeLabel) {
   const size = String(sizeLabel ?? "").trim();
   if (!name || !size) return name;
   if (String(name).includes(`Size ${size}`)) return name;
-  return `${name} · Size ${size}`;
+  return `${name} (Size ${size})`;
 }
 
 /** Product display name from nested API relation, flat line fields, or a code → product map. */
