@@ -104,7 +104,7 @@ const MENU_SAMPLE_ROW = [
   "true",
 ];
 
-/** Notebook-style sample: same product name, one row per size, stock per size. */
+/** Notebook-style sample: product row first, then one row per size with its stock. */
 const STYLE_SIZE_SAMPLE_HEADERS = [
   "product_name",
   "size_label",
@@ -123,11 +123,63 @@ const STYLE_SIZE_SAMPLE_HEADERS = [
 ];
 
 const STYLE_SIZE_SAMPLE_ROWS = [
-  ["Fleece Jacket", "24", "FLEECE", "Uniforms", "Jackets", "Piece", "2500", "1800", "4", "0", "2", "Nairobi Uniforms", "A", "true"],
-  ["Fleece Jacket", "26", "FLEECE", "Uniforms", "Jackets", "Piece", "2500", "1800", "5", "0", "2", "Nairobi Uniforms", "A", "true"],
-  ["Track suits", "22", "TRACK", "Uniforms", "Tracksuits", "Piece", "3200", "2200", "1", "0", "1", "Nairobi Uniforms", "A", "true"],
-  ["Track suits", "24", "TRACK", "Uniforms", "Tracksuits", "Piece", "3200", "2200", "3", "0", "1", "Nairobi Uniforms", "A", "true"],
+  ["Product 1", "", "PROD1", "Uniforms", "Jackets", "Piece", "2500", "1800", "", "", "2", "Nairobi Uniforms", "A", "true"],
+  ["", "24", "", "", "", "", "", "", "4", "0", "", "", "", ""],
+  ["", "26", "", "", "", "", "", "", "5", "0", "", "", "", ""],
+  ["Product 2", "", "PROD2", "Uniforms", "Tracksuits", "Piece", "3200", "2200", "", "", "1", "Nairobi Uniforms", "A", "true"],
+  ["", "22", "", "", "", "", "", "", "1", "0", "", "", "", ""],
+  ["", "24", "", "", "", "", "", "", "3", "0", "", "", "", ""],
 ];
+
+/**
+ * Expands the "product row, then size rows below" layout: size rows with a blank
+ * product name inherit blank cells from the product row above; the size-less
+ * product row itself is dropped. Rows already carrying a name and size pass through.
+ */
+function expandStyleSizeGroupedRows(rows) {
+  const isBlank = (v) => String(v ?? "").trim() === "";
+  const sizeOf = (r) => r.size_label ?? r.size;
+  const out = [];
+  let parent = null;
+  let parentUsed = false;
+  const flushParent = () => {
+    if (parent && !parentUsed) out.push(parent);
+    parent = null;
+  };
+  for (const row of rows ?? []) {
+    if (!row || typeof row !== "object") {
+      out.push(row);
+      continue;
+    }
+    const empty = Object.values(row).every(isBlank);
+    if (empty) continue;
+    if (!isBlank(row.product_name) && isBlank(sizeOf(row))) {
+      flushParent();
+      parent = row;
+      parentUsed = false;
+      continue;
+    }
+    if (isBlank(row.product_name) && isBlank(row.product_code) && parent && !isBlank(sizeOf(row))) {
+      const merged = { ...row };
+      for (const [key, value] of Object.entries(parent)) {
+        if (isBlank(merged[key]) && !isBlank(value) && key !== "stock_in_shop" && key !== "stock_in_store" && key !== "product_code") {
+          merged[key] = value;
+        }
+      }
+      // Each size needs its own SKU, so the product's code becomes the style prefix.
+      if (isBlank(merged.style_code) && isBlank(merged.style) && !isBlank(parent.product_code)) {
+        merged.style_code = parent.product_code;
+      }
+      parentUsed = true;
+      out.push(merged);
+      continue;
+    }
+    flushParent();
+    out.push(row);
+  }
+  flushParent();
+  return out;
+}
 
 function productSampleImportData(includeShelfLocation, hotelCatalogue = false, styleSizeCatalogue = false) {
   if (hotelCatalogue) {
@@ -466,7 +518,7 @@ function ImportModal({
       }
 
       const { rows: normalizedRows, failures: prepFailures } = prepareImportRows({
-        rows,
+        rows: styleSizeCatalogue ? expandStyleSizeGroupedRows(rows) : rows,
         mapRow: (row) => {
           if (!row.product_code && !row.product_name) return null;
           const body = normalizeRow(row, branchId);
@@ -547,7 +599,7 @@ function ImportModal({
             : hotelCatalogue
               ? "Upload a CSV or Excel file. Outlet and storeroom columns are in base units (same as the database)."
               : styleSizeCatalogue
-                ? "Style & size catalogue: use one size per row, or separate multiple sizes with commas, semicolons, or |. Each size becomes its own SKU; stock quantities are copied to each size. Download the sample for the notebook layout."
+                ? "Style & size catalogue: put the product on one row, then each size on the rows below with its stock (leave the product name blank). Each size becomes its own SKU with its own stock. Download the sample for the layout."
                 : "Upload a CSV or Excel file. Products and opening stock will be assigned to the selected branch."}
         </p>
         {allowBranchAssignment ? (

@@ -58,6 +58,7 @@ import {
   isStyleSizeCatalogue,
   productImagesEnabled,
   retailCatalogueListCopy,
+  groupProductsByStyle,
 } from "@/lib/catalog-mode";
 import { useTabAwareDataLoad } from "@/contexts/tab-pane-activity-context";
 import { loadReferenceDataPhased } from "@/lib/paginated-fetch";
@@ -399,6 +400,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const [collapsed, setCollapsed] = useState(new Set());
   const [visibleColumnIds, setVisibleColumnIds] = useState(() => defaultVisibleColumnIds());
   const [columnsOpen, setColumnsOpen] = useState(false);
+  const [styleCollapsed, setStyleCollapsed] = useState(new Set());
 
   const effectiveStockBranchId = useMemo(() => {
     if (globalBranchId) return Number(globalBranchId);
@@ -1007,6 +1009,19 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     return collapsed.has(key);
   }
 
+  function toggleStyleSection(key) {
+    setStyleCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function isStyleCollapsed(key) {
+    return styleCollapsed.has(key);
+  }
+
   function toggleColumn(id) {
     const col = PRODUCT_COLUMNS.find((c) => c.id === id);
     if (!col || col.required) return;
@@ -1499,6 +1514,9 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
                       hotelCatalogue={hotelCatalogue}
                       showProductImages={showProductImages}
                       kraFailedCodes={kraFailedCodeSet}
+                      styleSizeCatalogue={styleSizeCatalogue}
+                      isStyleCollapsed={isStyleCollapsed}
+                      onToggleStyleSection={toggleStyleSection}
                     />
                   ))
                 )}
@@ -1636,10 +1654,14 @@ function CategoryGroup({
   hotelCatalogue = false,
   showProductImages = false,
   kraFailedCodes = null,
+  styleSizeCatalogue = false,
+  isStyleCollapsed = null,
+  onToggleStyleSection = null,
 }) {
   const categoryKey = `category:${categoryName}`;
   const categoryCollapsed = isCollapsed(categoryKey);
   const productCount = [...subMap.values()].reduce((n, items) => n + items.length, 0);
+  const groupSizes = styleSizeCatalogue;
 
   return (
     <>
@@ -1661,11 +1683,11 @@ function CategoryGroup({
         </tr>
       )}
       {!categoryCollapsed &&
-        [...subMap.entries()].flatMap(([subName, items]) =>
-          items.map((p) => (
+        [...subMap.entries()].flatMap(([subName, items]) => {
+          const renderRow = (p, display = p) => (
             <ProductRow
               key={p.product_code}
-              product={p}
+              product={display}
               selectionEnabled={selectionEnabled}
               checked={selected.has(String(p.product_code))}
               onToggle={() => onToggle(p.product_code)}
@@ -1680,8 +1702,47 @@ function CategoryGroup({
               showProductImages={showProductImages}
               kraUploadFailed={Boolean(kraFailedCodes?.has(String(p.product_code)))}
             />
-          )),
-        )}
+          );
+          if (!groupSizes) return items.map((p) => renderRow(p));
+
+          const byStyle = new Map();
+          for (const p of items) {
+            const key = String(p.style_code || p.product_name || p.product_code).toLowerCase();
+            if (!byStyle.has(key)) byStyle.set(key, []);
+            byStyle.get(key).push(p);
+          }
+          return [...byStyle.entries()].flatMap(([styleKey, sizes]) => {
+            if (sizes.length < 2 || !sizes.every((p) => p.size_label)) {
+              return sizes.map((p) => renderRow(p));
+            }
+            const groupKey = `style:${categoryName}:${subName}:${styleKey}`;
+            const expanded = !isCollapsed(groupKey);
+            const totalStock = sizes.reduce(
+              (n, p) => n + Number(p.shop_qty ?? 0) + Number(p.store_qty ?? 0),
+              0,
+            );
+            return [
+              <tr key={groupKey} className={`${TABLE_BODY_ROW_CLASS} bg-[var(--theme-surface)]`}>
+                <td colSpan={tableColCount} className="px-4 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onToggleSection(groupKey)}
+                    className="theme-heading flex w-full items-center gap-2 text-left text-sm font-semibold"
+                  >
+                    <ChevronToggle expanded={expanded} />
+                    {sizes[0].product_name}
+                    <span className="theme-subtext text-xs font-normal">
+                      ({sizes.length} sizes · {formatQty(totalStock)} in stock)
+                    </span>
+                  </button>
+                </td>
+              </tr>,
+              ...(expanded
+                ? sizes.map((p) => renderRow(p, { ...p, product_name: `Size ${p.size_label}` }))
+                : []),
+            ];
+          });
+        })}
     </>
   );
 }
