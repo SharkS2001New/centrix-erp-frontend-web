@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { apiRequest } from "@/lib/api";
+import { useAuth } from "@/contexts/auth-context";
 import { useTabAwareDataLoad } from "@/contexts/tab-pane-activity-context";
 import { formatReportCell, formatReportKes } from "@/lib/reports/format";
 import { Field, inputClassName } from "@/components/catalog/catalog-shared";
@@ -35,6 +36,10 @@ function activityLabel(type) {
 }
 
 export function IntermediaryStatementScreen() {
+  const { capabilities } = useAuth();
+  const featureEnabled = Boolean(
+    capabilities?.module_settings?.sales?.sales_rep_stock_enabled,
+  );
   const searchParams = useSearchParams();
   const initialUserId = searchParams.get("user_id") ?? "";
   const initialBranchId = searchParams.get("branch_id") ?? "";
@@ -64,6 +69,12 @@ export function IntermediaryStatementScreen() {
   }, [initialBranchId, initialFrom, initialTo, initialUserId]);
 
   const loadStatement = useCallback(async () => {
+    if (!featureEnabled) {
+      setStatement(null);
+      setLoading(false);
+      setError("");
+      return;
+    }
     if (!applied.userId) {
       setStatement(null);
       setLoading(false);
@@ -89,7 +100,7 @@ export function IntermediaryStatementScreen() {
     } finally {
       setLoading(false);
     }
-  }, [applied]);
+  }, [applied, featureEnabled]);
 
   useTabAwareDataLoad(loadStatement);
 
@@ -130,6 +141,20 @@ export function IntermediaryStatementScreen() {
     ],
     [],
   );
+
+  if (!featureEnabled) {
+    return (
+      <ReportPageShell
+        section="Sales"
+        title="Intermediary Statement"
+        subtitle="Intermediary stock distribution is not enabled for this organization."
+      >
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          Intermediary stock distribution is not enabled for this organization.
+        </div>
+      </ReportPageShell>
+    );
+  }
 
   return (
     <ReportPageShell

@@ -68,6 +68,7 @@ function availableTotal(row, locations) {
 
 export function InventoryDashboardContent() {
   const { user, capabilities, isOrgWide } = useAuth();
+  const canViewStockValuation = Boolean(user?.is_admin || user?.is_super_admin);
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const serializedInventoryEnabled = isSerializedInventoryEnabled(capabilities);
   const singleLocation = availableLocations.length === 1 ? availableLocations[0] : null;
@@ -202,6 +203,12 @@ export function InventoryDashboardContent() {
       hint: "Zero on hand",
     },
   ].filter((item) => {
+    if (
+      ["shop_value", "store_value", "total_value"].includes(item.id) &&
+      !canViewStockValuation
+    ) {
+      return false;
+    }
     if (item.id === "shop_value") return availableLocations.includes("shop");
     if (item.id === "store_value") return availableLocations.includes("store");
     return true;
@@ -267,28 +274,32 @@ export function InventoryDashboardContent() {
                   <dt className="text-slate-500">Out of stock</dt>
                   <dd className="font-medium text-red-700">{inventoryValue.out}</dd>
                 </div>
-                <div className="flex justify-between gap-4 border-t border-slate-100 pt-3 dark:border-slate-800">
-                  {availableLocations.includes("shop") ? <dt className="text-slate-500">Shop value (converted qty × cost)</dt> : null}
-                  {availableLocations.includes("shop") ? (
-                    <dd className="font-medium tabular-nums text-slate-900 dark:text-slate-100">
-                      {inventoryValue.shop != null ? formatInventoryKes(inventoryValue.shop) : "—"}
-                    </dd>
-                  ) : null}
-                </div>
-                <div className="flex justify-between gap-4">
-                  {availableLocations.includes("store") ? <dt className="text-slate-500">Store value (converted qty × cost)</dt> : null}
-                  {availableLocations.includes("store") ? (
-                    <dd className="font-medium tabular-nums text-slate-900 dark:text-slate-100">
-                      {inventoryValue.store != null ? formatInventoryKes(inventoryValue.store) : "—"}
-                    </dd>
-                  ) : null}
-                </div>
-                <div className="flex justify-between gap-4 border-t border-slate-100 pt-3 dark:border-slate-800">
-                  <dt className="text-slate-500">Total stock value</dt>
-                  <dd className="font-semibold text-slate-900 dark:text-slate-100">
-                    {inventoryValue.total != null ? formatInventoryKes(inventoryValue.total) : "—"}
-                  </dd>
-                </div>
+                {canViewStockValuation ? (
+                  <>
+                    {availableLocations.includes("shop") ? (
+                      <div className="flex justify-between gap-4 border-t border-slate-100 pt-3 dark:border-slate-800">
+                        <dt className="text-slate-500">Shop value (converted qty × cost)</dt>
+                        <dd className="font-medium tabular-nums text-slate-900 dark:text-slate-100">
+                          {inventoryValue.shop != null ? formatInventoryKes(inventoryValue.shop) : "—"}
+                        </dd>
+                      </div>
+                    ) : null}
+                    {availableLocations.includes("store") ? (
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-slate-500">Store value (converted qty × cost)</dt>
+                        <dd className="font-medium tabular-nums text-slate-900 dark:text-slate-100">
+                          {inventoryValue.store != null ? formatInventoryKes(inventoryValue.store) : "—"}
+                        </dd>
+                      </div>
+                    ) : null}
+                    <div className="flex justify-between gap-4 border-t border-slate-100 pt-3 dark:border-slate-800">
+                      <dt className="text-slate-500">Total stock value</dt>
+                      <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                        {inventoryValue.total != null ? formatInventoryKes(inventoryValue.total) : "—"}
+                      </dd>
+                    </div>
+                  </>
+                ) : null}
               </dl>
             </DashboardPanel>
           </div>

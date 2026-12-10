@@ -45,6 +45,7 @@ describe("route-access", () => {
       ...baseCtx.capabilities,
       industry: "commerce",
       modules: { ...baseCtx.capabilities.modules, "inventory.reports": true },
+      module_settings: { sales: { sales_rep_stock_enabled: true } },
     };
     expect(pathBelongsToWorkspace("/reports/intermediary-statement", "backoffice")).toBe(true);
     expect(isBackofficePathDisabled("/reports/intermediary-statement", capabilities)).toBe(false);
@@ -67,6 +68,27 @@ describe("route-access", () => {
         ...baseCtx,
         capabilities: { ...capabilities, industry: "spa" },
       }, { workspaceId: "backoffice" }),
+    ).toBe(false);
+  });
+
+  it.each([
+    "/reports/intermediary-sales",
+    "/reports/intermediary-statement",
+    "/reports/sales-rep-stock-movements",
+  ])("denies %s when intermediary stock distribution is disabled", (path) => {
+    expect(
+      canAccessRoute(
+        path,
+        {
+          ...baseCtx,
+          capabilities: {
+            ...baseCtx.capabilities,
+            industry: "commerce",
+            module_settings: { sales: { sales_rep_stock_enabled: false } },
+          },
+        },
+        { workspaceId: "backoffice" },
+      ),
     ).toBe(false);
   });
 

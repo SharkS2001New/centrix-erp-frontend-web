@@ -10,6 +10,7 @@ import { formatMixedStockDisplay } from "@/lib/stock-uom";
 import { productStockAtLocation } from "@/lib/pos-stock";
 import { availableStockLocations } from "@/lib/inventory-settings";
 import {
+  groupProductSearchResults,
   isStyleSizeCatalogue,
   productDisplayName,
   styleSizePickerRequest,
@@ -66,6 +67,10 @@ export function LpoProductSearchPanel({
   const uomByIdRef = useRef(uomById);
   const vatByIdRef = useRef(vatById);
   const multiple = selectionMode === "multiple" && !styleSizeCatalogue;
+  const searchRows = useMemo(
+    () => groupProductSearchResults(results, styleSizeCatalogue),
+    [results, styleSizeCatalogue],
+  );
 
   useEffect(() => {
     uomByIdRef.current = uomById;
@@ -288,13 +293,14 @@ export function LpoProductSearchPanel({
                   </td>
                 </tr>
               ) : (
-                results.map((product) => {
+                searchRows.map((row) => {
+                  const product = row.product;
                   const selected = multiple
                     ? selectedCodes.has(product.product_code)
-                    : selectedCode === product.product_code;
+                    : row.productCodes.includes(selectedCode);
                   return (
                     <tr
-                      key={product.product_code}
+                      key={row.key}
                       onClick={() => toggleProductSelection(product.product_code)}
                       onDoubleClick={() => confirmSelect(product)}
                       className={`theme-table-body-row cursor-pointer border-b border-[var(--theme-border)] ${
@@ -314,19 +320,27 @@ export function LpoProductSearchPanel({
                         </td>
                       ) : null}
                       <td className="px-2 py-2 font-medium">
-                        {productDisplayName(product)}
-                        <span className="theme-subtext mt-0.5 block font-mono text-[10px] font-normal">
-                          {product.product_code}
-                        </span>
+                        {row.isStyleGroup
+                          ? product.product_name
+                          : productDisplayName(product)}
+                        {row.isStyleGroup ? null : (
+                          <span className="theme-subtext mt-0.5 block font-mono text-[10px] font-normal">
+                            {product.product_code}
+                          </span>
+                        )}
                       </td>
                       {availableLocations.includes("shop") ? (
                         <td className="theme-text-muted px-2 py-2 text-right">
-                          {formatStock(productStockAtLocation(product, "shop"), product)}
+                          {row.isStyleGroup
+                            ? "Choose size"
+                            : formatStock(productStockAtLocation(product, "shop"), product)}
                         </td>
                       ) : null}
                       {availableLocations.includes("store") ? (
                         <td className="theme-text-muted px-2 py-2 text-right">
-                          {formatStock(productStockAtLocation(product, "store"), product)}
+                          {row.isStyleGroup
+                            ? "Choose size"
+                            : formatStock(productStockAtLocation(product, "store"), product)}
                         </td>
                       ) : null}
                     </tr>

@@ -106,8 +106,8 @@ export const PosProductSearch = forwardRef(function PosProductSearch(
   const highlightCodeRef = useRef(null);
   const [menuBox, setMenuBox] = useState(null);
   const classic = variant === "classic";
-  const { capabilities } = useAuth();
-  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities);
+  const { capabilities, organization } = useAuth();
+  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
   const touchSearchKeypad = isPosTouchSearchKeypadEnabled(capabilities);
   const imeiOnlyMode = Boolean(
     capabilities?.module_settings?.sales?.serialized_inventory_enabled,

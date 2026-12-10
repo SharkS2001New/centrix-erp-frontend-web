@@ -600,8 +600,10 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
                 setForm((p) => ({ ...p, product_code: code }));
                 if (!code) setSelectedProduct(null);
               }}
-              onProductSelect={(product) => {
-                const pickerRequest = styleSizePickerRequest(product, styleSizeCatalogue);
+              onProductSelect={(product, options = {}) => {
+                const pickerRequest = options.sizeResolved
+                  ? null
+                  : styleSizePickerRequest(product, styleSizeCatalogue);
                 if (pickerRequest) {
                   setSelectedProduct(null);
                   setForm((p) => ({ ...p, product_code: "" }));

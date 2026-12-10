@@ -58,6 +58,7 @@ export function StyleSizePickerModal({
   styleCode,
   branchId = null,
   styleName = "",
+  excludeProductCodes = [],
   onClose,
   onSelect,
 }) {
@@ -66,6 +67,10 @@ export function StyleSizePickerModal({
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const excludedCodes = new Set(excludeProductCodes.map(String));
+  const availableRows = rows.filter(
+    (row) => !excludedCodes.has(String(row.product_code)),
+  );
 
   useEffect(() => {
     if (!open || !styleCode) return undefined;
@@ -131,11 +136,11 @@ export function StyleSizePickerModal({
         </div>
         {loading ? <p className="text-sm text-slate-500">Loading sizes…</p> : null}
         {error ? <p className="text-sm text-red-600">{error}</p> : null}
-        {!loading && !error && rows.length === 0 ? (
+        {!loading && !error && availableRows.length === 0 ? (
           <p className="text-sm text-slate-500">No sizes found for this style.</p>
         ) : null}
         <ul className="mt-2 max-h-[50vh] space-y-2 overflow-y-auto">
-          {rows.map((row) => {
+          {availableRows.map((row) => {
             return (
               <li key={row.product_code}>
                 <button

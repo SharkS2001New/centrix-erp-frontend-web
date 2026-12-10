@@ -199,6 +199,7 @@ function readStoredColumnIds() {
 
 export function InventoryStockScreen() {
   const { user, capabilities, organization, hasPermission } = useAuth();
+  const canViewStockValuation = Boolean(user?.is_admin || user?.is_super_admin);
   const globalBranchId = useGlobalBranchId();
   const { showBranchFilter } = useBranchScope();
   const { workspaceId } = useTabWorkspace();
@@ -1046,12 +1047,14 @@ export function InventoryStockScreen() {
 
       {!tableLoading && pageSlice.length > 0 ? (
         <>
-          <p className="mb-2 text-xs text-slate-500">
-            Stock cost totals{listLoading ? " · updating…" : ""} —{" "}
-            {availableLocationSet.has("shop") ? `Shop: ${formatInventoryKes(totals.shop)} · ` : ""}
-            {availableLocationSet.has("store") ? `Store: ${formatInventoryKes(totals.store)} · ` : ""}
-            Combined: {formatInventoryKes(combinedVisibleTotal)}
-          </p>
+          {canViewStockValuation ? (
+            <p className="mb-2 text-xs text-slate-500">
+              Stock cost totals{listLoading ? " · updating…" : ""} —{" "}
+              {availableLocationSet.has("shop") ? `Shop: ${formatInventoryKes(totals.shop)} · ` : ""}
+              {availableLocationSet.has("store") ? `Store: ${formatInventoryKes(totals.store)} · ` : ""}
+              Combined: {formatInventoryKes(combinedVisibleTotal)}
+            </p>
+          ) : null}
           <p className="mb-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700">
             Total stocks (filtered · base units): Shop {formatQty(totals.stockShop)}, Store{" "}
             {formatQty(totals.stockStore)}, Combined {formatQty(totalStock)}.

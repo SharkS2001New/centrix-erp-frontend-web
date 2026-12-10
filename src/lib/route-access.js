@@ -390,6 +390,9 @@ export function canAccessRoute(pathname, ctx, options = {}) {
     }
 
     if (rule.prefix === "/reports/intermediary-statement") {
+      if (!ctx.capabilities?.module_settings?.sales?.sales_rep_stock_enabled) {
+        return false;
+      }
       if (ctx.capabilities?.industry && ctx.capabilities.industry !== "commerce") {
         return false;
       }

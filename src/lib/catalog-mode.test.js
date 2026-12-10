@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyBusinessStockSetup,
   groupProductsByStyle,
+  groupProductSearchResults,
   isStyleSizeCatalogue,
   productCatalogueMode,
   productDisplayName,
@@ -100,5 +101,28 @@ describe("style & size catalogue helpers", () => {
     expect(groups[0].style_code).toBe("FJ");
     expect(groups[0].products).toHaveLength(2);
     expect(groups[1].style_code).toBeNull();
+  });
+
+  it("shows one search row per style only in size catalogues", () => {
+    const products = [
+      { product_code: "FJ-24", product_name: "Fleece Jacket", style_code: "FJ", size_label: "24" },
+      { product_code: "FJ-26", product_name: "Fleece Jacket", style_code: "FJ", size_label: "26" },
+      { product_code: "SOLO", product_name: "Badge" },
+    ];
+
+    const sizeRows = groupProductSearchResults(products, true);
+    expect(sizeRows).toHaveLength(2);
+    expect(sizeRows[0]).toMatchObject({
+      styleCode: "FJ",
+      isStyleGroup: true,
+      productCodes: ["FJ-24", "FJ-26"],
+    });
+    expect(sizeRows[1].isStyleGroup).toBe(false);
+    expect(groupProductSearchResults(products, false)).toHaveLength(3);
+    expect(groupProductSearchResults([products[0]], true)[0]).toMatchObject({
+      styleCode: "FJ",
+      isStyleGroup: true,
+      productCodes: ["FJ-24"],
+    });
   });
 });

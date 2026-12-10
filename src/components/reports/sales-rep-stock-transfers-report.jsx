@@ -1,12 +1,25 @@
 "use client";
 
 import { useState } from "react";
+import { useAuth } from "@/contexts/auth-context";
 import { GenericReportScreen } from "@/components/reports/generic-report-screen";
 
 export function SalesRepStockTransfersReportScreen() {
+  const { capabilities } = useAuth();
+  const featureEnabled = Boolean(
+    capabilities?.module_settings?.sales?.sales_rep_stock_enabled,
+  );
   const [historyType, setHistoryType] = useState("imei");
   const isImeiHistory = historyType === "imei";
   const isQuantityHistory = historyType === "quantity";
+
+  if (!featureEnabled) {
+    return (
+      <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+        Intermediary stock distribution is not enabled for this organization.
+      </div>
+    );
+  }
 
   return (
     <div>

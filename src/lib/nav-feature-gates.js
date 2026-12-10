@@ -144,7 +144,11 @@ export function isReportNavEnabled(reportKey, capabilities) {
   if (!reportKey) return true;
 
   if (
-    reportKey === "sales-rep-stock-movements" &&
+    [
+      "sales-rep-stock-movements",
+      "intermediary-sales",
+      "intermediary-statement",
+    ].includes(reportKey) &&
     !capabilities?.module_settings?.sales?.sales_rep_stock_enabled
   ) {
     return false;

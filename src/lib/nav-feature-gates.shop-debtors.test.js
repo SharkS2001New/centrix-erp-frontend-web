@@ -139,15 +139,19 @@ describe("Backoffice till report visibility", () => {
   });
 });
 
-describe("Sales rep stock movement report visibility", () => {
-  it("shows the report only when sales rep stock is enabled", () => {
+describe("Intermediary report visibility", () => {
+  it.each([
+    "sales-rep-stock-movements",
+    "intermediary-sales",
+    "intermediary-statement",
+  ])("shows %s only when sales rep stock is enabled", (reportKey) => {
     expect(
-      isReportNavEnabled("sales-rep-stock-movements", {
+      isReportNavEnabled(reportKey, {
         module_settings: { sales: { sales_rep_stock_enabled: true } },
       }),
     ).toBe(true);
     expect(
-      isReportNavEnabled("sales-rep-stock-movements", {
+      isReportNavEnabled(reportKey, {
         module_settings: { sales: { sales_rep_stock_enabled: false } },
       }),
     ).toBe(false);

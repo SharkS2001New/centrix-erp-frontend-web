@@ -7,7 +7,13 @@ import {
   searchProductCatalogCached,
 } from "@/lib/catalog-cache";
 import { inputClassName } from "@/components/catalog/catalog-shared";
-import { productDisplayName } from "@/lib/catalog-mode";
+import {
+  groupProductSearchResults,
+  isStyleSizeCatalogue,
+  productDisplayName,
+  styleSizePickerRequest,
+} from "@/lib/catalog-mode";
+import { StyleSizePickerModal } from "@/components/products/style-size-picker-modal";
 
 /** Stable default so excludeCodes=[] does not recreate filtered results every render. */
 const EMPTY_EXCLUDE_CODES = Object.freeze([]);
@@ -31,7 +37,7 @@ function displayLabel(p) {
 export function ProductSearchSelect({
   value,
   onChange,
-  /** Called with full product row when user picks from search */
+  /** Called with the product row and whether its size was already resolved. */
   onProductSelect,
   /** product_codes to hide from results (e.g. already have a setting) */
   excludeCodes = EMPTY_EXCLUDE_CODES,
@@ -43,10 +49,12 @@ export function ProductSearchSelect({
   inputClassName: inputClassNameProp,
   className = "",
 }) {
-  const { user } = useAuth();
+  const { user, capabilities, organization } = useAuth();
+  const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
   const listId = useId();
   const rootRef = useRef(null);
   const listRef = useRef(null);
+  const keepResultsOnClose = useRef(false);
   const [open, setOpen] = useState(false);
   /** Live search text while open — never mirrors the selected label. */
   const [query, setQuery] = useState("");
@@ -56,6 +64,7 @@ export function ProductSearchSelect({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(null);
   const [highlightIndex, setHighlightIndex] = useState(-1);
+  const [styleSizePicker, setStyleSizePicker] = useState(null);
 
   const excludeSet = useMemo(
     () => new Set((excludeCodes ?? EMPTY_EXCLUDE_CODES).map(String)),
@@ -156,7 +165,11 @@ export function ProductSearchSelect({
   useEffect(() => {
     if (open) return;
     setQuery("");
-    setResults([]);
+    if (keepResultsOnClose.current) {
+      keepResultsOnClose.current = false;
+    } else {
+      setResults([]);
+    }
     setSearching(false);
     setSearchError(null);
     setHighlightIndex(-1);
@@ -178,20 +191,24 @@ export function ProductSearchSelect({
       return !excludeSet.has(String(p.product_code));
     });
   }, [results, excludeSet, value]);
+  const searchRows = useMemo(
+    () => groupProductSearchResults(filtered, styleSizeCatalogue),
+    [filtered, styleSizeCatalogue],
+  );
 
   // Reset highlight when the result set changes — not on every highlight move.
   const resultsSignature = useMemo(
-    () => filtered.map((p) => String(p.product_code)).join("\0"),
-    [filtered],
+    () => searchRows.map((row) => row.key).join("\0"),
+    [searchRows],
   );
 
   useEffect(() => {
-    if (!open || searching || filtered.length === 0) {
+    if (!open || searching || searchRows.length === 0) {
       setHighlightIndex(-1);
       return;
     }
     setHighlightIndex(0);
-  }, [open, searching, resultsSignature, filtered.length]);
+  }, [open, searching, resultsSignature, searchRows.length]);
 
   useEffect(() => {
     if (highlightIndex < 0 || !listRef.current) return;
@@ -207,9 +224,19 @@ export function ProductSearchSelect({
     setOpen(true);
   }
 
-  function pick(product) {
+  function pick(product, options = {}) {
+    if (options.sizeResolved) {
+      keepResultsOnClose.current = true;
+      setResults((current) =>
+        current.some(
+          (row) => String(row.product_code) === String(product.product_code),
+        )
+          ? current
+          : [product, ...current],
+      );
+    }
     onChange(product.product_code);
-    onProductSelect?.(product);
+    onProductSelect?.(product, options);
     setClosedLabel(displayLabel(product));
     setQuery("");
     setOpen(false);
@@ -238,7 +265,7 @@ export function ProductSearchSelect({
       return;
     }
 
-    const canNavigate = open && !searching && filtered.length > 0;
+    const canNavigate = open && !searching && searchRows.length > 0;
 
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -248,7 +275,7 @@ export function ProductSearchSelect({
         return;
       }
       if (!canNavigate) return;
-      setHighlightIndex((prev) => (prev < 0 ? 0 : (prev + 1) % filtered.length));
+      setHighlightIndex((prev) => (prev < 0 ? 0 : (prev + 1) % searchRows.length));
       return;
     }
 
@@ -257,7 +284,7 @@ export function ProductSearchSelect({
       e.stopPropagation();
       if (!canNavigate) return;
       setHighlightIndex((prev) =>
-        prev <= 0 ? filtered.length - 1 : prev - 1,
+        prev <= 0 ? searchRows.length - 1 : prev - 1,
       );
       return;
     }
@@ -265,17 +292,26 @@ export function ProductSearchSelect({
     if (e.key === "Enter") {
       if (!canNavigate) return;
       const index = highlightIndex >= 0 ? highlightIndex : 0;
-      const product = filtered[index];
-      if (!product) return;
+      const row = searchRows[index];
+      if (!row) return;
       e.preventDefault();
       e.stopPropagation();
-      pick(product);
+      selectSearchRow(row);
     }
+  }
+
+  function selectSearchRow(row) {
+    if (row.isStyleGroup) {
+      const request = styleSizePickerRequest(row.product, styleSizeCatalogue);
+      if (request) setStyleSizePicker(request);
+      return;
+    }
+    pick(row.product);
   }
 
   const fieldClassName = inputClassNameProp ?? inputClassName();
   const activeOptionId =
-    highlightIndex >= 0 && filtered[highlightIndex]
+    highlightIndex >= 0 && searchRows[highlightIndex]
       ? `${listId}-opt-${highlightIndex}`
       : undefined;
   const inputDisplayValue = open ? query : closedLabel || (value ? String(value) : "");
@@ -335,14 +371,15 @@ export function ProductSearchSelect({
             <li className="px-3 py-2 text-sm text-[var(--theme-text-muted)]">
               Type a product name or code
             </li>
-          ) : filtered.length === 0 ? (
+          ) : searchRows.length === 0 ? (
             <li className="px-3 py-2 text-sm text-[var(--theme-text-muted)]">No products found</li>
           ) : (
-            filtered.map((p, index) => {
+            searchRows.map((row, index) => {
+              const p = row.product;
               const isHighlighted = index === highlightIndex;
-              const isSelected = String(p.product_code) === String(value);
+              const isSelected = row.productCodes.includes(String(value));
               return (
-                <li key={p.product_code}>
+                <li key={row.key}>
                   <button
                     type="button"
                     id={`${listId}-opt-${index}`}
@@ -354,15 +391,19 @@ export function ProductSearchSelect({
                       // Keep focus on the input so arrow keys keep working after a hover/click attempt.
                       e.preventDefault();
                     }}
-                    onClick={() => pick(p)}
+                    onClick={() => selectSearchRow(row)}
                     className={`pos-search-select-option block w-full px-3 py-2 text-left text-sm ${
                       isHighlighted || isSelected ? "pos-search-select-option-active" : ""
                     }`}
                   >
-                    <span className="block font-medium">{p.product_name}</span>
-                    <span className="mt-0.5 block max-w-full break-all font-mono text-xs opacity-80">
-                      {p.product_code}
+                    <span className="block font-medium">
+                      {p.product_name}
                     </span>
+                    {row.isStyleGroup ? null : (
+                      <span className="mt-0.5 block max-w-full break-all font-mono text-xs opacity-80">
+                        {p.product_code}
+                      </span>
+                    )}
                   </button>
                 </li>
               );
@@ -370,6 +411,19 @@ export function ProductSearchSelect({
           )}
         </ul>
       ) : null}
+      <StyleSizePickerModal
+        open={Boolean(styleSizePicker)}
+        styleCode={styleSizePicker?.styleCode}
+        styleName={styleSizePicker?.styleName}
+        excludeProductCodes={(excludeCodes ?? EMPTY_EXCLUDE_CODES).filter(
+          (code) => String(code) !== String(value),
+        )}
+        onClose={() => setStyleSizePicker(null)}
+        onSelect={(sizeSku) => {
+          setStyleSizePicker(null);
+          pick(sizeSku, { sizeResolved: true });
+        }}
+      />
     </div>
   );
 }

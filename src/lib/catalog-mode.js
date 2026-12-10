@@ -168,6 +168,47 @@ export function groupProductsByStyle(products) {
   return [...groups.values()];
 }
 
+/**
+ * Search rows for style-size catalogues: one representative per style, while
+ * retaining the concrete SKU codes for selection and highlighting.
+ * @param {Array<object>} products
+ * @param {boolean} styleSizeCatalogue
+ */
+export function groupProductSearchResults(products, styleSizeCatalogue = false) {
+  const rows = [];
+  const styles = new Map();
+  for (const product of products || []) {
+    const styleCode = String(product?.style_code ?? "").trim();
+    if (!styleSizeCatalogue || !styleCode) {
+      rows.push({
+        key: `sku:${product?.product_code}`,
+        product,
+        styleCode: null,
+        isStyleGroup: false,
+        productCodes: [String(product?.product_code ?? "")],
+      });
+      continue;
+    }
+
+    const key = styleCode.toLowerCase();
+    const existing = styles.get(key);
+    if (existing) {
+      existing.productCodes.push(String(product?.product_code ?? ""));
+      continue;
+    }
+    const row = {
+      key: `style:${key}`,
+      product,
+      styleCode,
+      isStyleGroup: true,
+      productCodes: [String(product?.product_code ?? "")],
+    };
+    styles.set(key, row);
+    rows.push(row);
+  }
+  return rows;
+}
+
 
 /**
  * @param {object | null | undefined} capabilities

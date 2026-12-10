@@ -41,6 +41,11 @@ export function IntermediarySalesReportScreen() {
   );
 
   useEffect(() => {
+    if (!featureEnabled) {
+      setBranches([]);
+      setBranchId("");
+      return;
+    }
     if (!canManage || !orgWide) {
       if (user?.branch_id) setBranchId(String(user.branch_id));
       return;
@@ -66,12 +71,14 @@ export function IntermediarySalesReportScreen() {
     return () => {
       active = false;
     };
-  }, [canManage, orgWide, user?.branch_id]);
+  }, [canManage, featureEnabled, orgWide, user?.branch_id]);
 
   const load = useCallback(async () => {
     if (!featureEnabled) {
       setLoading(false);
       setRows([]);
+      setTotals({});
+      setError("");
       return;
     }
     if (canManage && !branchId) {
@@ -145,6 +152,19 @@ export function IntermediarySalesReportScreen() {
     }
   }
 
+  if (!featureEnabled) {
+    return (
+      <div className="space-y-5 p-4 md:p-6">
+        <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
+          Intermediary sales & settlements
+        </h1>
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          Intermediary stock distribution is not enabled for this organization.
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5 p-4 md:p-6">
       <header>
@@ -156,11 +176,6 @@ export function IntermediarySalesReportScreen() {
         </p>
       </header>
 
-      {!featureEnabled ? (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-          Intermediary stock distribution is not enabled for this organization.
-        </div>
-      ) : null}
       {error ? (
         <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">
           {error}
