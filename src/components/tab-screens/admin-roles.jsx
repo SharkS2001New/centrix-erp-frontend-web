@@ -94,7 +94,7 @@ export function AdminRolesScreen({ basePath = "/admin" }) {
   }, [capabilities]);
 
   const loadPermissionsCatalog = useCallback(async () => {
-    const res = await apiRequest(adminPath("/roles/permissions/matrix"), { loading: false });
+    const res = await apiRequest(adminPath("/roles/web-permissions/matrix"), { loading: false });
     const caps = capabilitiesRef.current;
     const capsIndustry =
       caps?.industry ??
@@ -143,7 +143,7 @@ export function AdminRolesScreen({ basePath = "/admin" }) {
       setAssignedIds(new Set());
       return;
     }
-    const res = await apiRequest(adminPath(`/roles/${id}/permissions`), { loading: false });
+    const res = await apiRequest(adminPath(`/roles/${id}/web-permissions`), { loading: false });
     setAssignedIds(permissionIdSet(res.permission_ids));
   }, [adminPath]);
 
@@ -231,7 +231,7 @@ export function AdminRolesScreen({ basePath = "/admin" }) {
     if (roleId == null) return;
     setSaving(true);
     try {
-      const res = await apiRequest(adminPath(`/roles/${roleId}/permissions`), {
+      const res = await apiRequest(adminPath(`/roles/${roleId}/web-permissions`), {
         method: "PUT",
         body: { permission_ids: [...assignedIds] },
       });

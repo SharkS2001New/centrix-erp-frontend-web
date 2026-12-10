@@ -7,6 +7,7 @@ const ACTION_LABELS = {
   view: "View",
   create: "Create",
   edit: "Edit",
+  update: "Update",
   delete: "Delete",
   approve: "Approve",
   reset: "Reset",
@@ -15,7 +16,7 @@ const ACTION_LABELS = {
   manage: "Manage",
 };
 
-const ACTION_ORDER = ["view", "create", "edit", "delete", "approve", "reset", "give", "deliver", "manage"];
+const ACTION_ORDER = ["view", "create", "edit", "update", "delete", "approve", "reset", "give", "deliver", "manage"];
 
 export function modulePermissionIds(group) {
   return group.features.flatMap((feature) =>
