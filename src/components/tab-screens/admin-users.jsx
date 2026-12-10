@@ -314,7 +314,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
     if (matrixLoaded || matrixLoading) return;
     setMatrixLoading(true);
     try {
-      const matrixRes = await apiRequest(adminPath("/roles/web-permissions/matrix"), { loading: false });
+      const matrixRes = await apiRequest(adminPath("/roles/permissions/matrix"), { loading: false });
       setPermissions(matrixRes.permissions ?? []);
       const filteredMatrix = filterPermissionMatrixForCapabilities(
         {
@@ -425,7 +425,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
     let cancelled = false;
     (async () => {
       try {
-        const roleRes = await apiRequest(adminPath(`/roles/${form.role_id}/web-permissions`));
+        const roleRes = await apiRequest(adminPath(`/roles/${form.role_id}/permissions`));
         if (cancelled) return;
         setRolePermissionIds(permissionIdSet(roleRes.permission_ids));
 
