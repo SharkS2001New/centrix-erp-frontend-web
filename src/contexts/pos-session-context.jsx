@@ -17,6 +17,7 @@ import {
   resolveTillReportBundle,
 } from "@/lib/pos-till";
 import { isTillFloatWorkflowEnabled } from "@/lib/sales-settings";
+import { notifyWarning } from "@/lib/notify";
 import { useAuth } from "@/contexts/auth-context";
 
 const PosSessionContext = createContext(null);
@@ -321,10 +322,14 @@ export function PosSessionProvider({ children }) {
         if (Number.isFinite(methodId) && methodId > 0) {
           body.payment_method_id = methodId;
         }
-        await apiRequest(`/pos/sessions/${activeSession.id}/expenses`, {
+        const result = await apiRequest(`/pos/sessions/${activeSession.id}/expenses`, {
           method: "POST",
+          headers: { "X-Centrix-Client": "centrix-erp-web" },
           body,
         });
+        if (result?.pending_approval) {
+          notifyWarning("Expense submitted for admin approval.");
+        }
         await refreshReport(activeSession.id);
         const verified = await verifySession(activeSession);
         if (verified) {

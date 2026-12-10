@@ -127,6 +127,7 @@ export function TripExpensesPanel({
     try {
       await apiRequest("/expenses", {
         method: "POST",
+        headers: { "X-Centrix-Client": "centrix-erp-web" },
         body: {
           branch_id: Number(branchId),
           expense_group_id: Number(form.expense_group_id),

@@ -49,7 +49,7 @@ function transferLocationLabel(value) {
   );
 }
 
-function TransferReasonModal({ open, row, onClose }) {
+function TransferReasonModal({ open, row, productByCode, onClose }) {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -85,7 +85,7 @@ function TransferReasonModal({ open, row, onClose }) {
         <p className="theme-subtext mt-1 text-xs">
           {transferLocationLabel(row.from_location)} → {transferLocationLabel(row.to_location)}
           {row.product_name || row.product_code
-            ? ` · ${row.product_name ?? row.product_code}`
+            ? ` · ${productDisplayName(row, productByCode)}`
             : ""}
         </p>
         <p className="mt-4 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-800">
@@ -387,7 +387,12 @@ export function InventoryTransfersScreen() {
         />
       </div>
 
-      <TransferReasonModal open={Boolean(reasonRow)} row={reasonRow} onClose={() => setReasonRow(null)} />
+      <TransferReasonModal
+        open={Boolean(reasonRow)}
+        row={reasonRow}
+        productByCode={productByCode}
+        onClose={() => setReasonRow(null)}
+      />
     </CatalogPageShell>
   );
 }

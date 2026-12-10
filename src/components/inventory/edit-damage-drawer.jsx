@@ -25,6 +25,7 @@ import {
   availableStockLocations,
   defaultStockLocation,
 } from "@/lib/inventory-settings";
+import { productDisplayName } from "@/lib/catalog-mode";
 
 export function EditDamageDrawer({ open, damage, products = [], uoms = [], onClose, onSaved }) {
   const { capabilities } = useAuth();
@@ -123,7 +124,7 @@ export function EditDamageDrawer({ open, damage, products = [], uoms = [], onClo
 
         <Field label="Product">
           <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800">
-            {product?.product_name ?? damage?.product_code ?? "—"}
+            {product ? productDisplayName(product) : damage?.product_code ?? "—"}
             {damage?.product_code ? (
               <span className="ml-2 font-mono text-xs text-slate-500">{damage.product_code}</span>
             ) : null}

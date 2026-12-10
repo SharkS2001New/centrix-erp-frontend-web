@@ -6,8 +6,11 @@ import { useCallback, useEffect, useState } from "react";
 import { useTabAwareDataLoad } from "@/contexts/tab-pane-activity-context";
 import Link from "next/link";
 import { apiRequest } from "@/lib/api";
+import { useAuth } from "@/contexts/auth-context";
 import { buildPageParams, parsePaginator } from "@/lib/paginated-api";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { productDisplayName } from "@/lib/catalog-mode";
+import { enrichReportProductRows } from "@/lib/reports/product-metadata";
 import {
   CatalogPageShell,
   FilterToolbar,
@@ -23,6 +26,7 @@ import { formatReceiptNumber } from "@/components/sales/sales-shared";
 
 
 export function SalesReservationsScreen() {
+  const { user } = useAuth();
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -44,7 +48,7 @@ export function SalesReservationsScreen() {
       });
       const res = await apiRequest("/stock-reservations", { searchParams });
       const parsed = parsePaginator(res);
-      setRows(parsed.items);
+      setRows(await enrichReportProductRows(parsed.items, user?.organization_id));
       setTotal(parsed.total);
       setTotalPages(parsed.totalPages);
     } catch (e) {
@@ -53,7 +57,7 @@ export function SalesReservationsScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [page, pageSize, debouncedSearch]);
+  }, [page, pageSize, debouncedSearch, user?.organization_id]);
 
   useTabAwareDataLoad(loadData);
 
@@ -157,6 +161,7 @@ export function SalesReservationsScreen() {
                     : row.cart_id
                       ? `Cart #${row.cart_id}`
                       : "—";
+                  const name = productDisplayName(row);
                   return (
                     <tr key={row.id} className="border-b border-slate-100 last:border-b-0">
                       <td className="px-4 py-3">
@@ -173,10 +178,10 @@ export function SalesReservationsScreen() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-slate-900">
-                          {row.product_name || row.product_code}
+                          {name}
                         </div>
                         {row.product_name &&
-                        row.product_name !== row.product_code ? (
+                        name !== row.product_code ? (
                           <div className="mt-0.5 text-xs text-slate-500">
                             {row.product_code}
                           </div>

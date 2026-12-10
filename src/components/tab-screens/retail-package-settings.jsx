@@ -44,6 +44,8 @@ import {
 import { CatalogListExport } from "@/components/catalog/catalog-list-export";
 import { CatalogDataImportButton, filterNonEmptyImportRows } from "@/components/catalog/catalog-data-import";
 import { RETAIL_PACKAGE_EXPORT_COLUMNS } from "@/lib/catalog-list-exports";
+import { productDisplayName } from "@/lib/catalog-mode";
+import { enrichReportProductRows } from "@/lib/reports/product-metadata";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import { useConfirm } from "@/lib/use-confirm";
 import {
@@ -134,7 +136,7 @@ export function RetailPackageSettingsScreen() {
       });
       const res = await apiRequest("/retail-package-settings", { searchParams });
       const parsed = parsePaginator(res);
-      setSettings(parsed.items);
+      setSettings(await enrichReportProductRows(parsed.items, user?.organization_id));
       setTotal(parsed.total);
       setTotalPages(parsed.totalPages);
     } catch (e) {
@@ -143,7 +145,7 @@ export function RetailPackageSettingsScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [page, pageSize, debouncedSearch, categoryFilter, subCategoryFilter]);
+  }, [page, pageSize, debouncedSearch, categoryFilter, subCategoryFilter, user?.organization_id]);
 
   const loadData = useCallback(async () => {
     try {
@@ -234,6 +236,8 @@ export function RetailPackageSettingsScreen() {
       return {
         product_code: fromRow.product_code,
         product_name: fromRow.product_name,
+        style_code: fromRow.style_code,
+        size_label: fromRow.size_label,
         unit_id: fromRow.product_unit_id,
       };
     }
@@ -262,6 +266,8 @@ export function RetailPackageSettingsScreen() {
     setPickedProduct({
       product_code: row.product_code,
       product_name: row.product_name && row.product_name !== "—" ? row.product_name : row.product_code,
+      style_code: row.style_code,
+      size_label: row.size_label,
       unit_id: row.product_unit_id,
     });
     const tiers = coercePricingTiersInput(row.pricing_tiers).length
@@ -495,10 +501,10 @@ export function RetailPackageSettingsScreen() {
                         <TableRowSelectCell
                           checked={selectedIds.has(String(row.id))}
                           onChange={() => toggleOne(row.id)}
-                          label={`Select ${row.product_name}`}
+                          label={`Select ${productDisplayName(row)}`}
                         />
                         <td className="px-3.5 py-3">
-                          <div className="font-medium text-slate-900">{row.product_name}</div>
+                          <div className="font-medium text-slate-900">{productDisplayName(row)}</div>
                           <span className="font-mono text-xs text-slate-500">{row.product_code}</span>
                         </td>
                         <td className="px-3.5 py-3 text-slate-600">

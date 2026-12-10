@@ -99,8 +99,8 @@ const PRODUCT_COLUMNS = [
   { id: "product", label: "Product name", defaultVisible: true, required: true, sortKey: "product_name" },
   { id: "branch", label: "Branch", defaultVisible: false },
   { id: "unit_price", label: "Unit price (KES)", defaultVisible: true, align: "right", sortKey: "unit_price" },
-  { id: "cost_price", label: "Cost price (KES)", defaultVisible: true, align: "right", sortKey: "last_cost_price" },
   { id: "intermediary_price", label: "Intermediary price (KES)", defaultVisible: true, required: true, align: "right" },
+  { id: "cost_price", label: "Cost price (KES)", defaultVisible: true, align: "right", sortKey: "last_cost_price" },
   { id: "discount", label: "Discount", defaultVisible: true },
   { id: "weight", label: "Weight", defaultVisible: false, align: "right", sortKey: "product_weight" },
   { id: "shop", label: "Shop avail.", defaultVisible: true, align: "center" },
@@ -122,10 +122,13 @@ function normalizeColumnIds(ids) {
     return defaultVisibleColumnIds();
   }
   const valid = new Set(PRODUCT_COLUMNS.map((c) => c.id));
-  const normalized = ids.filter((id) => valid.has(id));
+  const selected = new Set(ids.filter((id) => valid.has(id)));
   for (const col of PRODUCT_COLUMNS) {
-    if (col.required && !normalized.includes(col.id)) normalized.push(col.id);
+    if (col.required) selected.add(col.id);
   }
+  const normalized = PRODUCT_COLUMNS
+    .filter((col) => selected.has(col.id))
+    .map((col) => col.id);
   return normalized.length ? normalized : defaultVisibleColumnIds();
 }
 

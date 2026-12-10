@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetchBlob, apiRequest } from "@/lib/api";
 import { fetchUsersCached } from "@/lib/reference-data-cache";
 import { notifyError, notifySuccess } from "@/lib/notify";
+import { productDisplayName } from "@/lib/catalog-mode";
 
 export function SalesRepStockAllocationDialog({
   branchId,
@@ -224,7 +225,7 @@ export function SalesRepStockAllocationDialog({
               Sales rep stock transfers
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              {product.product_name} · {product.product_code}
+              {productDisplayName(product)} · {product.product_code}
             </p>
             <p className="mt-1 text-xs text-slate-500">
               Transfer unassigned branch stock to a rep; sales reps can sell only from their own balance.

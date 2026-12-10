@@ -400,7 +400,11 @@ export function ExpensesScreen() {
       if (drawerMode === "edit" && editingId != null) {
         await apiRequest(`/expenses/${editingId}`, { method: "PUT", body });
       } else {
-        await apiRequest("/expenses", { method: "POST", body });
+        await apiRequest("/expenses", {
+          method: "POST",
+          headers: { "X-Centrix-Client": "centrix-erp-web" },
+          body,
+        });
       }
       await reloadAll();
       closeDrawer();

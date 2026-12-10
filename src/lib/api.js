@@ -557,6 +557,7 @@ async function performApiRequest(path, url, options = {}) {
     const token = requestBearerToken;
     const headers = {
       Accept: "application/json",
+      ...options.headers,
     };
     if (token) headers.Authorization = `Bearer ${token}`;
     if (options.body !== undefined) {
