@@ -1300,11 +1300,6 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
                 branches={branches}
               />
               <PermissionGate permission={P.catalogue.products.create}>
-                {styleSizeCatalogue ? (
-                  <PrimaryLink href="/products/styles/new" permission={P.catalogue.products.create}>
-                    Add style & sizes
-                  </PrimaryLink>
-                ) : null}
                 <PrimaryLink href="/products/new" permission={P.catalogue.products.create}>
                   {listCopy.addLabel}
                 </PrimaryLink>
@@ -1523,6 +1518,14 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
                                 `/products/${encodeURIComponent(product.product_code)}/edit`,
                               )
                       }
+                      onAddSize={
+                        styleSizeCatalogue && !deletedMode
+                          ? (styleCode) =>
+                              router.push(
+                                `/products/styles/${encodeURIComponent(styleCode)}/sizes/new`,
+                              )
+                          : undefined
+                      }
                       onRestore={deletedMode ? restoreProduct : undefined}
                       onDelete={openDeleteDialog}
                       onPriceSaved={deletedMode ? undefined : reloadAll}
@@ -1662,6 +1665,7 @@ function CategoryGroup({
   tableColCount,
   onView,
   onEdit,
+  onAddSize,
   onRestore,
   onDelete,
   onPriceSaved,
@@ -1715,6 +1719,7 @@ function CategoryGroup({
               visibleColumns={visibleColumns}
               onView={onView}
               onEdit={onEdit}
+              onAddSize={styleSizeChild ? onAddSize : undefined}
               onRestore={onRestore}
               onDelete={onDelete}
               onPriceSaved={onPriceSaved}
@@ -1728,7 +1733,7 @@ function CategoryGroup({
           if (!groupSizes) return items.map((p) => renderRow(p));
 
           return groupProductsByStyle(items).flatMap(({ key: styleKey, products: sizes }) => {
-            if (sizes.length < 2 || !sizes.every((p) => p.size_label)) {
+            if (!sizes.every((p) => p.style_code && p.size_label)) {
               return sizes.map((p) => renderRow(p));
             }
             const groupKey = `style:${categoryName}:${subName}:${styleKey}`;
@@ -1867,6 +1872,7 @@ function ProductRow({
   visibleColumns,
   onView,
   onEdit,
+  onAddSize,
   onRestore,
   onDelete,
   onPriceSaved,
@@ -1922,6 +1928,19 @@ function ProductRow({
                   >
                     <PencilIcon />
                   </ActionButton>
+                  {onAddSize ? (
+                    <PermissionGate permission={P.catalogue.products.create}>
+                      <ActionButton
+                        label={`Add size to ${product.product_name}`}
+                        className="theme-subtext hover:bg-[var(--theme-hover)] hover:text-[#185FA5]"
+                        onClick={() => onAddSize(product.style_code)}
+                      >
+                        <span className="text-sm font-semibold leading-none" aria-hidden>
+                          +
+                        </span>
+                      </ActionButton>
+                    </PermissionGate>
+                  ) : null}
                   <ActionButton
                     label="Delete product"
                     className="text-red-500 hover:bg-red-50 hover:text-red-600"

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DEFAULT_STYLE_SIZE_OPTIONS } from "@/lib/catalog-mode";
+import { previewStyleSizeSkuCode } from "@/lib/style-size-code";
 import { resolveStyleSizeChipOptions, StyleSizeFields } from "@/components/products/style-size-fields";
 import {
   formatStyleSizeStock,
@@ -24,6 +25,17 @@ describe("resolveStyleSizeChipOptions", () => {
     );
     expect(markup.match(/<form\b/g)).toHaveLength(1);
     expect(markup).toContain('type="button"');
+  });
+});
+
+describe("previewStyleSizeSkuCode", () => {
+  it("uses the style and normalized size parts for the SKU preview", () => {
+    expect(previewStyleSizeSkuCode("fleece", "24 / Tall")).toBe("FLEECE-24TALL");
+  });
+
+  it("returns no preview until both style and size are supplied", () => {
+    expect(previewStyleSizeSkuCode("FLEECE", "")).toBe("");
+    expect(previewStyleSizeSkuCode("", "24")).toBe("");
   });
 });
 

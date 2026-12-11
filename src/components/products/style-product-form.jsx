@@ -21,6 +21,9 @@ import { useAuth } from "@/contexts/auth-context";
 import { activeProductBranches } from "@/lib/catalog-scope";
 import { isVatEnabled } from "@/lib/sales-settings";
 import { preferredVatIdForDisabledVat } from "@/components/products/product-form";
+import { availableStockLocations } from "@/lib/inventory-settings";
+import { smallPackagingLabel } from "@/lib/uom-packaging";
+import { previewStyleSizeSkuCode } from "@/lib/style-size-code";
 
 const emptyForm = {
   product_name: "",
@@ -38,7 +41,7 @@ const emptyForm = {
   sell_on_retail: true,
 };
 
-export function StyleProductForm({ styleCode = null }) {
+export function StyleProductForm({ styleCode = null, addSizeOnly = false }) {
   const router = useAppRouter();
   const { user, capabilities } = useAuth();
   const vatEnabled = isVatEnabled(capabilities?.module_settings);
@@ -47,8 +50,30 @@ export function StyleProductForm({ styleCode = null }) {
   const [sizeOptions, setSizeOptions] = useState([]);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(Boolean(styleCode));
+  const [styleDetails, setStyleDetails] = useState(null);
+  const [styleLoadError, setStyleLoadError] = useState(null);
+  const [sizeLabel, setSizeLabel] = useState("");
+  const [openingStock, setOpeningStock] = useState({
+    shop_quantity: "",
+    store_quantity: "",
+    batch_no: "",
+    expiry_date: "",
+  });
   const isEdit = Boolean(styleCode);
   const activeBranches = useMemo(() => activeProductBranches(refs.branches), [refs.branches]);
+  const inventorySettings = capabilities?.module_settings?.inventory ?? {};
+  const batchTrackingEnabled = Boolean(inventorySettings.enable_receive_batch_tracking);
+  const stockLocations = availableStockLocations(capabilities);
+  const selectedUom = refs.uoms.find((row) => String(row.id) === String(form.unit_id));
+  const styleSizes = styleDetails?.sizes ?? [];
+  const existingSizeLabels = new Set(styleSizes.map((row) => String(row.size_label)));
+  const availableSizeOptions = sizeOptions.filter((option) => !existingSizeLabels.has(String(option)));
+  const sizeSkuPreview = previewStyleSizeSkuCode(styleCode, sizeLabel);
+  const selectedBranchId = styleDetails?.branch_id ?? form.branch_id;
+  const branchName =
+    refs.branches.find((row) => String(row.id) === String(selectedBranchId))?.branch_name ??
+    refs.branches.find((row) => String(row.id) === String(selectedBranchId))?.name ??
+    "";
 
   useEffect(() => {
     let cancelled = false;
@@ -87,6 +112,7 @@ export function StyleProductForm({ styleCode = null }) {
         if (styleCode) {
           const style = styleRes?.data;
           if (!cancelled && style) {
+            setStyleDetails(style);
             setForm({
               product_name: style.product_name || "",
               style_code: style.style_code || "",
@@ -104,6 +130,8 @@ export function StyleProductForm({ styleCode = null }) {
               manage_stock: true,
               sell_on_retail: true,
             });
+          } else if (!cancelled) {
+            setStyleLoadError("The selected style could not be found.");
           }
         } else {
           const branchOptions = activeProductBranches(branches || []);
@@ -117,7 +145,9 @@ export function StyleProductForm({ styleCode = null }) {
         }
       } catch (error) {
         if (!cancelled) {
-          toast.error(error instanceof ApiError ? error.message : "Could not load style form.");
+          const message = error instanceof ApiError ? error.message : "Could not load style form.";
+          setStyleLoadError(message);
+          toast.error(message);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -161,6 +191,10 @@ export function StyleProductForm({ styleCode = null }) {
 
   async function save(event) {
     event.preventDefault();
+    if (addSizeOnly) {
+      await saveAdditionalSize();
+      return;
+    }
     if (!form.product_name.trim()) {
       toast.error("Enter the product name.");
       return;
@@ -212,17 +246,219 @@ export function StyleProductForm({ styleCode = null }) {
     }
   }
 
+  async function saveAdditionalSize() {
+    const trimmedSize = sizeLabel.trim();
+    if (!trimmedSize) {
+      toast.error("Enter or select a size.");
+      return;
+    }
+    if (existingSizeLabels.has(trimmedSize)) {
+      toast.error("This size already exists for the selected style.");
+      return;
+    }
+    if (!sizeSkuPreview) {
+      toast.error("Enter a size containing at least one letter or number.");
+      return;
+    }
+    const shopQuantity = Number(openingStock.shop_quantity) || 0;
+    const storeQuantity = Number(openingStock.store_quantity) || 0;
+    const hasOpeningStock = shopQuantity > 0 || storeQuantity > 0;
+    const branchId = Number(selectedBranchId);
+    if (hasOpeningStock && (!Number.isInteger(branchId) || branchId <= 0)) {
+      toast.error("Select a branch for the initial stock.");
+      return;
+    }
+    if (
+      hasOpeningStock &&
+      batchTrackingEnabled &&
+      styleDetails?.track_batch_expiry &&
+      (!openingStock.batch_no.trim() || !openingStock.expiry_date)
+    ) {
+      toast.error("Enter a batch number and expiry date for the initial stock.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const body = {
+        size_label: trimmedSize,
+        ...(hasOpeningStock
+          ? {
+              opening_stock: {
+                branch_id: branchId,
+                shop_quantity: shopQuantity,
+                store_quantity: storeQuantity,
+                ...(batchTrackingEnabled && styleDetails?.track_batch_expiry
+                  ? {
+                      batch_no: openingStock.batch_no.trim(),
+                      expiry_date: openingStock.expiry_date,
+                    }
+                  : {}),
+              },
+            }
+          : {}),
+      };
+      await apiRequest(`/product-styles/${encodeURIComponent(styleCode)}/sizes`, {
+        method: "POST",
+        body,
+      });
+      invalidateProductStyleOptionsCache(user?.organization_id);
+      toast.success(`Size ${trimmedSize} added to ${styleDetails?.product_name || "style"}.`);
+      router.push(`/products?style=${encodeURIComponent(styleCode)}`);
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Could not add size.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (loading) {
     return <p className="p-6 text-sm text-slate-500">Loading style…</p>;
+  }
+  if (addSizeOnly && !styleDetails) {
+    return (
+      <div className="space-y-3 p-6">
+        <p className="text-sm text-red-700">{styleLoadError || "Could not load this style."}</p>
+        <button
+          type="button"
+          className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700"
+          onClick={() => router.push("/products")}
+        >
+          Back to products
+        </button>
+      </div>
+    );
   }
 
   return (
     <CustomerFormPageShell
-      title={isEdit ? "Edit style & sizes" : "Add style & sizes"}
-      subtitle="One name and price for every size. Stock is tracked per size."
+      title={
+        addSizeOnly
+          ? `Add size to ${styleDetails?.product_name || "style"}`
+          : isEdit
+            ? "Edit style & sizes"
+            : "Add style & sizes"
+      }
+      subtitle={
+        addSizeOnly
+          ? "The new size will use this product name and style code, with its own SKU and stock."
+          : "One name and price for every size. Stock is tracked per size."
+      }
       backHref="/products"
     >
       <form onSubmit={save} className="space-y-4">
+        {addSizeOnly ? (
+          <>
+            <div className="theme-panel space-y-4 rounded-xl border p-6 shadow-sm md:p-8">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Product name">
+                  <input className={inputClassName()} value={styleDetails?.product_name ?? ""} readOnly />
+                </Field>
+                <Field label="Style code">
+                  <input className={inputClassName()} value={styleCode ?? ""} readOnly />
+                </Field>
+                <Field label="Size *">
+                  <input
+                    className={inputClassName()}
+                    list="existing-style-size-options"
+                    value={sizeLabel}
+                    onChange={(event) => setSizeLabel(event.target.value)}
+                    placeholder="Select or enter a size"
+                    required
+                  />
+                  <datalist id="existing-style-size-options">
+                    {availableSizeOptions.map((option) => (
+                      <option key={option} value={option} />
+                    ))}
+                  </datalist>
+                </Field>
+                <Field label="Generated product code">
+                  <input className={inputClassName()} value={sizeSkuPreview || "Enter a size to preview"} readOnly />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Existing product codes remain unchanged. A suffix is added automatically if this code is already used.
+                  </p>
+                </Field>
+                {styleDetails?.branch_id ? (
+                  <Field label="Branch">
+                    <input className={inputClassName()} value={branchName || `Branch ${styleDetails.branch_id}`} readOnly />
+                  </Field>
+                ) : activeBranches.length ? (
+                  <Field label="Branch for initial stock">
+                    <SearchableSelect
+                      className={inputClassName()}
+                      value={form.branch_id}
+                      onChange={(value) => setForm((current) => ({ ...current, branch_id: value }))}
+                      options={branchOptions}
+                    />
+                  </Field>
+                ) : null}
+              </div>
+            </div>
+
+            {styleDetails?.manage_stock !== false ? (
+              <div className="theme-panel rounded-xl border p-6 shadow-sm md:p-8">
+                <h2 className="text-sm font-semibold">Initial stock (optional)</h2>
+                <p className="theme-subtext mt-1 text-xs">
+                  Enter the opening quantity for this size in {smallPackagingLabel(selectedUom)}.
+                </p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {stockLocations.includes("shop") ? (
+                    <Field label={`Shop quantity (${smallPackagingLabel(selectedUom)})`}>
+                      <input
+                        className={inputClassName()}
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={openingStock.shop_quantity}
+                        onChange={(event) =>
+                          setOpeningStock((current) => ({ ...current, shop_quantity: event.target.value }))
+                        }
+                      />
+                    </Field>
+                  ) : null}
+                  {stockLocations.includes("store") ? (
+                    <Field label={`Store quantity (${smallPackagingLabel(selectedUom)})`}>
+                      <input
+                        className={inputClassName()}
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={openingStock.store_quantity}
+                        onChange={(event) =>
+                          setOpeningStock((current) => ({ ...current, store_quantity: event.target.value }))
+                        }
+                      />
+                    </Field>
+                  ) : null}
+                  {batchTrackingEnabled && styleDetails?.track_batch_expiry ? (
+                    <>
+                      <Field label="Batch number *">
+                        <input
+                          className={inputClassName()}
+                          value={openingStock.batch_no}
+                          onChange={(event) =>
+                            setOpeningStock((current) => ({ ...current, batch_no: event.target.value }))
+                          }
+                        />
+                      </Field>
+                      <Field label="Expiry date *">
+                        <input
+                          className={inputClassName()}
+                          type="date"
+                          value={openingStock.expiry_date}
+                          onChange={(event) =>
+                            setOpeningStock((current) => ({ ...current, expiry_date: event.target.value }))
+                          }
+                        />
+                      </Field>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <>
         <div className="theme-panel rounded-xl border p-6 shadow-sm md:p-8">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Product name *">
@@ -325,14 +561,22 @@ export function StyleProductForm({ styleCode = null }) {
           sizeOptions={sizeOptions}
           onCustomSizeAdded={persistCustomSize}
         />
+          </>
+        )}
 
         <div className="flex flex-wrap gap-2">
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || loading}
             className="rounded-lg bg-[#185FA5] px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
           >
-            {saving ? "Saving…" : isEdit ? "Save style" : "Create style"}
+            {saving
+              ? "Saving…"
+              : addSizeOnly
+                ? "Add size"
+                : isEdit
+                  ? "Save style"
+                  : "Create style"}
           </button>
           <button
             type="button"
