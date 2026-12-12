@@ -21,7 +21,9 @@ export { productSellsRetail };
 
 /** Match SaleStockLocationResolver::stockRouteAsRetail — shop only when product sells retail AND line is retail-routed. */
 export function saleLineStockAsRetail(product, onWholesaleRetailFlag) {
-  return productSellsRetail(product) && Boolean(onWholesaleRetailFlag);
+  return (
+    productSellsRetail(product) || productSellsByAmount(product)
+  ) && Boolean(onWholesaleRetailFlag);
 }
 
 /**
@@ -29,7 +31,7 @@ export function saleLineStockAsRetail(product, onWholesaleRetailFlag) {
  * Per-line routing: retail session + product sells retail → shop; otherwise store.
  */
 export function posLineRetailStockFlag(posSalesConfig, sellWholesale, computedIsRetail, product) {
-  if (productSellsByAmount(product)) return productSellsRetail(product);
+  if (productSellsByAmount(product)) return true;
   const retailIntent = posSalesConfig.perLineStockRouting
     ? sellWholesale === false
     : Boolean(computedIsRetail);

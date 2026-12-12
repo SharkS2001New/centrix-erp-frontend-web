@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   posStockAvailability,
   posCartHasInsufficientStock,
+  saleLineStockAsRetail,
 } from "@/lib/pos-stock";
 
 describe("pos-stock basic availability", () => {
@@ -76,5 +77,14 @@ describe("pos-stock basic availability", () => {
       },
     });
     expect(check.ok).toBe(true);
+  });
+
+  it("routes amount-only products as retail lines for configured shop stock", () => {
+    expect(
+      saleLineStockAsRetail(
+        { sell_on_retail: false, sell_by_amount: true },
+        true,
+      ),
+    ).toBe(true);
   });
 });

@@ -153,13 +153,13 @@ describe("retail package-only configuration", () => {
 });
 
 describe("product UOM options", () => {
-  it("restricts new products to full-package-only UOMs when retail is off", () => {
+  it("keeps liquid and full-package UOMs available when retail is off", () => {
     expect(
       availableProductUoms([pieceUom, fullOnlyPieceUom, liquidUom], {
         retailPricingEnabled: false,
         hotelCatalogue: false,
       }),
-    ).toEqual([fullOnlyPieceUom]);
+    ).toEqual([fullOnlyPieceUom, liquidUom]);
   });
 
   it("preserves the current legacy UOM while hiding other non-full-package UOMs", () => {
@@ -312,7 +312,7 @@ describe("product sell-by-amount configuration", () => {
       unit_id: "8",
       unit_price: "",
       vat_id: "1",
-      sell_on_retail: true,
+      sell_on_retail: false,
       sell_by_amount: true,
       sell_by_amount_quantity: "300",
       sell_by_amount_price: "100",
@@ -334,6 +334,8 @@ describe("product sell-by-amount configuration", () => {
     );
 
     expect(EMPTY_PRODUCT_FORM.manage_stock).toBe(false);
+    expect(body.sell_on_retail).toBe(false);
+    expect(body.sell_by_amount).toBe(true);
     expect(body.manage_stock).toBe(false);
     expect(editForm.manage_stock).toBe(false);
   });
@@ -347,7 +349,7 @@ describe("product sell-by-amount configuration", () => {
       unit_id: "8",
       unit_price: "",
       vat_id: "1",
-      sell_on_retail: true,
+      sell_on_retail: false,
       sell_by_amount: true,
       manage_stock: true,
       sell_by_amount_quantity: "3",
@@ -362,7 +364,7 @@ describe("product sell-by-amount configuration", () => {
         product_name: "Refill perfume",
         unit_id: 8,
         unit_price: 0,
-        sell_on_retail: true,
+        sell_on_retail: false,
         sell_by_amount: true,
         manage_stock: true,
         sell_by_amount_quantity: "3.0000",
@@ -375,6 +377,7 @@ describe("product sell-by-amount configuration", () => {
     );
 
     expect(body.sell_by_amount).toBe(true);
+    expect(body.sell_on_retail).toBe(false);
     expect(body.unit_price).toBeNull();
     expect(body.last_selling_price).toBeNull();
     expect(body.sell_by_amount_quantity).toBe(3);
@@ -382,6 +385,7 @@ describe("product sell-by-amount configuration", () => {
     expect(body.manage_stock).toBe(true);
     expect(body.reorder_point).toBe(75);
     expect(editForm.sell_by_amount).toBe(true);
+    expect(editForm.sell_on_retail).toBe(false);
     expect(editForm.manage_stock).toBe(true);
     expect(editForm.sell_by_amount_quantity).toBe("3.0000");
     expect(editForm.sell_by_amount_price).toBe("100.00");

@@ -65,7 +65,7 @@ export function effectivePosSellWholesale(sellWholesale, product) {
  * Cart/API `on_wholesale_retail` flag — mirrors backend HandlesPricing::isRetailLine gate.
  */
 export function posLineWholesaleRetailFlag(product, sellWholesale, computedIsRetail, posSalesConfig) {
-  if (productSellsByAmount(product)) return productSellsRetail(product);
+  if (productSellsByAmount(product)) return true;
   if (!productSellsRetail(product)) return false;
   if (posSalesConfig?.perLineStockRouting) {
     return sellWholesale === false;

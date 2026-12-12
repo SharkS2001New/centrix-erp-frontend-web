@@ -183,7 +183,7 @@ describe("sell by customer-entered amount", () => {
   const perfume = {
     product_code: "PERFUME",
     unit_price: 9000,
-    sell_on_retail: true,
+    sell_on_retail: false,
     sell_by_amount: true,
     sell_by_amount_quantity: 3,
     sell_by_amount_price: 100,
@@ -209,6 +209,8 @@ describe("sell by customer-entered amount", () => {
     });
 
     expect(productSellsByAmount(perfume)).toBe(true);
+    expect(posLineWholesaleRetailFlag(perfume, true, false, { perLineStockRouting: false })).toBe(true);
+    expect(posLineWholesaleRetailFlag(perfume, false, false, { perLineStockRouting: true })).toBe(true);
     expect(resolved.baseQty).toBe(3);
     expect(doubleAmount.baseQty).toBe(6);
     expect(arbitraryAmount.baseQty).toBe(10.5);

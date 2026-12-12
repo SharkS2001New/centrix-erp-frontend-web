@@ -146,12 +146,17 @@ export function availableProductUoms(
 ) {
   if (retailPricingEnabled || hotelCatalogue) return uoms;
 
-  const fullPackageUoms = uoms.filter(uomIsFullPackageOnly);
+  const allowedUoms = uoms.filter(
+    (uom) => uomIsFullPackageOnly(uom) || uomIsLiquidMeasure(uom),
+  );
   const existingUom = uoms.find((uom) => String(uom.id) === String(existingUomId));
-  if (existingUom && !uomIsFullPackageOnly(existingUom)) {
-    fullPackageUoms.push(existingUom);
+  if (
+    existingUom &&
+    !allowedUoms.some((uom) => String(uom.id) === String(existingUom.id))
+  ) {
+    allowedUoms.push(existingUom);
   }
-  return fullPackageUoms;
+  return allowedUoms;
 }
 
 export function subcategoryLabel(sub, categoryById) {
@@ -881,8 +886,8 @@ export const ProductFormFields = memo(function ProductFormFields({
         />
         {!retailPricingEnabled && !hotelCatalogue ? (
           <p className="mt-1 text-xs text-slate-500">
-            Retail is off, so products use full-package-only units. Existing products keep their
-            current unit unless you change it.
+            Retail is off. Regular products use full-package units; liquid units remain available
+            for sell-by-amount products. Existing products keep their current unit unless changed.
             {mode === "create" && productUoms.length === 0
               ? " Add a full-package-only unit in UOM settings first."
               : ""}
@@ -929,7 +934,6 @@ export const ProductFormFields = memo(function ProductFormFields({
                     const checked = e.target.checked;
                     onChange("sell_on_retail", checked);
                     if (!checked) {
-                      onChange("sell_by_amount", false);
                       onChange("sell_retail_packages_only", false);
                     }
                     if (checked) onChange("retail_pricing_tiers", [defaultRetailPricingTiers(selectedUom)]);
