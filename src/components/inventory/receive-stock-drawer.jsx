@@ -22,6 +22,7 @@ import { formatQty, productDisplayName } from "@/components/inventory/inventory-
 import { countImeiDevices, parseImeiRows } from "@/lib/serialized-imei-import";
 import {
   packQtyFromReceiveBase,
+  receiveLpoEntries,
   resolveReceiveLineUom,
 } from "@/components/inventory/lpo-receive-stock";
 import { SerializedImeiInput } from "@/components/inventory/serialized-imei-input";
@@ -124,42 +125,61 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
       .catch(() => setLpoOptions([]));
   }, [open, mode, form.supplier_id]);
 
-  const loadLpo = useCallback(async (lpoNo) => {
-    if (!lpoNo) {
-      setLpoData(null);
-      setProducts([]);
-      setReceiveQty({});
-      setSerialRowsByLine({});
-      return;
-    }
-    setLoadingLpo(true);
-    setError(null);
-    try {
-      const res = await apiRequest(`/lpo-mst/${lpoNo}/summary`);
-      const productCodes = (res.lines ?? []).map((line) => line.product_code).filter(Boolean);
-      const catalogProducts = await fetchProductsByCodesCached(
-        user?.organization_id,
-        productCodes,
-        { status: "all" },
-      );
-      setLpoData(res);
-      setProducts(catalogProducts);
-      const initial = {};
-      const serialInitial = {};
-      for (const line of res.lines ?? []) {
-        initial[line.id] = String(line.remaining_qty ?? 0);
-        serialInitial[line.id] = "";
+  const loadLpo = useCallback(
+    async (lpoNo, { preserveReceiveQty = false, clearReceiveLineIds = [] } = {}) => {
+      if (!lpoNo) {
+        setLpoData(null);
+        setProducts([]);
+        setReceiveQty({});
+        setSerialRowsByLine({});
+        return;
       }
-      setReceiveQty(initial);
-      setSerialRowsByLine(serialInitial);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load LPO");
-      setLpoData(null);
-      setProducts([]);
-    } finally {
-      setLoadingLpo(false);
-    }
-  }, [user?.organization_id]);
+      setLoadingLpo(true);
+      setError(null);
+      try {
+        const res = await apiRequest(`/lpo-mst/${lpoNo}/summary`);
+        const productCodes = (res.lines ?? []).map((line) => line.product_code).filter(Boolean);
+        const catalogProducts = await fetchProductsByCodesCached(
+          user?.organization_id,
+          productCodes,
+          { status: "all" },
+        );
+        setLpoData(res);
+        setProducts(catalogProducts);
+        const initial = {};
+        const serialInitial = {};
+        for (const line of res.lines ?? []) {
+          initial[line.id] = String(line.remaining_qty ?? 0);
+          serialInitial[line.id] = "";
+        }
+        if (preserveReceiveQty) {
+          const clearedIds = new Set(clearReceiveLineIds.map(String));
+          setReceiveQty((previous) => ({
+            ...initial,
+            ...Object.fromEntries(
+              Object.entries(previous).filter(([lineId]) => !clearedIds.has(lineId)),
+            ),
+          }));
+          setSerialRowsByLine((previous) => ({
+            ...serialInitial,
+            ...Object.fromEntries(
+              Object.entries(previous).filter(([lineId]) => !clearedIds.has(lineId)),
+            ),
+          }));
+        } else {
+          setReceiveQty(initial);
+          setSerialRowsByLine(serialInitial);
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Failed to load LPO");
+        setLpoData(null);
+        setProducts([]);
+      } finally {
+        setLoadingLpo(false);
+      }
+    },
+    [user?.organization_id],
+  );
 
   useEffect(() => {
     if (open && mode === "lpo" && form.lpo_no) {
@@ -271,23 +291,61 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
     setSaving(true);
     setError(null);
     try {
-      for (const { line, packQty, unitsReceived, serialUnits } of receiptEntries) {
-        await apiRequest("/inventory/receive", {
-          method: "POST",
-          body: {
-            product_code: line.product_code,
-            branch_id: Number(receiptBranchId),
-            units_received: unitsReceived,
-            pack_qty: packQty,
-            stock_location: form.stock_location,
-            cost_price: line.cost_price,
-            invoice_number: form.invoice_number.trim() || null,
-            lpo_no: Number(form.lpo_no),
-            lpo_txn_id: line.id,
-            ...(line.track_imei ? { serial_units: serialUnits } : {}),
-            ...lotPayloadFromForm(),
-          },
-        });
+      const { received, failures, notAttempted } = await receiveLpoEntries(
+        receiptEntries,
+        async ({ line, packQty, unitsReceived, serialUnits }) => {
+          await apiRequest("/inventory/receive", {
+            method: "POST",
+            body: {
+              product_code: line.product_code,
+              branch_id: Number(receiptBranchId),
+              units_received: unitsReceived,
+              pack_qty: packQty,
+              stock_location: form.stock_location,
+              cost_price: line.cost_price,
+              invoice_number: form.invoice_number.trim() || null,
+              lpo_no: Number(form.lpo_no),
+              lpo_txn_id: line.id,
+              ...(line.track_imei ? { serial_units: serialUnits } : {}),
+              ...lotPayloadFromForm(),
+            },
+          });
+        },
+      );
+      if (failures.length > 0) {
+        if (received.length > 0) {
+          const receivedIds = new Set(received.map(({ line }) => String(line.id)));
+          setReceiveQty((previous) =>
+            Object.fromEntries(
+              Object.entries(previous).filter(([lineId]) => !receivedIds.has(lineId)),
+            ),
+          );
+          setSerialRowsByLine((previous) =>
+            Object.fromEntries(
+              Object.entries(previous).filter(([lineId]) => !receivedIds.has(lineId)),
+            ),
+          );
+          await loadLpo(form.lpo_no, {
+            preserveReceiveQty: true,
+            clearReceiveLineIds: [...receivedIds],
+          });
+          onSaved?.();
+        }
+        const failureDetails = failures
+          .map(({ entry, error: receiveError }) => {
+            const name = productDisplayName(entry.line, productByCode);
+            const message = receiveError instanceof Error
+              ? receiveError.message
+              : String(receiveError ?? "Receipt failed");
+            return `${name}: ${message}`;
+          })
+          .join(" ");
+        setError(
+          `Received ${received.length} of ${receiptEntries.length} products. ` +
+            `${failureDetails}` +
+            (notAttempted > 0 ? ` ${notAttempted} later product(s) were not attempted.` : ""),
+        );
+        return;
       }
       reset();
       onSaved?.();

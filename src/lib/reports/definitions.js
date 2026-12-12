@@ -632,7 +632,7 @@ export const REPORT_DEFINITIONS = {
 
   "stock-chain": {
     title: "Stock Chain Report",
-    subtitle: "Receive → sell lifecycle with available stock and stock value",
+    subtitle: "Receive → sell lifecycle with on-hand stock and stock value",
     section: "Inventory",
     apiPath: "/reports/stock-chain",
     dateColumn: null,
@@ -675,13 +675,13 @@ export const REPORT_DEFINITIONS = {
       },
       {
         key: "current_shop_stock",
-        label: "Shop available",
+        label: "Shop on hand",
         accessor: (r) => formatInventoryQtyWithUom(r.current_shop_stock, r),
         align: "right",
       },
       {
         key: "current_store_stock",
-        label: "Store available",
+        label: "Store on hand",
         accessor: (r) => formatInventoryQtyWithUom(r.current_store_stock, r),
         align: "right",
       },

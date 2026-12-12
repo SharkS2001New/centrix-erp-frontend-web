@@ -28,6 +28,7 @@ import {
   lpoReceiveSessionTotal,
   lpoLineDisplayAmount,
   lpoSessionOfferBase,
+  receiveLpoEntries,
   packQtyFromReceiveBase,
   receiveBaseForLine,
   resolveLineUnitCost,
@@ -153,7 +154,7 @@ export function LpoLpoNoReceiveScreen() {
     );
   }, [supplierInvoices]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ clearReceiveLineIds = [] } = {}) => {
     if (!lpoNo || lpoNo === "undefined" || Number.isNaN(Number(lpoNo))) {
       notifyError("Purchase order not found.");
       setLoading(false);
@@ -175,16 +176,31 @@ export function LpoLpoNoReceiveScreen() {
       setUoms(uomList);
       setProducts(catalogProducts);
       setData(res);
-      setLineUnitCosts(buildInitialLineUnitCosts(res.lines));
+      const clearedIds = new Set(clearReceiveLineIds.map(String));
+      if (clearedIds.size > 0) {
+        setLineUnitCosts((previous) => ({
+          ...buildInitialLineUnitCosts(res.lines),
+          ...Object.fromEntries(
+            Object.entries(previous).filter(([lineId]) => !clearedIds.has(lineId)),
+          ),
+        }));
+      } else {
+        setLineUnitCosts(buildInitialLineUnitCosts(res.lines));
+      }
       const uomMap = new Map(uomList.map((u) => [u.id, u]));
       setReceiveCounts((prev) => {
         const initial = buildInitialReceiveCounts(res.lines, uomMap, 0);
-        const hasDrafted = Object.keys(prev || {}).some((key) => {
-          const raw = prev[key];
+        const preserved = Object.fromEntries(
+          Object.entries(prev || {}).filter(
+            ([key]) => !clearedIds.has(key.split(":")[0]),
+          ),
+        );
+        const hasDrafted = Object.keys(preserved).some((key) => {
+          const raw = preserved[key];
           if (raw == null || raw === "") return false;
           return Number(raw) !== 0;
         });
-        return hasDrafted ? { ...initial, ...prev } : initial;
+        return hasDrafted ? { ...initial, ...preserved } : initial;
       });
       const resolvedNo = res?.lpo?.lpo_no;
       if (resolvedNo != null && String(resolvedNo) !== String(lpoNo)) {
@@ -254,41 +270,83 @@ export function LpoLpoNoReceiveScreen() {
       const priorReceivedByLineId = Object.fromEntries(
         toPost.map((line) => [String(line.id), Number(line.received_qty ?? 0)]),
       );
-      for (const line of toPost) {
-        const uom = line.unit_id ? uomById.get(line.unit_id) : null;
-        const lineKey = String(line.id);
-        const receiveBase = receiveBaseForLine(lineKey, uom, receiveCounts);
-        const unitCost = resolveLineUnitCost(line, lineUnitCosts);
-        await apiRequest("/inventory/receive", {
-          method: "POST",
-          body: {
-            product_code: line.product_code,
-            branch_id: branchId,
-            units_received: receiveBase,
-            pack_qty: packQtyFromReceiveBase(receiveBase, uom),
-            stock_location: "store",
-            cost_price: unitCost,
-            invoice_number: supplierInvoiceNumber,
-            lpo_no: Number(lpoNo),
-            lpo_txn_id: line.id,
-          },
+      const { received, failures, notAttempted } = await receiveLpoEntries(
+        toPost,
+        async (line) => {
+          const uom = line.unit_id ? uomById.get(line.unit_id) : null;
+          const lineKey = String(line.id);
+          const receiveBase = receiveBaseForLine(lineKey, uom, receiveCounts);
+          const unitCost = resolveLineUnitCost(line, lineUnitCosts);
+          await apiRequest("/inventory/receive", {
+            method: "POST",
+            body: {
+              product_code: line.product_code,
+              branch_id: branchId,
+              units_received: receiveBase,
+              pack_qty: packQtyFromReceiveBase(receiveBase, uom),
+              stock_location: "store",
+              cost_price: unitCost,
+              invoice_number: supplierInvoiceNumber,
+              lpo_no: Number(lpoNo),
+              lpo_txn_id: line.id,
+            },
+          });
+        },
+      );
+      if (received.length > 0) {
+        const receivedIds = new Set(received.map((line) => String(line.id)));
+        const receivedCounts = Object.fromEntries(
+          Object.entries(receiveCounts).filter(([key]) =>
+            receivedIds.has(key.split(":")[0]),
+          ),
+        );
+        const priorReceived = Object.fromEntries(
+          received.map((line) => [
+            String(line.id),
+            priorReceivedByLineId[String(line.id)],
+          ]),
+        );
+        const grn = buildGrnFromReceiveSession(data, receivedCounts, uomById, {
+          supplierInvoiceNumber,
+          receiptDate: new Date().toISOString().slice(0, 10),
+          stockLocation: "store",
+          receivedBy: user?.full_name ?? user?.username ?? null,
+          priorReceivedByLineId: priorReceived,
+          unitCostByLineId: lineUnitCosts,
         });
+        setPostedGrn(grn);
+        const receivedLineIds = received.map((line) => line.id);
+        setReceiveCounts((previous) =>
+          Object.fromEntries(
+            Object.entries(previous).filter(
+              ([key]) => !receivedIds.has(key.split(":")[0]),
+            ),
+          ),
+        );
+        if (failures.length === 0) {
+          notifySuccess("Stock receipt posted. Print the goods received note for your records.");
+          clearDraft();
+        }
+        await load({ clearReceiveLineIds: receivedLineIds });
+        if (failures.length === 0 && !partial) {
+          setReceiveCounts(buildInitialReceiveCounts(data?.lines, uomById, 0));
+          setLineUnitCosts(buildInitialLineUnitCosts(data?.lines));
+        }
       }
-      const grn = buildGrnFromReceiveSession(data, receiveCounts, uomById, {
-        supplierInvoiceNumber,
-        receiptDate: new Date().toISOString().slice(0, 10),
-        stockLocation: "store",
-        receivedBy: user?.full_name ?? user?.username ?? null,
-        priorReceivedByLineId,
-        unitCostByLineId: lineUnitCosts,
-      });
-      setPostedGrn(grn);
-      notifySuccess("Stock receipt posted. Print the goods received note for your records.");
-      clearDraft();
-      await load();
-      if (!partial) {
-        setReceiveCounts(buildInitialReceiveCounts(data?.lines, uomById, 0));
-        setLineUnitCosts(buildInitialLineUnitCosts(data?.lines));
+      if (failures.length > 0) {
+        const failureDetails = failures
+          .map(({ entry, error: receiveError }) => {
+            const name = productDisplayName(entry, productByCode);
+            const message = receiveError instanceof Error
+              ? receiveError.message
+              : String(receiveError ?? "Receipt failed");
+            return `${name}: ${message}`;
+          })
+          .join(" ");
+        notifyError(
+          `Received ${received.length} of ${toPost.length} items. ${failureDetails}` +
+            (notAttempted > 0 ? ` ${notAttempted} later item(s) were not attempted.` : ""),
+        );
       }
     } catch (err) {
       notifyError(err instanceof ApiError ? err.message : err.message ?? "Receipt failed");

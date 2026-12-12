@@ -7,6 +7,7 @@ import {
   lpoSessionReceiveAmount,
   offerAdjustedUnitCost,
   packQtyFromReceiveBase,
+  receiveLpoEntries,
   receiveBaseForLine,
   resolveLineUnitCost,
   uomForLpoReceiveLine,
@@ -137,6 +138,38 @@ describe("resolveLineUnitCost", () => {
     const line = { id: 1, cost_price: 490 };
     expect(resolveLineUnitCost(line, { 1: "480.39" })).toBe(480.39);
     expect(resolveLineUnitCost(line, {})).toBe(490);
+  });
+});
+
+describe("receiveLpoEntries", () => {
+  it("continues after an individual line failure and reports each result", async () => {
+    const entries = [{ id: 1 }, { id: 2 }, { id: 3 }];
+    const attempted = [];
+    const result = await receiveLpoEntries(entries, async (entry) => {
+      attempted.push(entry.id);
+      if (entry.id === 2) throw new Error("Line failed");
+    });
+
+    expect(attempted).toEqual([1, 2, 3]);
+    expect(result.received.map((entry) => entry.id)).toEqual([1, 3]);
+    expect(result.failures).toEqual([
+      { entry: entries[1], error: expect.objectContaining({ message: "Line failed" }) },
+    ]);
+    expect(result.notAttempted).toBe(0);
+  });
+
+  it("stops after an authorization failure", async () => {
+    const attempted = [];
+    const result = await receiveLpoEntries(
+      [{ id: 1 }, { id: 2 }, { id: 3 }],
+      async (entry) => {
+        attempted.push(entry.id);
+        throw Object.assign(new Error("Forbidden"), { status: 403 });
+      },
+    );
+
+    expect(attempted).toEqual([1]);
+    expect(result.notAttempted).toBe(2);
   });
 });
 

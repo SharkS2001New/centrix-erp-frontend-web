@@ -27,6 +27,7 @@ import { ROLE_EXPORT_COLUMNS } from "@/lib/catalog-list-exports";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import { normalizeRoleId, permissionIdSet } from "@/lib/permission-ids";
 import { filterPermissionMatrixForCapabilities } from "@/lib/permission-matrix-filters";
+import { isRoleAssignedDeletionError } from "@/lib/role-errors";
 import { useConfirm } from "@/lib/use-confirm";
 import { clearTabPaneCache, readTabPaneCache, writeTabPaneCache } from "@/lib/tab-pane-session-cache";
 
@@ -277,7 +278,22 @@ export function AdminRolesScreen({ basePath = "/admin" }) {
       invalidateTabAwareDataLoad(paneHref);
       notifySuccess(`Role "${target.role_name}" deleted.`);
     } catch (e) {
-      notifyError(e instanceof ApiError ? e.message : "Failed to delete role");
+      if (isRoleAssignedDeletionError(e)) {
+        notifyError(
+          `Cannot delete "${target.role_name}" — one or more users are still assigned. Reassign them first.`,
+        );
+        try {
+          setRoles(await loadRoles());
+        } catch (refreshError) {
+          notifyError(
+            refreshError instanceof ApiError ? refreshError.message : "Failed to refresh roles",
+          );
+        }
+        clearTabPaneCache(paneHref, CACHE_SLOT);
+        invalidateTabAwareDataLoad(paneHref);
+      } else {
+        notifyError(e instanceof ApiError ? e.message : "Failed to delete role");
+      }
     } finally {
       setSaving(false);
     }

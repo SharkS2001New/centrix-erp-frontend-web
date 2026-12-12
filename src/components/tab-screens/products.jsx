@@ -1719,7 +1719,6 @@ function CategoryGroup({
               visibleColumns={visibleColumns}
               onView={onView}
               onEdit={onEdit}
-              onAddSize={styleSizeChild ? onAddSize : undefined}
               onRestore={onRestore}
               onDelete={onDelete}
               onPriceSaved={onPriceSaved}
@@ -1764,18 +1763,33 @@ function CategoryGroup({
                   <td key={col.id} className={`px-3 py-3 ${alignClass(col.align)}`}>
                     {col.id === "product" ? (
                       <div>
-                        <button
-                          type="button"
-                          aria-expanded={expanded}
-                          onClick={() => onToggleSection(groupKey)}
-                          className="theme-heading inline-flex items-center gap-2 text-left text-sm font-semibold"
-                        >
-                          <ChevronToggle expanded={expanded} />
-                          {sizes[0].product_name}
-                          <span className="theme-subtext text-xs font-normal">
-                            ({sizes.length} sizes)
-                          </span>
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            aria-expanded={expanded}
+                            onClick={() => onToggleSection(groupKey)}
+                            className="theme-heading inline-flex items-center gap-2 text-left text-sm font-semibold"
+                          >
+                            <ChevronToggle expanded={expanded} />
+                            {sizes[0].product_name}
+                            <span className="theme-subtext text-xs font-normal">
+                              ({sizes.length} sizes)
+                            </span>
+                          </button>
+                          {onAddSize ? (
+                            <PermissionGate permission={P.catalogue.products.create}>
+                              <button
+                                type="button"
+                                aria-label={`Add size to ${sizes[0].product_name}`}
+                                onClick={() => onAddSize(sizes[0].style_code)}
+                                className="inline-flex items-center gap-1 rounded-md bg-[#185FA5] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#154f89]"
+                              >
+                                <span aria-hidden>+</span>
+                                Add Size
+                              </button>
+                            </PermissionGate>
+                          ) : null}
+                        </div>
                         <p className="theme-subtext ml-6 mt-0.5 text-xs">
                           {formatQty(shopQty + storeQty)} total available across sizes
                         </p>
@@ -1872,7 +1886,6 @@ function ProductRow({
   visibleColumns,
   onView,
   onEdit,
-  onAddSize,
   onRestore,
   onDelete,
   onPriceSaved,
@@ -1928,19 +1941,6 @@ function ProductRow({
                   >
                     <PencilIcon />
                   </ActionButton>
-                  {onAddSize ? (
-                    <PermissionGate permission={P.catalogue.products.create}>
-                      <ActionButton
-                        label={`Add size to ${product.product_name}`}
-                        className="theme-subtext hover:bg-[var(--theme-hover)] hover:text-[#185FA5]"
-                        onClick={() => onAddSize(product.style_code)}
-                      >
-                        <span className="text-sm font-semibold leading-none" aria-hidden>
-                          +
-                        </span>
-                      </ActionButton>
-                    </PermissionGate>
-                  ) : null}
                   <ActionButton
                     label="Delete product"
                     className="text-red-500 hover:bg-red-50 hover:text-red-600"

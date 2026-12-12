@@ -21,6 +21,7 @@ import { useTabAwareDataLoad } from "@/contexts/tab-pane-activity-context";
 import { productsCatalogHref } from "@/lib/products-list-state";
 import { isProductShelfLocationEnabled } from "@/lib/distribution-settings";
 import { availableStockLocations } from "@/lib/inventory-settings";
+import { mergeSalesSettings } from "@/lib/sales-settings";
 import { ProductStockHistoryPanel } from "@/components/products/product-stock-history-panel";
 import { formatOrgCurrency } from "@/lib/format";
 import { formatDisplayQty } from "@/lib/stock-uom";
@@ -470,6 +471,9 @@ export function ProductsCodeScreen() {
   const { capabilities, user } = useAuth();
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
+  const retailPackageSellingEnabled = Boolean(
+    mergeSalesSettings(capabilities?.module_settings).enable_retail_package_selling,
+  );
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
   const productCodeRaw = params?.code;
@@ -530,11 +534,21 @@ export function ProductsCodeScreen() {
             supplierById,
             uomById,
             vatById,
-            retailPackage,
+            retailPackageSellingEnabled ? retailPackage : null,
             availableLocations,
           )
         : null,
-    [product, subById, catById, supplierById, uomById, vatById, retailPackage, availableLocations],
+    [
+      product,
+      subById,
+      catById,
+      supplierById,
+      uomById,
+      vatById,
+      retailPackage,
+      retailPackageSellingEnabled,
+      availableLocations,
+    ],
   );
 
   useTabTitle(
@@ -632,7 +646,7 @@ export function ProductsCodeScreen() {
       fetchSuppliersCached(orgId),
       fetchUomsCached(orgId),
       fetchVatsCached(orgId),
-      productCode && !hotelCatalogue
+      productCode && !hotelCatalogue && retailPackageSellingEnabled
         ? fetchRetailPackagesForProductCodes([productCode]).catch(() => [])
         : Promise.resolve([]),
       apiRequest("/system-settings", { searchParams: { per_page: 1 } }).catch(() => null),
@@ -654,7 +668,7 @@ export function ProductsCodeScreen() {
     setGlobalReorderLevel(
       threshold != null && threshold !== "" ? Number(threshold) : null,
     );
-  }, [productCode, user?.organization_id, hotelCatalogue]);
+  }, [productCode, user?.organization_id, hotelCatalogue, retailPackageSellingEnabled]);
 
   const loadProduct = useCallback(async () => {
     if (!productCode) return;
@@ -1048,7 +1062,7 @@ export function ProductsCodeScreen() {
               </SectionCard>
             </div>
 
-            {!hotelCatalogue && retail ? (
+            {!hotelCatalogue && retailPackageSellingEnabled && retail ? (
               <section className="rounded-xl border border-[var(--theme-border)] bg-gradient-to-br from-[var(--theme-primary-subtle)] to-[var(--theme-surface)] shadow-sm">
                 <div className="border-b border-[var(--theme-border)] px-5 py-3.5">
                   <h2 className="theme-accent-label text-sm font-semibold">Retail package settings</h2>
@@ -1084,7 +1098,9 @@ export function ProductsCodeScreen() {
                   </Link>
                 </div>
               </section>
-            ) : !hotelCatalogue && enriched.pricing_mode === "Sells W/R" ? (
+            ) : !hotelCatalogue &&
+              retailPackageSellingEnabled &&
+              enriched.pricing_mode === "Sells W/R" ? (
               <section className="rounded-xl border border-amber-200 bg-amber-50/50 px-5 py-4 text-sm text-amber-900">
                 Sells on retail but no package tiers configured.{" "}
                 <Link href="/retail-package-settings" className="font-medium underline">

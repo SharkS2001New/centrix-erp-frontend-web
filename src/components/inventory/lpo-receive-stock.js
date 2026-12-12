@@ -176,6 +176,29 @@ export function resolveLineUnitCost(line, lineUnitCosts) {
   return Number(line.cost_price ?? 0);
 }
 
+export async function receiveLpoEntries(entries, receiveEntry) {
+  const received = [];
+  const failures = [];
+
+  for (const entry of entries) {
+    try {
+      await receiveEntry(entry);
+      received.push(entry);
+    } catch (error) {
+      failures.push({ entry, error });
+      if (error?.authRedirect || error?.status === 401 || error?.status === 403) {
+        break;
+      }
+    }
+  }
+
+  return {
+    received,
+    failures,
+    notAttempted: entries.length - received.length - failures.length,
+  };
+}
+
 /** Total pack qty being received in this session (all units, no offer exclusion). */
 export function lpoSessionReceivedPackQty(line, uom, receiveCounts) {
   const lineKey = String(line.id);

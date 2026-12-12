@@ -45,6 +45,7 @@ import { CatalogListExport } from "@/components/catalog/catalog-list-export";
 import { CatalogDataImportButton, filterNonEmptyImportRows } from "@/components/catalog/catalog-data-import";
 import { RETAIL_PACKAGE_EXPORT_COLUMNS } from "@/lib/catalog-list-exports";
 import { productDisplayName } from "@/lib/catalog-mode";
+import { mergeSalesSettings } from "@/lib/sales-settings";
 import { enrichReportProductRows } from "@/lib/reports/product-metadata";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import { useConfirm } from "@/lib/use-confirm";
@@ -77,7 +78,10 @@ function formatTiersSummary(tiers, uom) {
 }
 
 export function RetailPackageSettingsScreen() {
-  const { user } = useAuth();
+  const { user, capabilities } = useAuth();
+  const retailPackageSellingEnabled = Boolean(
+    mergeSalesSettings(capabilities?.module_settings).enable_retail_package_selling,
+  );
   const confirm = useConfirm();
   const [settings, setSettings] = useState([]);
   const [uoms, setUoms] = useState([]);
@@ -122,6 +126,15 @@ export function RetailPackageSettingsScreen() {
   }, [user?.organization_id]);
 
   const loadSettings = useCallback(async () => {
+    if (!retailPackageSellingEnabled) {
+      setSettings([]);
+      setTotal(0);
+      setTotalPages(1);
+      setLoading(false);
+      setListLoading(false);
+      return;
+    }
+
     setListLoading(true);
     try {
       const searchParams = buildPageParams({
@@ -145,9 +158,22 @@ export function RetailPackageSettingsScreen() {
       setLoading(false);
       setListLoading(false);
     }
-  }, [page, pageSize, debouncedSearch, categoryFilter, subCategoryFilter, user?.organization_id]);
+  }, [
+    page,
+    pageSize,
+    debouncedSearch,
+    categoryFilter,
+    subCategoryFilter,
+    user?.organization_id,
+    retailPackageSellingEnabled,
+  ]);
 
   const loadData = useCallback(async () => {
+    if (!retailPackageSellingEnabled) {
+      await loadSettings();
+      return;
+    }
+
     try {
       await loadReference();
       await loadSettings();
@@ -155,7 +181,7 @@ export function RetailPackageSettingsScreen() {
       notifyError(e instanceof Error ? e.message : "Failed to load package settings");
       setLoading(false);
     }
-  }, [loadReference, loadSettings]);
+  }, [loadReference, loadSettings, retailPackageSellingEnabled]);
 
   const refreshData = useCallback(async () => {
     setLoading(true);
@@ -169,8 +195,9 @@ export function RetailPackageSettingsScreen() {
 
   useTabAwareDataLoad(loadSettings);
   useEffect(() => {
+    if (!retailPackageSellingEnabled) return;
     loadReference().catch(() => {});
-  }, [loadReference]);
+  }, [loadReference, retailPackageSellingEnabled]);
 
   useEffect(() => {
     setPage(1);
@@ -252,6 +279,16 @@ export function RetailPackageSettingsScreen() {
     }
     return unitId ? uomById.get(unitId) : null;
   }, [enriched, form.product_code, pickedProduct, uomById]);
+
+  if (!retailPackageSellingEnabled) {
+    return (
+      <CatalogPageShell title="Retail package settings">
+        <p className="theme-subtext text-sm">
+          Retail package selling is disabled for this organization.
+        </p>
+      </CatalogPageShell>
+    );
+  }
 
   function openCreate() {
     setEditingId(null);

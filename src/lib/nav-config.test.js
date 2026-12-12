@@ -21,22 +21,50 @@ describe("products navigation active state", () => {
       .find((section) => section.id === "products")
       .items.find((navItem) => navItem.href === "/retail-package-settings");
 
-    it("hides the link when retail pricing is disabled", () => {
+    it("hides the link when retail package selling is disabled", () => {
       expect(
         isNavItemVisible(item, {
-          capabilities: { module_settings: { sales: { enable_retail_pricing: false } } },
+          capabilities: {
+            module_settings: {
+              sales: {
+                enable_retail_pricing: true,
+                enable_retail_package_selling: false,
+              },
+            },
+          },
           hasPermission: () => true,
         }),
       ).toBe(false);
     });
 
-    it("shows the link when retail pricing is enabled and permission is granted", () => {
+    it("shows the link only when package selling is enabled and permission is granted", () => {
       expect(
         isNavItemVisible(item, {
-          capabilities: { module_settings: { sales: { enable_retail_pricing: true } } },
+          capabilities: {
+            module_settings: {
+              sales: {
+                enable_retail_pricing: true,
+                enable_retail_package_selling: true,
+              },
+            },
+          },
           hasPermission: () => true,
         }),
       ).toBe(true);
+
+      expect(
+        isNavItemVisible(item, {
+          capabilities: {
+            module_settings: {
+              sales: {
+                enable_retail_pricing: true,
+                enable_retail_package_selling: false,
+              },
+            },
+          },
+          hasPermission: () => false,
+        }),
+      ).toBe(false);
     });
   });
 
