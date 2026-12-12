@@ -31,7 +31,7 @@ export const PLATFORM_MAIL_DEFAULTS = {
   auth_smtp_password: "",
   auth_smtp_encryption: "tls",
   subscription_reminder_enabled: false,
-  subscription_reminder_days: "30,14,7",
+  subscription_reminder_days: "30,14,7,0",
   renewal_email_subject: "Centrix ERP licence renewal reminder — {company_code}",
   renewal_email_body:
     "Dear {customer_name},\n\nYour Centrix ERP licence for {company_code} ({plan_name}) expires on {expires_on} ({days_remaining} day(s) remaining).\n\nPlease find attached invoice {invoice_number} for {total} to renew your subscription.\n\nIf you have already paid, you can ignore this message.\n\nRegards,\n{from_name}",
@@ -204,7 +204,7 @@ export function platformMailPayloadFromForm(form, extras = {}) {
     auth_smtp_username: form.auth_smtp_username.trim(),
     auth_smtp_encryption: form.auth_smtp_encryption || "tls",
     subscription_reminder_enabled: Boolean(form.subscription_reminder_enabled),
-    subscription_reminder_days: form.subscription_reminder_days.trim() || "30,14,7",
+    subscription_reminder_days: form.subscription_reminder_days.trim() || "30,14,7,0",
     renewal_email_subject: form.renewal_email_subject.trim(),
     renewal_email_body: form.renewal_email_body.trim(),
     renewal_invoice_design_id: form.renewal_invoice_design_id?.trim() || "modern",

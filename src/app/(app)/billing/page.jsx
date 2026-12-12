@@ -144,12 +144,15 @@ export default function OrganizationBillingPage() {
               />
             </div>
             <div className="grid gap-4 px-5 py-4 md:grid-cols-3">
-              <Fact label="Renews or ends" value={formatBillingDate(subscription?.current_period_end || license?.expires_at)} />
+              <Fact
+                label={subscription?.next_payment_amount != null ? "Next payment due" : "Subscription ends"}
+                value={formatBillingDate(subscription?.next_payment_expected_at || subscription?.current_period_end || license?.expires_at)}
+              />
               <Fact
                 label="Amount"
                 value={
-                  subscription?.renewal_price != null
-                    ? money(subscription.renewal_price, subscription.currency)
+                  subscription?.next_payment_amount != null
+                    ? money(subscription.next_payment_amount, subscription.currency)
                     : subscription?.amount != null
                       ? money(subscription.amount, subscription.currency)
                       : "—"
@@ -194,7 +197,12 @@ export default function OrganizationBillingPage() {
               rows={payments.map((row) => ({
                 id: row.id,
                 primary: row.reference || row.product || "Payment",
-                secondary: formatBillingDate(row.at),
+                secondary: [
+                  formatBillingDate(row.at),
+                  row.coverage_period_start && row.coverage_period_end
+                    ? `Covers ${formatBillingDate(row.coverage_period_start)} – ${formatBillingDate(row.coverage_period_end)}`
+                    : null,
+                ].filter(Boolean).join(" · "),
                 amount: money(row.amount),
                 status: row.status,
               }))}
@@ -212,7 +220,11 @@ function ManagedPlanSummary({ subscription, license, features, modules, renewOpe
   const endDate = subscription.current_period_end || license?.expires_at;
   const interval = subscription.billing_cycle || (plan.interval === "yearly" || plan.interval === "annual" ? "yearly" : "monthly");
   const cycle = interval === "yearly" ? "year" : "month";
-  const price = subscription.renewal_price ?? subscription.amount;
+  const price = subscription.next_payment_amount ?? subscription.renewal_price ?? subscription.amount;
+  const paymentInterval = Number(subscription.next_payment_interval_months || 0);
+  const paymentCadence = paymentInterval > 1 && paymentInterval < 12
+    ? `every ${paymentInterval} month${paymentInterval === 1 ? "" : "s"}`
+    : `per ${cycle}`;
   const status = subscription.status || license?.status;
   const daysRemaining = license?.days_remaining;
 
@@ -230,8 +242,8 @@ function ManagedPlanSummary({ subscription, license, features, modules, renewOpe
       </div>
 
       <dl className="mt-6 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2">
-        <PlanDetail label="Renewal amount" value={`${money(price, subscription.currency || plan.currency)} / ${cycle}`} />
-        <PlanDetail label="Subscription ends" value={formatBillingDate(endDate)} />
+        <PlanDetail label="Next payment" value={`${money(price, subscription.currency || plan.currency)} ${paymentCadence}`} />
+        <PlanDetail label="Next payment due" value={formatBillingDate(subscription.next_payment_expected_at || endDate)} />
         <PlanDetail label="Billing cycle" value={interval === "yearly" ? "Yearly" : "Monthly"} />
         {subscription.seat_count != null ? (
           <PlanDetail label="Licensed seats" value={String(subscription.seat_count)} />

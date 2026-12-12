@@ -989,22 +989,22 @@ export function PlatformEmailDeliveryPanel() {
               }
             />
             <span className="text-sm font-medium text-slate-900">
-              Send automatic renewal reminders
+              Enable pre-expiry reminder emails and extra in-app reminders
             </span>
           </label>
 
           <label className="mt-4 block text-sm">
             <span className="mb-1 block text-xs font-medium text-slate-600">
-              Reminder days before expiry
+              Pre-expiry reminder day offsets
             </span>
             <input
               className={inputClass}
               value={form.subscription_reminder_days}
               onChange={(e) => setForm((f) => ({ ...f, subscription_reminder_days: e.target.value }))}
-              placeholder="30,14,7"
+              placeholder="30,14,7,0"
             />
             <span className="mt-1 block text-[11px] text-slate-500">
-              Comma-separated day offsets (e.g. 30,14,7). One email is sent per matching day.
+              Comma-separated day offsets (e.g. 30,14,7,0). Each matching day is sent once. A due-date in-app notification is always sent.
             </span>
           </label>
 
