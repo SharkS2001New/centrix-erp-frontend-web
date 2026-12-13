@@ -4,9 +4,30 @@ import {
   formatThermalPrintUnitPrice,
   buildSaleDocumentLineRows,
   resolveSaleOrderCreatorName,
+  resolveSaleDocumentStoreContact,
 } from "@/lib/sale-document-print-shared";
 import { buildPreviousOrderEditPrintSale } from "@/lib/pos-offline";
 import { saleLinePrintQtyPackage } from "@/lib/sale-line-items";
+
+describe("resolveSaleDocumentStoreContact", () => {
+  it("keeps the organization name separate and uses the branch address", () => {
+    const contact = resolveSaleDocumentStoreContact({
+      showBranchOnReceipt: true,
+      branch: {
+        name: "Kasarani-Annex Plaza",
+        address: "45 Branch Road",
+        phone: "+254700123456",
+      },
+      seller: {
+        name: "Acme Organization",
+        address: "Main Organization Address",
+      },
+    });
+
+    expect(contact.branchName).toBe("Kasarani-Annex Plaza");
+    expect(contact.storeAddress).toBe("45 Branch Road");
+  });
+});
 
 describe("resolveSaleOrderCreatorName", () => {
   it("prefers the sale cashier over the reprinting session user", () => {

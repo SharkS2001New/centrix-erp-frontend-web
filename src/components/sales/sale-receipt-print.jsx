@@ -357,7 +357,10 @@ export function buildSaleReceiptHtml(
   const rawDate = resolveSaleReceiptTimestamp(sale);
   const dateTime = formatThermalReceiptDateTime(rawDate);
 
-  const orgName = seller?.name ?? organizationName;
+  const orgName =
+    String(organizationName ?? "").trim() ||
+    String(seller?.name ?? "").trim() ||
+    DEFAULT_PRINT_ORG_NAME;
   const { branchName, storeAddress, storePhones } = resolveSaleDocumentStoreContact({
     showBranchOnReceipt,
     branch,
