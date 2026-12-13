@@ -19,7 +19,10 @@ import { DEFAULT_PRINT_ORG_NAME } from "@/lib/branding";
 import { useAuth } from "@/contexts/auth-context";
 import { useTabTitle } from "@/contexts/tab-workspace-context";
 import { AiAnalyzeButton } from "@/components/ai/ai-analyze-button";
-import { useTabAwareDataLoad } from "@/contexts/tab-pane-activity-context";
+import {
+  useTabAwareDataLoad,
+  useTabPaneActive,
+} from "@/contexts/tab-pane-activity-context";
 import { formatNavLabel } from "@/lib/nav-label-format";
 import {
   getOrderWorkflow,
@@ -249,6 +252,11 @@ function OrdersColumnsMenu({
 }) {
   const [menuStyle, setMenuStyle] = useState(null);
   const [buttonNode, setButtonNode] = useState(null);
+  const { isActive } = useTabPaneActive();
+
+  useEffect(() => {
+    if (!isActive && open) onClose();
+  }, [isActive, open, onClose]);
 
   useEffect(() => {
     if (!open || !buttonNode) return;

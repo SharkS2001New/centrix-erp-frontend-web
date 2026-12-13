@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTabPaneActive } from "@/contexts/tab-pane-activity-context";
 import {
   formatShortDate,
   getSaleTimestamp,
@@ -692,10 +693,15 @@ export function OrderContextMenu({ open, x, y, items, onClose }) {
   const [mounted, setMounted] = useState(false);
   const [processingKey, setProcessingKey] = useState(null);
   const processingRef = useRef(false);
+  const { isActive } = useTabPaneActive();
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (!isActive && open) onClose();
+  }, [isActive, open, onClose]);
 
   useEffect(() => {
     if (!open) {

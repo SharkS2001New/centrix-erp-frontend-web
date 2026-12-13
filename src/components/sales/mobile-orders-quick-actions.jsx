@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { apiRequest, ApiError } from "@/lib/api";
 import { notifyError, notifySuccess } from "@/lib/notify";
+import { useTabPaneActive } from "@/contexts/tab-pane-activity-context";
 import { formatReceiptNumber, formatSaleKes, saleCustomerDisplayLabel } from "@/lib/sales";
 import { saleBalanceDue } from "@/lib/order-workflow";
 import { SECONDARY_BTN_CLASS } from "@/components/catalog/catalog-shared";
@@ -980,6 +981,15 @@ export function MobileOrdersQuickActions({
   const [markBusy, setMarkBusy] = useState(false);
   const [unpaidLoading, setUnpaidLoading] = useState(false);
   const [unpaid, setUnpaid] = useState([]);
+  const { isActive } = useTabPaneActive();
+
+  useEffect(() => {
+    if (isActive) return;
+    setReturnsOpen(false);
+    setExpensesOpen(false);
+    setPaymentsChoiceOpen(false);
+    setSelectPaidOpen(false);
+  }, [isActive]);
 
   const fallbackUnpaid = useMemo(() => unpaidOrdersOnPage(pageOrders), [pageOrders]);
   const hintCount =
