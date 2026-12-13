@@ -661,10 +661,9 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
       ? apiPayload.as_mobile_pos_mode
       : apiPayload.as_mobile_legacy_pos_mode
         ? "legacy"
-        : apiPayload.as_mobile_show_order_items_by_line !== false ? "line_items" : "modern",
+        : "line_items",
     as_mobile_legacy_pos_mode: Boolean(apiPayload.as_mobile_legacy_pos_mode),
-    as_mobile_show_order_items_by_line:
-      apiPayload.as_mobile_show_order_items_by_line !== false,
+    as_mobile_show_order_items_by_line: true,
     as_mobile_post_login_screen:
       apiPayload.as_mobile_post_login_screen === "operations_dashboard"
         ? "operations_dashboard"
@@ -1147,13 +1146,6 @@ export function OrganizationPlatformSalesSettings({
               checked={salesPlatform?.as_mobile_pos_mode === "line_items"}
               disabled={salesPlatform?.enable_centrix_as_mobile === false}
               onChange={() => patch({ as_mobile_pos_mode: "line_items", as_mobile_legacy_pos_mode: false })}
-            />
-            <Toggle
-              label="List order items by line in Centrix AS Mobile"
-              description="When on, expanded orders in Today's Orders and Past Sales show each product on its own line. When off, users see the order total and item count without the product list."
-              checked={salesPlatform?.as_mobile_show_order_items_by_line !== false}
-              disabled={salesPlatform?.enable_centrix_as_mobile === false}
-              onChange={(v) => patch({ as_mobile_show_order_items_by_line: v })}
             />
             <Toggle
               label="Require till float for Centrix AS Mobile"

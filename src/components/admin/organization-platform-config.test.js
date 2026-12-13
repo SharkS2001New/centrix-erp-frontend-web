@@ -151,7 +151,7 @@ describe("OrganizationModuleToggles", () => {
     expect(markup).toContain("up to 20% above or below");
   });
 
-  it("shows the organization control for listing AS Mobile order items by line", () => {
+  it("does not allow organizations to hide AS Mobile order items", () => {
     const markup = renderToStaticMarkup(
       createElement(OrganizationPlatformSalesSettings, {
         enabledModules: { sales: true },
@@ -161,8 +161,7 @@ describe("OrganizationModuleToggles", () => {
       }),
     );
 
-    expect(markup).toContain("List order items by line in Centrix AS Mobile");
-    expect(markup).toContain("When off, users see the order total and item count");
+    expect(markup).not.toContain("List order items by line in Centrix AS Mobile");
   });
 
   it("shows the Platform-controlled AS Mobile organization switching option", () => {
@@ -458,17 +457,14 @@ describe("defaultSalesPlatformState", () => {
     expect(defaultSalesPlatformState("small_shop").as_mobile_pos_mode).toBe("modern");
     expect(salesPlatformFromApi({ as_mobile_legacy_pos_mode: true }).as_mobile_pos_mode).toBe("legacy");
     expect(salesPlatformFromApi({ as_mobile_show_order_items_by_line: true }).as_mobile_pos_mode).toBe("line_items");
-    expect(salesPlatformFromApi({ as_mobile_show_order_items_by_line: false }).as_mobile_pos_mode).toBe("modern");
+    expect(salesPlatformFromApi({ as_mobile_show_order_items_by_line: false }).as_mobile_pos_mode).toBe("line_items");
     expect(salesPlatformFromApi({ as_mobile_pos_mode: "modern", as_mobile_show_order_items_by_line: true }).as_mobile_pos_mode).toBe("modern");
   });
 
-  it("shows AS Mobile order items by line by default and supports an org override", () => {
+  it("shows AS Mobile order items by line for every organization", () => {
     expect(defaultSalesPlatformState("small_shop").as_mobile_show_order_items_by_line).toBe(true);
     expect(salesPlatformFromApi({}).as_mobile_show_order_items_by_line).toBe(true);
-    expect(
-      salesPlatformFromApi({ as_mobile_show_order_items_by_line: false })
-        .as_mobile_show_order_items_by_line,
-    ).toBe(false);
+    expect(salesPlatformFromApi({ as_mobile_show_order_items_by_line: false }).as_mobile_show_order_items_by_line).toBe(true);
     expect(
       salesPlatformFromApi({ as_mobile_show_order_items_by_line: true })
         .as_mobile_show_order_items_by_line,
