@@ -1,4 +1,4 @@
-import ExcelJS from "exceljs";
+import ExcelJS from "exceljs/dist/exceljs.min.js";
 
 /** Client-side Excel read/write via ExcelJS (replaces unmaintained sheetjs/xlsx). */
 
