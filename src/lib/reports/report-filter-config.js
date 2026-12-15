@@ -449,9 +449,37 @@ export function clampReportDateRange(fromDate, toDate, maxDays = 90) {
   if (!fromDate && !toDate) {
     return { fromDate: fromDate || null, toDate: toDate || null };
   }
-  const to = toDate ? new Date(`${toDate}T00:00:00`) : new Date();
-  let from = fromDate ? new Date(`${fromDate}T00:00:00`) : new Date(to);
-  if (Number.isNaN(to.getTime()) || Number.isNaN(from.getTime())) {
+
+  const parseCalendarDate = (value) => {
+    if (!value) return null;
+    const raw = String(value).trim();
+    const datePart = /^(\d{4})-(\d{2})-(\d{2})(?:$|T)/.exec(raw);
+    if (datePart) {
+      const year = Number(datePart[1]);
+      const month = Number(datePart[2]);
+      const day = Number(datePart[3]);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      if (
+        date.getUTCFullYear() === year &&
+        date.getUTCMonth() === month - 1 &&
+        date.getUTCDate() === day
+      ) {
+        return date;
+      }
+      return null;
+    }
+
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) return null;
+    return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  };
+
+  const now = new Date();
+  const to = toDate
+    ? parseCalendarDate(toDate)
+    : new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  let from = fromDate ? parseCalendarDate(fromDate) : to && new Date(to);
+  if (!to || !from) {
     return { fromDate: fromDate || null, toDate: toDate || null };
   }
   if (from > to) {
@@ -463,7 +491,7 @@ export function clampReportDateRange(fromDate, toDate, maxDays = 90) {
     const spanDays = Math.floor(spanMs / 86400000) + 1;
     if (spanDays > maxDays) {
       from = new Date(swappedTo);
-      from.setDate(from.getDate() - (maxDays - 1));
+      from.setUTCDate(from.getUTCDate() - (maxDays - 1));
     }
     return {
       fromDate: from.toISOString().slice(0, 10),
@@ -473,7 +501,7 @@ export function clampReportDateRange(fromDate, toDate, maxDays = 90) {
   const spanDays = Math.floor((to - from) / 86400000) + 1;
   if (spanDays > maxDays) {
     from = new Date(to);
-    from.setDate(from.getDate() - (maxDays - 1));
+    from.setUTCDate(from.getUTCDate() - (maxDays - 1));
   }
   return {
     fromDate: from.toISOString().slice(0, 10),

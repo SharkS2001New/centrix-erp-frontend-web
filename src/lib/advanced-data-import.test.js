@@ -20,10 +20,22 @@ describe("product imports for sales-rep stock distribution", () => {
   it("continues to require product-create access", () => {
     expect(canUseAdvancedDataImport({
       user: { is_admin: true },
-      capabilities,
+      capabilities: {
+        ...capabilities,
+        permissions: { "catalogue.products.create": true },
+      },
       permission: "catalogue.products.create",
       page: "products",
     })).toBe(true);
+    expect(canUseAdvancedDataImport({
+      user: { is_admin: true },
+      capabilities: {
+        ...capabilities,
+        permissions: { "catalogue.products.create": false },
+      },
+      permission: "catalogue.products.create",
+      page: "products",
+    })).toBe(false);
     expect(canUseAdvancedDataImport({
       user: {},
       capabilities,
