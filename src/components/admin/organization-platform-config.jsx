@@ -517,6 +517,7 @@ export function defaultSalesPlatformState(deploymentProfile = "wholesale_retail"
 
   const defaults = {
     show_checkout_on_create_order: defaultBackofficeCheckoutOnCreate(deploymentProfile),
+    as_mobile_new_order_pending: false,
     show_pos_checkout_on_create: true,
     enable_mobile_orders: mobileProfiles.has(deploymentProfile),
     enable_mobile_orders_returns_card: false,
@@ -632,6 +633,7 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
     : legacyCheckout;
   return {
     show_checkout_on_create_order: Boolean(apiPayload.show_checkout_on_create_order ?? true),
+    as_mobile_new_order_pending: Boolean(apiPayload.as_mobile_new_order_pending ?? false),
     show_pos_checkout_on_create: posCheckout,
     enable_mobile_orders: apiPayload.enable_mobile_orders !== false,
     enable_mobile_orders_returns_card: Boolean(apiPayload.enable_mobile_orders_returns_card),
@@ -1065,6 +1067,13 @@ export function OrganizationPlatformSalesSettings({
               description="When on, this organization can use the Centrix AS Mobile outlet app (login channel CentrixAsMobile). When off, staff cannot sign in to that app even if their role has AS Mobile access. Independent of Field Mobile (Enable mobile orders above)."
               checked={salesPlatform?.enable_centrix_as_mobile !== false}
               onChange={(v) => patch({ enable_centrix_as_mobile: v })}
+            />
+            <Toggle
+              label="Save new Centrix AS Mobile orders as pending"
+              description="When enabled, New Order saves an order as pending for processing instead of immediately creating an unpaid debtor order. Processing can then complete a paid sale or an unpaid invoice. Off by default."
+              checked={Boolean(salesPlatform?.as_mobile_new_order_pending)}
+              disabled={salesPlatform?.enable_centrix_as_mobile === false}
+              onChange={(v) => patch({ as_mobile_new_order_pending: v })}
             />
             <Toggle
               label="Allow organization changes on sign-in"

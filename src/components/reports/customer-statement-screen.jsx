@@ -140,6 +140,22 @@ export function CustomerStatementScreen() {
         amount: -credit,
       });
     }
+    for (const transaction of data.account_credit_transactions ?? []) {
+      const amount = Number(transaction.amount) || 0;
+      const isApplication = transaction.transaction_type === "applied";
+      rest.push({
+        id: `account-credit-${transaction.id}`,
+        type: "account_credit",
+        date: transaction.transaction_date,
+        document: transaction.reference_number ?? `AC-${transaction.id}`,
+        description: isApplication
+          ? "Customer account credit applied"
+          : transaction.notes || "Customer account credit received",
+        debit: isApplication ? amount : 0,
+        credit: isApplication ? 0 : amount,
+        amount: isApplication ? amount : -amount,
+      });
+    }
     rest.sort((a, b) => String(a.date).localeCompare(String(b.date)));
     let balance = opening;
     return [
@@ -332,6 +348,11 @@ export function CustomerStatementScreen() {
           <ReportKpiGrid
             items={[
               { id: "outstanding", label: "Outstanding Balance", value: formatReportKes(outstanding) },
+              {
+                id: "account-credit",
+                label: "Available Account Credit",
+                value: formatReportKes(summary?.available_credit_balance ?? 0),
+              },
               { id: "credit", label: "Credit Limit", value: formatReportKes(creditLimit) },
               {
                 id: "invoiced",

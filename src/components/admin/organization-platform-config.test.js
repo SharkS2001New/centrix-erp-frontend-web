@@ -46,6 +46,14 @@ describe("business-specific sales terminology", () => {
         .as_mobile_allow_price_update,
     ).toBe(false);
   });
+
+  it("defaults new AS Mobile orders to debtor behavior and reads the pending-order setting", () => {
+    expect(defaultSalesPlatformState("small_shop").as_mobile_new_order_pending).toBe(false);
+    expect(salesPlatformFromApi({}).as_mobile_new_order_pending).toBe(false);
+    expect(
+      salesPlatformFromApi({ as_mobile_new_order_pending: true }).as_mobile_new_order_pending,
+    ).toBe(true);
+  });
 });
 
 describe("business category navigation labels", () => {
@@ -149,6 +157,20 @@ describe("OrganizationModuleToggles", () => {
     expect(markup).toContain("products are added at quantity 1");
     expect(markup).toContain("Allow selling price updates in the quantity popup");
     expect(markup).toContain("up to 20% above or below");
+  });
+
+  it("shows the Platform-controlled pending-order option", () => {
+    const markup = renderToStaticMarkup(
+      createElement(OrganizationPlatformSalesSettings, {
+        enabledModules: { sales: true },
+        deploymentProfile: "small_shop",
+        salesPlatform: { enable_centrix_as_mobile: true, as_mobile_new_order_pending: true },
+        onChange: () => {},
+      }),
+    );
+
+    expect(markup).toContain("Save new Centrix AS Mobile orders as pending");
+    expect(markup).toContain("instead of immediately creating an unpaid debtor order");
   });
 
   it("does not allow organizations to hide AS Mobile order items", () => {
