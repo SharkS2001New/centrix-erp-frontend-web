@@ -1,3 +1,5 @@
+import ExcelJS from "exceljs";
+
 /** Client-side Excel read/write via ExcelJS (replaces unmaintained sheetjs/xlsx). */
 
 function spreadsheetCellText(value) {
@@ -18,7 +20,6 @@ function spreadsheetCellText(value) {
  * @returns {Promise<Record<string, string>[]>}
  */
 export async function readExcelFile(file) {
-  const ExcelJS = (await import("exceljs/dist/exceljs.min.js")).default;
   const buffer = await file.arrayBuffer();
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
@@ -57,7 +58,6 @@ export async function readExcelFile(file) {
  * @param {Record<string, unknown>[]} rows
  */
 export async function downloadExcelFromObjects(filename, sheetName, rows) {
-  const ExcelJS = (await import("exceljs/dist/exceljs.min.js")).default;
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(sheetName);
 
@@ -78,7 +78,6 @@ export async function downloadExcelFromObjects(filename, sheetName, rows) {
  * @param {unknown[][]} rows
  */
 export async function downloadExcelFromRows(filename, sheetName, rows) {
-  const ExcelJS = (await import("exceljs/dist/exceljs.min.js")).default;
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(sheetName);
   for (const row of rows) {

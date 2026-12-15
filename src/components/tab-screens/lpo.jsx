@@ -57,7 +57,7 @@ export function LpoScreen() {
   const { branches, multiBranch, showBranchFilter } = useBranchScope();
   const showBranchColumn = multiBranch || isMultiBranchCatalog(capabilities);
   const columnCount = showBranchColumn ? 8 : 7;
-  const { canView, canCreate, canEdit, canDelete, canApprove, isAdmin } = useLpoListPermissions();
+  const { canView, canCreate, canEdit, canDelete, canApprove, canForceMarkSent } = useLpoListPermissions();
   const canApproveLpos = canApproveLpoRequests({ hasPermission });
 
   const [dashboard, setDashboard] = useState(null);
@@ -284,7 +284,7 @@ export function LpoScreen() {
   }
 
   async function markLpoSent(row) {
-    if (!row?.lpo_no || !isAdmin) return;
+    if (!row?.lpo_no || !canForceMarkSent) return;
     const ok = await confirm({
       title: "Mark LPO as sent",
       message:
@@ -307,7 +307,7 @@ export function LpoScreen() {
     }
   }
 
-  const contextMenuItems = useMemo(() => {
+  const contextMenuItems = (() => {
     if (!contextMenu?.row) return [];
     const row = contextMenu.row;
     return buildLpoListMenuItems({
@@ -315,7 +315,7 @@ export function LpoScreen() {
       canView,
       canEdit,
       canDelete,
-      canForceMarkSent: isAdmin,
+      canForceMarkSent,
       busy: deletingLpoNo === row.lpo_no || markingSentLpoNo === row.lpo_no,
       onView: () => {
         setContextMenu(null);
@@ -342,19 +342,7 @@ export function LpoScreen() {
         void markLpoSent(row);
       },
     });
-  }, [
-    contextMenu,
-    canView,
-    canEdit,
-    canDelete,
-    isAdmin,
-    deletingLpoNo,
-    markingSentLpoNo,
-    router,
-    user,
-    capabilities,
-    organization,
-  ]);
+  })();
 
   return (
     <CatalogPageShell

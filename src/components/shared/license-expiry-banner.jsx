@@ -10,6 +10,7 @@ import {
   rememberLicenceReturn,
   licenseAccessMode,
   licenseWarningMessage,
+  subscriptionRenewalOpen,
   yearlyRenewalOpen,
 } from "@/lib/organization-license";
 import { LicensePaybillInstructions } from "@/components/shared/license-paybill-instructions";
@@ -29,7 +30,11 @@ export function LicenseExpiryBanner({ className = "", showAction = true }) {
   const limited = licenceNeedsPayment(organizationLicense);
   const soon = isLicenseExpiringSoon(organizationLicense);
   const mode = licenseAccessMode(organizationLicense);
-  const renew = yearlyRenewalOpen(organizationLicense);
+  const renew = licenseAccessMode(organizationLicense) === "expired"
+    ? subscriptionRenewalOpen(organizationLicense) || yearlyRenewalOpen(organizationLicense)
+    : isLicenseExpiringSoon(organizationLicense)
+      ? yearlyRenewalOpen(organizationLicense) || subscriptionRenewalOpen(organizationLicense)
+      : false;
   if (mode === "trial" && !soon) return null;
   if (!limited && !soon && mode !== "token") return null;
   if (limited) return null;

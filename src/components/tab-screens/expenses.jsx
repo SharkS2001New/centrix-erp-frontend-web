@@ -90,14 +90,8 @@ export function ExpensesScreen() {
   const confirm = useConfirm();
   const { user, capabilities, hasPermission } = useAuth();
   const canManageExpenseGroups = Boolean(
-    user?.is_admin ||
-      user?.is_super_admin ||
-      capabilities?.is_admin ||
-      hasPermission("accounting.manage") ||
-      hasPermission("hospitality.settings.edit") ||
-      hasPermission("pos.till_management.create") ||
-      hasPermission("pos.till_management.edit") ||
-      hasPermission("sales.create"),
+    hasPermission("accounting.manage") ||
+      hasPermission("hospitality.settings.edit"),
   );
   const { branches, showBranchFilter, effectiveBranchId, lockedBranchId } = useBranchScope();
   const searchParams = useSearchParams();

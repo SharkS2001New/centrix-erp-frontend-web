@@ -541,6 +541,47 @@ export default function PlatformSubscriptionsPage() {
     }
   }
 
+  async function markOrganizationLive(sub) {
+    if (!sub.organization_id || saving || sub.organization?.is_live === true) return;
+    const orgLabel = sub.organization?.org_name || "this organization";
+    const ok = await confirm({
+      title: "Mark as a live organization?",
+      message: `Confirm that ${orgLabel} has paid and should be converted from free trial to a live paid organization. Demo-data generation will be disabled; existing data will not change.`,
+      confirmLabel: "Mark as live",
+    });
+    if (!ok) return;
+
+    setSaving(true);
+    try {
+      if (sub.id && (sub.status === "trialing" || sub.is_trial === true)) {
+        const start = new Date().toISOString().slice(0, 10);
+        const interval = sub.plan?.interval;
+        await apiRequest(`/admin/platform-subscriptions/${sub.id}`, {
+          method: "PATCH",
+          body: {
+            status: "active",
+            is_trial: false,
+            trial_ends_at: null,
+            trial_days: null,
+            current_period_start: start,
+            current_period_end: periodEndForPlanInterval(start, interval),
+            billing_cycle: isAnnualBillingInterval(interval) ? "yearly" : "monthly",
+          },
+        });
+      }
+      const res = await apiRequest(`/admin/organizations/${sub.organization_id}`, {
+        method: "PATCH",
+        body: { is_live: true },
+      });
+      notifySuccess(res.message ?? "Organization marked as live.");
+      await load();
+    } catch (err) {
+      notifyError(err instanceof ApiError ? err.message : "Could not mark the organization as live.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function draftInvoice(sub) {
     try {
       const res = await apiRequest(`/admin/platform-subscriptions/${sub.id}/draft-invoice`, {
@@ -821,6 +862,15 @@ export default function PlatformSubscriptionsPage() {
                             { label: "Draft next invoice", onClick: () => void draftInvoice(sub) },
                             sub.organization_id
                               ? { label: "License info", onClick: () => setLicenseInfoTarget(sub) }
+                              : null,
+                            sub.organization_id &&
+                            sub.organization?.is_live !== true &&
+                            (sub.status === "trialing" || sub.is_trial === true)
+                              ? {
+                                  label: "Mark organization as live",
+                                  disabled: saving,
+                                  onClick: () => void markOrganizationLive(sub),
+                                }
                               : null,
                             sub.status === "cancelled"
                               ? {

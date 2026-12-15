@@ -60,7 +60,7 @@ const NAV = [
 
 export function SpaFrame({ children }) {
   const pathname = usePathname();
-  const { organization, capabilities, hasPermission, isOrgAdmin, user } = useAuth();
+  const { organization, capabilities, hasPermission, isOrgAdmin } = useAuth();
   const spa = useSpa();
   const nav = NAV.filter((item) => {
     if (item.feature === "rooms") {
@@ -70,10 +70,10 @@ export function SpaFrame({ children }) {
       return spa.features?.packages || isSpaFeatureEnabled(capabilities, "services");
     }
     if (item.feature === "payroll") {
-      return user?.is_admin || hasPermission(P.hr.payroll.view) || hasPermission(P.hr.manage);
+      return hasPermission(P.hr.payroll.view) || hasPermission(P.hr.manage);
     }
     if (item.feature === "admin") {
-      return user?.is_admin || [
+      return [
         P.admin.overview.view,
         P.admin.branches.view,
         P.admin.users.view,

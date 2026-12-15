@@ -330,7 +330,6 @@ export function FulfillmentTripsIdScreen() {
   }
 
   const canDeleteTrip =
-    Boolean(user?.is_admin) ||
     hasPermission(P.fulfillment.trips.delete) ||
     hasPermission("fulfillment.manage");
 

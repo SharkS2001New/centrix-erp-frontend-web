@@ -54,7 +54,11 @@ export async function parseSpreadsheet(file) {
     const text = await file.text();
     return parseCsv(text);
   }
-  return readExcelFile(file);
+  if (name.endsWith(".xlsx")) {
+    const rows = await readExcelFile(file);
+    return Array.isArray(rows) ? rows : [];
+  }
+  throw new Error("Choose a CSV or Excel .xlsx file.");
 }
 
 export function downloadBlob(blob, filename) {

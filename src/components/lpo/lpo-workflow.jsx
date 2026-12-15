@@ -12,7 +12,6 @@ import { runLpoPrintClick } from "@/components/lpo/lpo-order-print";
 import { printGrnForLpoSummary } from "@/components/lpo/grn-print";
 import { lpoHasReceivedStock } from "@/lib/grn-document";
 import { mergeGeneralSettings } from "@/lib/general-settings";
-import { isOrgAdministrator } from "@/lib/admin-scope";
 import { formatLpoKes, lpoCanDelete, lpoCanEdit, lpoCanForceMarkSent, lpoDisplayNumber } from "./lpo-shared";
 import { notifySuccess } from "@/lib/notify";
 
@@ -182,9 +181,9 @@ export function LpoWorkflowPanel({ lpo, lpoNo, onUpdated, printContext = null })
   const [error, setError] = useState(null);
   const [awaitingMarkSent, setAwaitingMarkSent] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
-  const { hasPermission, user, capabilities } = useAuth();
-  const isAdmin = isOrgAdministrator(user, capabilities);
+  const { hasPermission } = useAuth();
   const canApprove = canApproveLpoRequests({ hasPermission });
+  const canForceMarkSent = hasPermission(P.purchasing.lpo.edit);
   const canSubmit =
     hasPermission(P.purchasing.lpo.edit) ||
     hasPermission(P.purchasing.lpo.create) ||
@@ -193,8 +192,8 @@ export function LpoWorkflowPanel({ lpo, lpoNo, onUpdated, printContext = null })
   const { printing, printError, printDocument } = useLpoPrintActions(lpoNo, printContext);
 
   const actions = (lpo.workflow_actions ?? []).filter((action) => {
-    if (action === "force_mark_sent") {
-      return isAdmin;
+    if (action === "force_mark_sent" || action === "mark_sent") {
+      return canForceMarkSent;
     }
     if (action === "approve" || action === "mark_checked") {
       return canApprove;
@@ -202,11 +201,30 @@ export function LpoWorkflowPanel({ lpo, lpoNo, onUpdated, printContext = null })
     if (action === "submit_for_approval") {
       return canSubmit;
     }
+    if (action === "send_email" || action === "send_whatsapp") {
+      return hasPermission(P.purchasing.lpo.edit);
+    }
     return canView;
   });
-  const showForceMarkSent = actions.includes("force_mark_sent") || lpoCanForceMarkSent(lpo, isAdmin);
+  const showForceMarkSent =
+    (actions.includes("force_mark_sent") && canForceMarkSent) ||
+    lpoCanForceMarkSent(lpo, canForceMarkSent);
 
   async function runAction(action) {
+    const permitted =
+      (action === "force_mark_sent" || action === "mark_sent")
+        ? canForceMarkSent
+        : action === "approve" || action === "mark_checked"
+          ? canApprove
+          : action === "submit_for_approval"
+            ? canSubmit
+            : action === "send_email" || action === "send_whatsapp"
+              ? hasPermission(P.purchasing.lpo.edit)
+              : canView;
+    if (!permitted) {
+      setError("You do not have permission to perform this purchase order action.");
+      return;
+    }
     setBusy(action);
     setError(null);
     try {

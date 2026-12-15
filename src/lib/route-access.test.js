@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { canAccessRoute, isBackofficePathDisabled } from "@/lib/route-access";
 import { pathBelongsToWorkspace } from "@/lib/workspaces";
+import { buildAccessContext, resolveHasNavPermission, resolveHasPermission } from "@/lib/access-control";
+import { isNavItemVisible, navSections } from "@/lib/nav-config";
 
 vi.mock("@/lib/auth-storage", () => ({
   getStoredWorkspace: vi.fn(() => null),
@@ -185,21 +187,23 @@ describe("route-access", () => {
     ).toBe(true);
   });
 
-  it("allows admin settings for org administrator", () => {
+  it("allows admin settings for an org administrator whose role grants access", () => {
     expect(
       canAccessRoute("/admin/settings", {
         ...baseCtx,
         user: { is_admin: true },
         capabilities: { ...baseCtx.capabilities, is_admin: true, modules: { admin: true, sales: true } },
-        hasPermission: () => false,
+        hasPermission: (code) => code === "admin.settings.view",
       }),
     ).toBe(true);
   });
 
-  it("denies admin settings without permission", () => {
+  it("denies admin settings to an org administrator without permission", () => {
     expect(
       canAccessRoute("/admin/settings", {
         ...baseCtx,
+        user: { is_admin: true },
+        capabilities: { ...baseCtx.capabilities, is_admin: true, modules: { admin: true, sales: true } },
         hasPermission: () => false,
       }),
     ).toBe(false);
@@ -305,5 +309,77 @@ describe("route-access", () => {
         hasPermission: (code) => code === "hr.payroll.view",
       }, { workspaceId: "hr" }),
     ).toBe(true);
+  });
+});
+
+describe("organization administrator permission scope", () => {
+  it("allows organization administrators when their role grants the permission", () => {
+    const args = {
+      user: { is_admin: true },
+      organization: { id: 10, company_code: "DEMO" },
+      capabilities: {
+        is_admin: true,
+        modules: { admin: true },
+        assigned_permissions: { "admin.branches.view": true },
+        permissions: { "admin.branches.view": true },
+      },
+      isSuperAdmin: () => false,
+    };
+
+    expect(resolveHasPermission({ ...args, code: "admin.branches.view" })).toBe(true);
+    expect(resolveHasNavPermission({ ...args, code: "admin.branches.view" })).toBe(true);
+
+    const context = buildAccessContext({
+      ...args,
+      requireTillFloat: false,
+    });
+    const branchItem = navSections.flatMap((section) => section.items)
+      .find((item) => item.href === "/admin/branches");
+    expect(isNavItemVisible(branchItem, context)).toBe(true);
+    expect(canAccessRoute("/admin/branches", context, { workspaceId: "admin" })).toBe(true);
+  });
+
+  it("does not bypass missing role permissions for organization administrators", () => {
+    const args = {
+      user: { is_admin: true },
+      organization: { id: 10, company_code: "DEMO" },
+      capabilities: {
+        is_admin: true,
+        assigned_permissions: { "admin.branches.view": false },
+        permissions: { "admin.branches.view": false },
+      },
+      isSuperAdmin: () => false,
+    };
+
+    expect(resolveHasPermission({ ...args, code: "admin.branches.view" })).toBe(false);
+    expect(resolveHasNavPermission({ ...args, code: "admin.branches.view" })).toBe(false);
+  });
+
+  it("keeps other ERP permissions controlled by role permissions", () => {
+    const args = {
+      user: { is_admin: true },
+      organization: { id: 10, company_code: "DEMO" },
+      capabilities: {
+        is_admin: true,
+        assigned_permissions: { "sales.orders.create": false },
+        permissions: { "sales.orders.create": false },
+      },
+      isSuperAdmin: () => false,
+    };
+
+    expect(resolveHasPermission({ ...args, code: "sales.orders.create" })).toBe(false);
+    expect(resolveHasNavPermission({ ...args, code: "sales.orders.create" })).toBe(false);
+  });
+
+  it("does not grant ERP permissions to platform-shell users", () => {
+    const args = {
+      user: { is_super_admin: true },
+      organization: { company_code: "PLATFORM", module_settings: { platform: true } },
+      capabilities: { is_super_admin: true, is_admin: true },
+      isSuperAdmin: () => true,
+    };
+
+    expect(resolveHasPermission({ ...args, code: "admin.branches.view" })).toBe(false);
+    expect(resolveHasNavPermission({ ...args, code: "admin.branches.view" })).toBe(false);
   });
 });

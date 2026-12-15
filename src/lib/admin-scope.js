@@ -73,9 +73,6 @@ export function permissionUnlocksAdministration(code) {
 }
 
 export function userHasAdministrationAccess({ user, capabilities, hasPermission }) {
-  if (isOrgAdministrator(user, capabilities)) {
-    return true;
-  }
   const map = capabilities?.permissions ?? {};
   if (Object.entries(map).some(([code, granted]) => granted && permissionUnlocksAdministration(code))) {
     return true;
@@ -106,9 +103,6 @@ export function canAccessTenantOrganizationSettings({
     return false;
   }
   if (isSuperAdmin?.()) {
-    return true;
-  }
-  if (isOrgAdministrator(user, capabilities)) {
     return true;
   }
   return (
@@ -149,9 +143,6 @@ export function canAccessOrgAdminSettings({ organization, isSuperAdmin, hasPermi
     return false;
   }
   if (isSuperAdmin?.()) {
-    return true;
-  }
-  if (isOrgAdministrator(user, capabilities)) {
     return true;
   }
   return hasPermission(P.admin.overview.view);

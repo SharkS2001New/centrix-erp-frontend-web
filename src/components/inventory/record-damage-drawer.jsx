@@ -131,7 +131,6 @@ export function RecordDamageDrawer({ open, onClose, onSaved }) {
       };
       const useRequestFlow =
         isDamageWriteOffApprovalEnabled(capabilities?.module_settings) &&
-        !user?.is_admin &&
         !hasPermission("inventory.manage");
       const res = await apiRequest(useRequestFlow ? "/damages/request" : "/damages", {
         method: "POST",

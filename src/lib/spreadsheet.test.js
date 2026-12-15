@@ -24,6 +24,21 @@ describe("Excel compatibility", () => {
     ]);
   });
 
+  it("does not turn rich text or formula cells into runtime map errors", async () => {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("UOMs");
+    sheet.addRow(["full_name", "uom_type"]);
+    sheet.addRow([
+      { richText: [{ text: "Carton" }, { text: " Box" }] },
+      { formula: "A1", result: "piece" },
+    ]);
+    const buffer = await workbook.xlsx.writeBuffer();
+
+    await expect(readExcelFile({ arrayBuffer: async () => buffer })).resolves.toEqual([
+      { full_name: "Carton Box", uom_type: "piece" },
+    ]);
+  });
+
   it.each([
     ["objects", () => downloadExcelFromObjects("products.xlsx", "Products", [{ Product: "Shirt", Size: "M" }])],
     ["rows", () => downloadExcelFromRows("products.xlsx", "Products", [["Product", "Size"], ["Shirt", "M"]])],

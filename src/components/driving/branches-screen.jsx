@@ -104,10 +104,9 @@ export function DrivingBranchesScreen() {
   useTabTitle(tabSectionTitle("Branches", "Driving"));
 
   const orgWide = isOrgWide(user);
-  const isAdmin = Boolean(user?.is_admin || user?.is_super_admin);
-  const canCreate = isAdmin || hasPermission("driving.branches.create");
-  const canEdit = isAdmin || hasPermission("driving.branches.edit");
-  const canDelete = isAdmin || hasPermission("driving.branches.delete");
+  const canCreate = hasPermission("driving.branches.create");
+  const canEdit = hasPermission("driving.branches.edit");
+  const canDelete = hasPermission("driving.branches.delete");
 
   const [period, setPeriod] = useState("month");
   const [query, setQuery] = useState("");

@@ -12,6 +12,7 @@ import { UserPermissionMatrix, toggleUserPermissionOverride } from "@/components
 import { RbacHelpButton } from "@/components/admin/rbac-help";
 import { RbacHelpDialog } from "@/components/admin/rbac-help";
 import { permissionIdSet } from "@/lib/permission-ids";
+import { P } from "@/lib/permission-codes";
 import { filterPermissionMatrixForCapabilities } from "@/lib/permission-matrix-filters";
 import { filterByOrganization, orgListParams } from "@/lib/admin";
 import { buildPageParams, parsePaginator } from "@/lib/paginated-api";
@@ -109,11 +110,14 @@ function userHasTwoFactor(row) {
 
 export function AdminUsersScreen({ basePath = "/admin" }) {
   const confirm = useConfirm();
-  const { user, capabilities, refreshCapabilities, updateProfile } = useAuth();
+  const { user, capabilities, refreshCapabilities, updateProfile, hasPermission } = useAuth();
   const { adminPath, organizationId: platformOrgId, isPlatformManaged, tenantCapabilities } = useAdminApi();
   const organizationId = platformOrgId ?? user?.organization_id ?? capabilities?.organization_id;
   const effectiveCapabilities = isPlatformManaged ? tenantCapabilities ?? capabilities : capabilities;
   const allowDeleteOrgAdmin = Boolean(user?.is_super_admin || isPlatformManaged);
+  const canCreateUser = isPlatformManaged || hasPermission(P.admin.users.create);
+  const canEditUser = isPlatformManaged || hasPermission(P.admin.users.edit);
+  const canDeleteUser = isPlatformManaged || hasPermission(P.admin.users.delete);
 
   const [users, setUsers] = useState([]);
   const [totalUsers, setTotalUsers] = useState(0);
@@ -408,6 +412,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
   }, [viewUser, loadUserPermissions]);
 
   function openCreate() {
+    if (!canCreateUser) return;
     setEditing(null);
     setForm({
       ...EMPTY_FORM,
@@ -460,6 +465,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
   }
 
   function openEdit(row) {
+    if (!canEditUser) return;
     setEditing(row);
     setForm({
       full_name: row.full_name ?? "",
@@ -503,6 +509,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
   }
 
   async function deactivateUser(row) {
+    if (!canEditUser) return;
     if (isProtectedUserAccount(row, user?.id, { allowDeleteOrgAdmin })) {
       notifyError(
         row.id === user?.id
@@ -530,6 +537,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
   }
 
   async function activateUser(row) {
+    if (!canEditUser) return;
     if (row.is_active !== false) return;
     const ok = await confirm({
       title: "Enable login",
@@ -548,6 +556,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
   }
 
   async function clearPasswordLock(row) {
+    if (!canEditUser) return;
     const ok = await confirm({
       title: "Clear password lock?",
       message: `Clear the password lock for "${row.full_name}"? They can sign in and use the application without changing their password.`,
@@ -569,6 +578,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
   }
 
   async function clearTwoFactor(row) {
+    if (!canEditUser) return;
     const ok = await confirm({
       title: "Clear two-factor authentication?",
       message: `Clear 2FA for "${row.full_name}"? They will sign in with password only until they enable 2FA again from My profile.`,
@@ -591,6 +601,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
   }
 
   async function softDeleteUser(row) {
+    if (!canDeleteUser) return;
     const blockReason = userDeleteBlockReason(row, user?.id, { allowDeleteOrgAdmin });
     if (blockReason) {
       notifyError(blockReason);
@@ -616,6 +627,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
   }
 
   async function deleteSelectedUsers() {
+    if (!canDeleteUser) return;
     const userByIdOnPage = new Map(users.map((row) => [String(row.id), row]));
     setBatchDeleting(true);
     try {
@@ -656,7 +668,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
   }
 
   async function savePermissions() {
-    if (!viewUser?.id) return;
+    if (!viewUser?.id || !canEditUser) return;
     setPermSaving(true);
     setPermError(null);
     try {
@@ -680,6 +692,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
 
   async function save(e) {
     e.preventDefault();
+    if (editing ? !canEditUser : !canCreateUser) return;
     if (!form.full_name.trim()) {
       setFormError("Full name is required.");
       return;
@@ -762,15 +775,13 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
       }
       if (editing) {
         const updated = await apiRequest(adminPath(`/users/${editing.id}`), { method: "PUT", body });
-        if (!editing.is_admin) {
-          await apiRequest(adminPath(`/users/${editing.id}/permissions`), {
-            method: "PUT",
-            body: {
-              granted_permission_ids: [...grantedIds],
-              denied_permission_ids: [...deniedIds],
-            },
-          });
-        }
+        await apiRequest(adminPath(`/users/${editing.id}/permissions`), {
+          method: "PUT",
+          body: {
+            granted_permission_ids: [...grantedIds],
+            denied_permission_ids: [...deniedIds],
+          },
+        });
         // Role / admin demotion invalidates sessions server-side; refresh own caps immediately
         // when editing yourself (before the 15s version poll).
         if (editing.id === user?.id) {
@@ -791,8 +802,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
         const createdId = created?.id;
         if (
           createdId &&
-          (grantedIds.size > 0 || deniedIds.size > 0) &&
-          !created?.is_admin
+          (grantedIds.size > 0 || deniedIds.size > 0)
         ) {
           await apiRequest(adminPath(`/users/${createdId}/permissions`), {
             method: "PUT",
@@ -846,9 +856,9 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
             disabled={tableLoading}
           />
           <RbacHelpButton />
-          <PrimaryButton type="button" onClick={openCreate}>
+          {canCreateUser ? <PrimaryButton type="button" onClick={openCreate}>
             Create user
-          </PrimaryButton>
+          </PrimaryButton> : null}
         </div>
       }
       toolbar={
@@ -940,7 +950,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
                     <td className="px-4 py-3">
                       <div className="flex flex-col gap-1">
                         <ActiveBadge active={row.is_active !== false} />
-                        {userIsPasswordLocked(row) ? (
+                        {canEditUser && userIsPasswordLocked(row) ? (
                           <span className="text-[11px] font-medium text-amber-700">Password locked</span>
                         ) : null}
                         {userHasTwoFactor(row) ? (
@@ -950,7 +960,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-1">
-                        {userIsPasswordLocked(row) ? (
+                        {canEditUser && userIsPasswordLocked(row) ? (
                           <button
                             type="button"
                             onClick={() => clearPasswordLock(row)}
@@ -959,7 +969,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
                             Clear lock
                           </button>
                         ) : null}
-                        {user?.is_super_admin && userHasTwoFactor(row) ? (
+                        {canEditUser && user?.is_super_admin && userHasTwoFactor(row) ? (
                           <button
                             type="button"
                             onClick={() => void clearTwoFactor(row)}
@@ -971,10 +981,12 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
                         <IconButton label="Permissions" onClick={() => openView(row)}>
                           <ShieldIcon />
                         </IconButton>
-                        <IconButton label="Edit" onClick={() => openEdit(row)}>
-                          <PencilIcon />
-                        </IconButton>
-                        {row.is_active === false ? (
+                        {canEditUser ? (
+                          <IconButton label="Edit" onClick={() => openEdit(row)}>
+                            <PencilIcon />
+                          </IconButton>
+                        ) : null}
+                        {canEditUser && row.is_active === false ? (
                           <button
                             type="button"
                             onClick={() => void activateUser(row)}
@@ -983,7 +995,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
                             Enable login
                           </button>
                         ) : null}
-                        {row.is_active !== false &&
+                        {canEditUser && row.is_active !== false &&
                         !isProtectedUserAccount(row, user?.id, { allowDeleteOrgAdmin }) ? (
                           <button
                             type="button"
@@ -993,17 +1005,19 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
                             Disable login
                           </button>
                         ) : null}
-                        <IconButton
-                          label={
-                            userDeleteBlockReason(row, user?.id, { allowDeleteOrgAdmin }) ??
-                            "Delete user"
-                          }
-                          danger
-                          onClick={() => softDeleteUser(row)}
-                          disabled={isProtectedUserAccount(row, user?.id, { allowDeleteOrgAdmin })}
-                        >
-                          <TrashIcon />
-                        </IconButton>
+                        {canDeleteUser ? (
+                          <IconButton
+                            label={
+                              userDeleteBlockReason(row, user?.id, { allowDeleteOrgAdmin }) ??
+                              "Delete user"
+                            }
+                            danger
+                            onClick={() => softDeleteUser(row)}
+                            disabled={isProtectedUserAccount(row, user?.id, { allowDeleteOrgAdmin })}
+                          >
+                            <TrashIcon />
+                          </IconButton>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -1050,6 +1064,8 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
           onClose={() => setViewUser(null)}
           onTogglePermission={togglePermission}
           onSavePermissions={savePermissions}
+          canEditPermissions={canEditUser}
+          readOnlyPermissions={!canEditUser}
         />
 
         <FormDrawer
@@ -1062,7 +1078,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
           submitLabel={editing ? "Save changes" : "Create user"}
           wide={Boolean(editing)}
           panelClassName={
-            editing && form.role_id && !editing.is_admin ? "max-w-4xl" : null
+            editing && form.role_id ? "max-w-4xl" : null
           }
         >
           <Field label="Full name">
@@ -1304,7 +1320,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
                 : "Organization administrator accounts must stay enabled."
               : "Disable login to block sign-in. Delete removes users without activity permanently; users with sales history are archived."}
           </p>
-          {editing && form.role_id && !editing.is_admin ? (
+          {editing && form.role_id && canEditUser ? (
             <div className="mt-2 border-t border-[var(--theme-border)] pt-4">
               <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -1339,13 +1355,15 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
           ) : null}
         </FormDrawer>
 
-        <BatchActionBar count={selectedCount} onClear={clearSelection}>
-          <BatchDeleteButton
-            count={selectedCount}
-            busy={batchDeleting}
-            onClick={() => void deleteSelectedUsers()}
-          />
-        </BatchActionBar>
+        {canDeleteUser ? (
+          <BatchActionBar count={selectedCount} onClear={clearSelection}>
+            <BatchDeleteButton
+              count={selectedCount}
+              busy={batchDeleting}
+              onClick={() => void deleteSelectedUsers()}
+            />
+          </BatchActionBar>
+        ) : null}
       </CatalogPageShell>
   );
 

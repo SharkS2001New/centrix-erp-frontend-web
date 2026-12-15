@@ -633,6 +633,10 @@ export const ProductFormFields = memo(function ProductFormFields({
   const salesSettings = mergeSalesSettings(capabilities?.module_settings);
   const retailPricingEnabled = Boolean(salesSettings.enable_retail_pricing);
   const retailPackageSellingEnabled = Boolean(salesSettings.enable_retail_package_selling);
+  const canViewCostPrice =
+    Boolean(isOrgAdmin) ||
+    Boolean(user?.is_super_admin) ||
+    Boolean(capabilities?.permissions?.["products.manage"]);
   const salesRepStockEnabled = Boolean(salesSettings.sales_rep_stock_enabled);
   const retailControlVisibility = productRetailControlVisibility({
     retailPricingEnabled,
@@ -1034,7 +1038,7 @@ export const ProductFormFields = memo(function ProductFormFields({
         </div>
       ) : null}
 
-      {!form.sell_by_amount ? (
+      {canViewCostPrice && !form.sell_by_amount ? (
         <div className="md:col-span-2 xl:col-span-3 border-t border-slate-100 pt-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Pricing</p>
           <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-600">

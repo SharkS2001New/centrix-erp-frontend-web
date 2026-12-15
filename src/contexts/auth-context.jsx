@@ -52,6 +52,7 @@ import { isBrowserPrintDialogOpen } from "@/lib/open-print-window";
 import {
   clearLicenseWarningDismissed,
   licenseFromAuthState,
+  normalizeLiveOrganizationLicense,
 } from "@/lib/organization-license";
 import { resolveSecurityTimeouts } from "@/lib/security-settings";
 import { syncLocalPrintingFromCapabilities, clearLocalPrintingSettingsCache } from "@/lib/local-printing-settings";
@@ -275,7 +276,10 @@ export function AuthProvider({ children }) {
 
   const passwordExpiry = capabilities?.password_expiry ?? null;
   const organizationLicense = useMemo(
-    () => licenseFromAuthState({ capabilities, organization }),
+    () => normalizeLiveOrganizationLicense(
+      organization,
+      licenseFromAuthState({ capabilities, organization }),
+    ),
     [capabilities, organization],
   );
 

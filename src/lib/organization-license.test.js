@@ -16,6 +16,7 @@ import {
   requiresPaymentOnly,
   externalPosRequiresDatedSubscription,
   resolveOrganizationLicense,
+  normalizeLiveOrganizationLicense,
   canExtendPlatformLicence,
   canStartPlatformTrial,
 } from "@/lib/organization-license";
@@ -30,18 +31,16 @@ describe("organization license", () => {
     expect(isLicenseExpiringSoon(license)).toBe(false);
   });
 
-  it("warns monthly plans and trials two days before expiry", () => {
+  it("warns paid monthly plans seven days before expiry and trials two days before expiry", () => {
     const monthly = resolveOrganizationLicense({
       status: "active",
       billing_cycle: "monthly",
-      days_remaining: 2,
-      warning_days: 7,
+      days_remaining: 7,
     });
     const monthlyNotSoon = resolveOrganizationLicense({
       status: "active",
       billing_cycle: "monthly",
-      days_remaining: 3,
-      warning_days: 7,
+      days_remaining: 8,
     });
     const trial = resolveOrganizationLicense({
       status: "trialing",
@@ -60,6 +59,23 @@ describe("organization license", () => {
     expect(isLicenseExpiringSoon(monthlyNotSoon)).toBe(false);
     expect(isLicenseExpiringSoon(trial)).toBe(true);
     expect(isLicenseExpiringSoon(trialNotSoon)).toBe(false);
+  });
+
+  it("normalizes stale trial licenses for live organizations", () => {
+    const trial = resolveOrganizationLicense({
+      status: "trialing",
+      is_trial: true,
+      billing_cycle: "monthly",
+      days_remaining: 5,
+      current_period_end: "2099-12-31",
+    });
+    const live = normalizeLiveOrganizationLicense({ is_live: true }, trial);
+
+    expect(live.is_trial).toBe(false);
+    expect(live.status).toBe("active");
+    expect(live.access).toBe("full");
+    expect(live.warning_days).toBe(7);
+    expect(licenseAccessMode(live)).toBe("full");
   });
 
   it("warns yearly plans seven days before expiry", () => {
@@ -104,8 +120,8 @@ describe("organization license", () => {
     expect(unrestricted.available_billing_cycles).toEqual(["monthly", "yearly"]);
   });
 
-  it("opens renewal during the final 30 days for a paid monthly subscription", () => {
-    const expires = new Date(Date.now() + 25 * 86400000).toISOString();
+  it("opens renewal during the final 7 days for a paid monthly subscription", () => {
+    const expires = new Date(Date.now() + 7 * 86400000).toISOString();
     const license = resolveOrganizationLicense({
       status: "active",
       plan_id: 42,
@@ -119,7 +135,7 @@ describe("organization license", () => {
       status: "active",
       plan_id: 42,
       renewal_amount: 1500,
-      current_period_end: new Date(Date.now() + 31 * 86400000).toISOString(),
+      current_period_end: new Date(Date.now() + 8 * 86400000).toISOString(),
     });
     expect(subscriptionRenewalOpen(notDue)).toBe(false);
   });

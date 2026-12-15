@@ -31,6 +31,11 @@ describe("uomIsLiquidMeasure", () => {
   });
 
   describe("fullPackageOnlyUomImportRows", () => {
+    it("returns an empty list instead of throwing for invalid spreadsheet rows", () => {
+      expect(fullPackageOnlyUomImportRows(null)).toEqual([]);
+      expect(fullPackageOnlyUomImportRows({ full_name: "Carton" })).toEqual([]);
+    });
+
     it("overrides package breakdown fields for retail-disabled imports", () => {
       expect(
         fullPackageOnlyUomImportRows([

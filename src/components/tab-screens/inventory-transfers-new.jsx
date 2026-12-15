@@ -60,7 +60,7 @@ export function InventoryTransfersNewScreen() {
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const repStockEnabled = Boolean(capabilities?.module_settings?.sales?.sales_rep_stock_enabled);
   const canTransferToRep =
-    repStockEnabled && Boolean(user?.is_admin) && hasPermission("inventory.manage");
+    repStockEnabled && hasPermission("inventory.manage");
   const locationOptions = useMemo(
     () => TRANSFER_FROM_OPTIONS.filter((option) => availableLocations.includes(option.value)),
     [availableLocations],

@@ -239,7 +239,7 @@ export function TillManagementScreen() {
     ? searchParams.get("tab")
     : "tills";
 
-  const { user, capabilities } = useAuth();
+  const { user, capabilities, hasPermission } = useAuth();
   const { showBranchFilter, globalBranchId } = useBranchScope();
   const { activeSession, clearSession } = usePosSession();
 
@@ -315,9 +315,8 @@ export function TillManagementScreen() {
   const blindTillClose = isBlindTillCloseEnabled(capabilities?.module_settings);
   const organizationName = capabilities?.profile_label ?? DEFAULT_PRINT_ORG_NAME;
   const canManageSessions = Boolean(
-    user?.is_admin ||
-      capabilities?.permissions?.["sales.manage"] ||
-      capabilities?.permissions?.["sales.orders.approve"],
+    hasPermission("sales.manage") ||
+      hasPermission("sales.orders.approve"),
   );
   const canHandoverSession = canManageSessions;
 

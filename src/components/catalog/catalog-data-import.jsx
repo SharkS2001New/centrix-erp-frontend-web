@@ -204,6 +204,7 @@ function normalizeImportHeader(header) {
 
 /** Map spreadsheet headers (labels or aliases) to API field keys. */
 export function mapImportHeaders(rows, columnDefs = []) {
+  if (!Array.isArray(rows)) return [];
   const aliasToKey = new Map();
   for (const col of columnDefs) {
     const { key, label } = col;

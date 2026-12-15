@@ -59,8 +59,7 @@ export function resolveHasPermission({ user, organization, capabilities, code, i
   return capabilities?.permissions?.[code] ?? false;
 }
 
-/** Nav/sidebar checks — use role-assigned permissions when available so org-admin
- * auto-grants (Administration only) and empty roles do not light up all Backoffice links. */
+/** Sidebar checks follow the same effective role + user override map as action checks. */
 export function resolveHasNavPermission({ user, organization, capabilities, code, isSuperAdmin }) {
   if (!code) return true;
 
@@ -90,11 +89,6 @@ export function resolveHasNavPermission({ user, organization, capabilities, code
     })
   ) {
     return false;
-  }
-
-  const assigned = capabilities?.assigned_permissions;
-  if (assigned && typeof assigned === "object") {
-    return assigned[code] === true;
   }
 
   return resolveHasPermission({ user, organization, capabilities, code, isSuperAdmin });

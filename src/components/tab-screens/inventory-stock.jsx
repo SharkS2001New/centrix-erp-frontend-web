@@ -42,6 +42,7 @@ import {
   fetchSubCategoriesCached,
 } from "@/lib/reference-data-cache";
 import { fetchAllPaginatedRowsSmart } from "@/lib/paginated-fetch";
+import { P } from "@/lib/permission-codes";
 import {
   baseToDisplayQty,
   formatInventoryKes,
@@ -199,7 +200,7 @@ function readStoredColumnIds() {
 
 export function InventoryStockScreen() {
   const { user, capabilities, organization, hasPermission } = useAuth();
-  const canViewStockValuation = Boolean(user?.is_admin || user?.is_super_admin);
+  const canViewStockValuation = hasPermission(P.reports.stock_valuation.view);
   const globalBranchId = useGlobalBranchId();
   const { showBranchFilter } = useBranchScope();
   const { workspaceId } = useTabWorkspace();
@@ -214,7 +215,7 @@ export function InventoryStockScreen() {
   const serializedInventoryEnabled = isSerializedInventoryEnabled(capabilities);
   const isOrgAdmin = Boolean(user?.is_admin);
   const canManageRepStock =
-    repStockEnabled && Boolean(user?.is_admin) && hasPermission("inventory.manage");
+    repStockEnabled && hasPermission("inventory.manage");
   const locationOptions = hotelCatalogue
     ? stockLocationOptionsFor(capabilities, [
         { value: "all", label: "All locations" },

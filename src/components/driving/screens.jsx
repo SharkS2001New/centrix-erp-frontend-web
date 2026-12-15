@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/auth-context";
+import { P } from "@/lib/permission-codes";
 import { useGlobalBranchId } from "@/hooks/use-global-branch-id";
 import { useTabTitle } from "@/contexts/tab-workspace-context";
 import { useTabAwareDataLoad } from "@/contexts/tab-pane-activity-context";
@@ -679,6 +680,7 @@ function StudentFormScreen() {
 
   async function save(event) {
     event.preventDefault();
+    if (!hasPermission(P.driving.vehicles.create)) return;
     if (showBranchSelect && !form.branch_id) {
       notifyError("Select a branch for this student.");
       return;
@@ -1817,11 +1819,13 @@ export function CoursesScreen() {
 }
 
 function CourseFormScreen() {
+  const { hasPermission } = useAuth();
   const { exitTo } = useRecordExit("Add course");
   const { branches, showBranchSelect } = useDrivingBranches();
   const [form, setForm] = useState({ code: "", name: "", licence_category: "", price: "", practical_lessons: 10, theory_lessons: 8, branch_id: "" });
   async function save(event) {
     event.preventDefault();
+    if (!hasPermission(P.driving.courses.create)) return;
     if (showBranchSelect && !form.branch_id) {
       notifyError("Select a branch for this course.");
       return;
@@ -1859,12 +1863,14 @@ function CourseFormScreen() {
 }
 
 function PackageFormScreen() {
+  const { hasPermission } = useAuth();
   const { exitTo } = useRecordExit("Add package");
   const { data } = useLoad(() => fetchDrivingCoursesCached().then((rows) => ({ data: rows })), "package-courses");
   const courses = rowsOf(data);
   const [pkg, setPkg] = useState({ course_id: "", name: "", price: "", registration_fee: "", practical_lessons: 10, theory_lessons: 8 });
   async function savePackage(event) {
     event.preventDefault();
+    if (!hasPermission(P.driving.courses.create)) return;
     if (!pkg.course_id) {
       notifyError("Choose the course this package belongs to.");
       return;
@@ -1981,9 +1987,9 @@ function SessionLine({ session, showCourse = false }) {
 }
 
 function CourseListScreen() {
-  const { user, hasPermission } = useAuth();
+  const { hasPermission } = useAuth();
   useTabTitle(tabSectionTitle("Courses & theory", "Driving"));
-  const isAdmin = Boolean(user?.is_admin || user?.is_super_admin);
+  const canCreateCourse = hasPermission(P.driving.courses.create);
   const canViewSchedule = hasPermission("driving.schedule.view");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
@@ -2017,7 +2023,7 @@ function CourseListScreen() {
         title="Courses & theory"
         subtitle="The licence-class catalogue, the theory syllabus behind each course, and the classroom that runs beside practical training."
       >
-        {isAdmin ? (
+        {canCreateCourse ? (
           <>
             <AppNavLink href="/driving-school/courses/package" className="theme-secondary-btn rounded-lg px-4 py-2 text-sm font-medium">Add package</AppNavLink>
             <AppNavLink href="/driving-school/courses/new" className={primaryButtonClass}>Add course</AppNavLink>
@@ -2169,8 +2175,8 @@ function resourceKind(value) {
 }
 
 function CourseDetailScreen({ courseId }) {
-  const { user, hasPermission } = useAuth();
-  const canEdit = Boolean(user?.is_admin || user?.is_super_admin || hasPermission("driving.courses.edit"));
+  const { hasPermission } = useAuth();
+  const canEdit = hasPermission(P.driving.courses.edit);
   const canSchedule = hasPermission("driving.schedule.create");
   const canManageClasses = hasPermission("driving.schedule.edit");
   const canViewSchedule = hasPermission("driving.schedule.view");
@@ -3711,13 +3717,14 @@ function prettyLabel(name) {
   return name.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function DirectoryScreen({ title, subtitle, path, fields, columns, person = false, addLabel, adminOnly = false }) {
+function DirectoryScreen({ title, subtitle, path, fields, columns, person = false, addLabel, createPermission }) {
   const pathname = usePathname();
+  const { hasPermission } = useAuth();
   const createHref = `/driving-school${path}/new`;
   return (
     <>
-      <DirectoryListScreen title={title} subtitle={subtitle} path={path} fields={fields} columns={columns} person={person} addLabel={addLabel} createHref={createHref} adminOnly={adminOnly} />
-      {pathname === createHref ? <DirectoryFormScreen title={addLabel || `Add ${title.replace(/s$/, "").toLowerCase()}`} path={path} fields={fields} backHref={`/driving-school${path}`} /> : null}
+      <DirectoryListScreen title={title} subtitle={subtitle} path={path} fields={fields} columns={columns} person={person} addLabel={addLabel} createHref={createHref} createPermission={createPermission} />
+      {pathname === createHref && hasPermission(createPermission) ? <DirectoryFormScreen title={addLabel || `Add ${title.replace(/s$/, "").toLowerCase()}`} path={path} fields={fields} backHref={`/driving-school${path}`} /> : null}
     </>
   );
 }
@@ -3768,10 +3775,10 @@ function DirectoryFormScreen({ title, path, fields, backHref }) {
   );
 }
 
-function DirectoryListScreen({ title, subtitle, path, columns, person = false, addLabel, createHref, adminOnly = false }) {
-  const { user } = useAuth();
+function DirectoryListScreen({ title, subtitle, path, columns, person = false, addLabel, createHref, createPermission }) {
+  const { hasPermission } = useAuth();
   const { branches, showBranchSelect } = useDrivingBranches();
-  const isAdmin = Boolean(user?.is_admin || user?.is_super_admin);
+  const canCreate = hasPermission(createPermission);
   const [query, setQuery] = useState("");
   const [branchFilter, setBranchFilter] = useState("");
   const { data, error } = useLoad(() => drivingGet(path, { branch_id: branchFilter || undefined }), `${path}|${branchFilter}`);
@@ -3802,7 +3809,7 @@ function DirectoryListScreen({ title, subtitle, path, columns, person = false, a
   return (
     <div>
       <ScreenHeader title={title} subtitle={subtitle}>
-        {adminOnly && !isAdmin ? null : <AppNavLink href={createHref} className={primaryButtonClass}>{addLabel || `Add ${title.replace(/s$/, "").toLowerCase()}`}</AppNavLink>}
+        {canCreate ? <AppNavLink href={createHref} className={primaryButtonClass}>{addLabel || `Add ${title.replace(/s$/, "").toLowerCase()}`}</AppNavLink> : null}
       </ScreenHeader>
       {error ? <p className="mb-3 text-sm text-red-600">{error}</p> : null}
       <Toolbar>
@@ -3959,9 +3966,9 @@ function InstructorProfileScreen({ instructorId }) {
 
 function InstructorListScreen({ createHref }) {
   useTabTitle(tabSectionTitle("Instructors", "Driving"));
-  const { user } = useAuth();
+  const { hasPermission } = useAuth();
   const { branches, showBranchSelect } = useDrivingBranches();
-  const isAdmin = Boolean(user?.is_admin || user?.is_super_admin);
+  const canCreateInstructor = hasPermission(P.driving.instructors.create);
   const [query, setQuery] = useState("");
   const [branchFilter, setBranchFilter] = useState("");
   const { data, error } = useLoad(() => drivingGet("/instructors", { branch_id: branchFilter || undefined }), `instructors|${branchFilter}`);
@@ -3972,7 +3979,7 @@ function InstructorListScreen({ createHref }) {
   return (
     <div>
       <ScreenHeader title="Instructors" subtitle="Lesson pay is a calculated rate. It is not money already paid to the instructor.">
-        {isAdmin ? <AppNavLink href={createHref} className={primaryButtonClass}>Add instructor</AppNavLink> : null}
+        {canCreateInstructor ? <AppNavLink href={createHref} className={primaryButtonClass}>Add instructor</AppNavLink> : null}
       </ScreenHeader>
       {error ? <p className="mb-3 text-sm text-red-600">{error}</p> : null}
       <Toolbar>
@@ -4024,6 +4031,7 @@ function ComplianceBadge({ compliance }) {
 }
 
 function VehicleFormScreen() {
+  const { hasPermission } = useAuth();
   const { exitTo } = useRecordExit("Add vehicle");
   const { branches, showBranchSelect, defaultBranchId } = useDrivingBranches();
   const [form, setForm] = useState({
@@ -4102,10 +4110,11 @@ function VehicleFormScreen() {
 }
 
 function VehicleListScreen() {
-  const { user } = useAuth();
+  const { hasPermission } = useAuth();
   useTabTitle(tabSectionTitle("Vehicles", "Driving"));
   const { branches, showBranchSelect } = useDrivingBranches();
-  const isAdmin = Boolean(user?.is_admin || user?.is_super_admin);
+  const canCreateVehicle = hasPermission(P.driving.vehicles.create);
+  const canEditVehicle = hasPermission(P.driving.vehicles.edit);
   const [query, setQuery] = useState("");
   const [branchFilter, setBranchFilter] = useState("");
   const debouncedQuery = useDebouncedValue(query);
@@ -4160,7 +4169,7 @@ function VehicleListScreen() {
   return (
     <div>
       <ScreenHeader title="Vehicles" subtitle="Fleet compliance is based on insurance and inspection dates. A vehicle marked maintenance or inactive cannot be booked.">
-        {isAdmin ? <AppNavLink href="/driving-school/vehicles/new" className={primaryButtonClass}>Add vehicle</AppNavLink> : null}
+        {canCreateVehicle ? <AppNavLink href="/driving-school/vehicles/new" className={primaryButtonClass}>Add vehicle</AppNavLink> : null}
       </ScreenHeader>
       {error ? <p className="mb-3 text-sm text-red-600">{error}</p> : null}
       <Toolbar>
@@ -4217,7 +4226,7 @@ function VehicleListScreen() {
             ]}
           />
         )}
-        {isAdmin ? (
+        {canEditVehicle ? (
           <form onSubmit={addService} className="mt-4 border-t border-[var(--theme-border)] pt-4">
             <FormSection title="Add a service" />
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -4249,8 +4258,8 @@ export function VehiclesScreen() {
 }
 
 function VehicleDetailScreen({ vehicleId }) {
-  const { user } = useAuth();
-  const isAdmin = Boolean(user?.is_admin || user?.is_super_admin);
+  const { hasPermission } = useAuth();
+  const canEditVehicle = hasPermission(P.driving.vehicles.edit);
   const { branches, showBranchSelect } = useDrivingBranches();
   const { data, error, reload } = useLoad(() => drivingGet(`/vehicles/${vehicleId}`), `vehicle:${vehicleId}`);
   const [fuelBusy, setFuelBusy] = useState(false);
@@ -4264,6 +4273,7 @@ function VehicleDetailScreen({ vehicleId }) {
 
   async function addFuel(event) {
     event.preventDefault();
+    if (!canEditVehicle) return;
     setFuelBusy(true);
     try {
       await drivingSend(`/vehicles/${vehicle.id}/fuel-logs`, "POST", {
@@ -4284,6 +4294,7 @@ function VehicleDetailScreen({ vehicleId }) {
   }
 
   async function removeFuel(log) {
+    if (!canEditVehicle) return;
     if (!window.confirm(`Remove the fuel log for ${shortDate(log.filled_on)}?`)) return;
     try {
       await drivingSend(`/fuel-logs/${log.id}`, "DELETE");
@@ -4392,7 +4403,7 @@ function VehicleDetailScreen({ vehicleId }) {
               { key: "cost", label: "Cost", render: (row) => money(row.cost) },
               { key: "odometer", label: "Odometer", render: (row) => (row.odometer != null ? `${Number(row.odometer).toLocaleString()} km` : "—") },
               { key: "station", label: "Station", render: (row) => row.station || "—" },
-              ...(isAdmin ? [{
+              ...(canEditVehicle ? [{
                 key: "actions",
                 label: "",
                 render: (row) => <button type="button" className="text-sm font-medium text-red-600" onClick={() => void removeFuel(row)}>Remove</button>,
@@ -4400,7 +4411,7 @@ function VehicleDetailScreen({ vehicleId }) {
             ]}
           />
         </div>
-        {isAdmin ? (
+        {canEditVehicle ? (
           <form onSubmit={addFuel} className="mt-4 border-t border-[var(--theme-border)] pt-4">
             <FormSection title="Log a fill-up" />
             <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
@@ -5231,12 +5242,11 @@ function ExamCalendar({ bookings, month, selectedDay, onSelectDay, onShift }) {
 
 function AssessmentListScreen() {
   useTabTitle(tabSectionTitle("Examinations", "Driving"));
-  const { user, hasPermission } = useAuth();
+  const { hasPermission } = useAuth();
   const confirm = useConfirm();
   const { branches, showBranchSelect } = useDrivingBranches();
-  const isAdmin = Boolean(user?.is_admin || user?.is_super_admin);
-  const canView = Boolean(isAdmin || hasPermission("driving.exams.view") || hasPermission("driving.assessments.view"));
-  const can = (action) => Boolean(isAdmin || hasPermission(`driving.exams.${action}`) || hasPermission("driving.assessments.create"));
+  const canView = hasPermission(P.driving.assessments.view);
+  const can = () => hasPermission(P.driving.assessments.create);
   const canSchedule = can("schedule");
   const canStart = can("start");
   const canResults = can("results");
@@ -5244,8 +5254,8 @@ function AssessmentListScreen() {
   const canBank = can("bank");
   const canSettings = can("settings");
   const canRetakes = can("retakes");
-  const canViewFees = Boolean(isAdmin || hasPermission("driving.fees.view"));
-  const canNotify = Boolean(isAdmin || hasPermission("driving.outreach.create"));
+  const canViewFees = hasPermission(P.driving.fees.view);
+  const canNotify = hasPermission(P.driving.outreach.create);
 
   const [branchFilter, setBranchFilter] = useState("");
   const [tab, setTab] = useState("overview");
@@ -9141,6 +9151,7 @@ export function ExpensesScreen() {
         { name: "spent_on", label: "Date", type: "date", required: true },
       ]}
       columns={["spent_on", "category", "amount"]}
+      createPermission={P.driving.expenses.create}
     />
   );
 }

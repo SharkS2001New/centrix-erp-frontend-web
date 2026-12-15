@@ -72,7 +72,6 @@ export function FulfillmentTripsScreen() {
   const confirm = useConfirm();
   const distributionEnabled = isDistributionOpsEnabled(capabilities);
   const canDeleteTrip =
-    Boolean(user?.is_admin) ||
     hasPermission(P.fulfillment.trips.delete) ||
     hasPermission("fulfillment.manage");
 

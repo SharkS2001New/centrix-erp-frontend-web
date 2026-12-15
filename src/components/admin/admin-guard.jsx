@@ -12,9 +12,10 @@ import {
 } from "@/lib/admin-scope";
 import { buildAccessContext, resolveHomePath } from "@/lib/access-control";
 import { hasAuthSession, readCachedAuthSnapshot } from "@/lib/auth-storage";
+import { P } from "@/lib/permission-codes";
 
 export function AdminGuard({ children, strict = false, settingsOnly = false }) {
-  const { user, organization, capabilities, loading, hasPermission, isSuperAdmin } = useAuth();
+  const { user, organization, capabilities, loading, isSuperAdmin } = useAuth();
   const router = useRouter();
 
   const cached = readCachedAuthSnapshot();
@@ -40,7 +41,6 @@ export function AdminGuard({ children, strict = false, settingsOnly = false }) {
     [effectiveCapabilities, effectiveOrganization, effectiveUser, isSuperAdmin],
   );
 
-  const isAdmin = effectiveUser?.is_admin || effectiveCapabilities?.is_admin;
   const canAccessSettings = canAccessTenantOrganizationSettings({
     organization: effectiveOrganization,
     isSuperAdmin,
@@ -51,7 +51,7 @@ export function AdminGuard({ children, strict = false, settingsOnly = false }) {
   const canAccess = platformShellBlock
     ? false
     : strict
-      ? isAdmin
+    ? accessCtx.hasPermission(P.admin.overview.view)
       : userHasAdministrationAccess({
           user: effectiveUser,
           capabilities: effectiveCapabilities,

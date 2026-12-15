@@ -27,6 +27,7 @@ import { HrSearchableSelect } from "@/components/hr/hr-searchable-select";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import { useConfirm } from "@/lib/use-confirm";
 import { isDrivingIndustry, isSpaIndustry } from "@/lib/org-settings-tabs";
+import { P } from "@/lib/permission-codes";
 import { useListUrlSearch } from "@/lib/use-list-url-search";
 import { useListRefreshUi } from "@/lib/list-refresh-ui";
 import {
@@ -53,9 +54,12 @@ const EMPTY_FORM = {
 
 export function AdminBranchesScreen({ basePath = "/admin" }) {
   const confirm = useConfirm();
-  const { user, capabilities } = useAuth();
+  const { user, capabilities, hasPermission } = useAuth();
   const { adminPath, organizationId: platformOrgId } = useAdminApi();
   const organizationId = platformOrgId ?? user?.organization_id ?? capabilities?.organization_id;
+  const canCreateBranch = hasPermission(P.admin.branches.create);
+  const canEditBranch = hasPermission(P.admin.branches.edit);
+  const canDeleteBranch = hasPermission(P.admin.branches.delete);
 
   const [branches, setBranches] = useState([]);
   const [users, setUsers] = useState([]);
@@ -155,6 +159,7 @@ export function AdminBranchesScreen({ basePath = "/admin" }) {
   }
 
   function openCreate() {
+    if (!canCreateBranch) return;
     setEditing(null);
     setForm(EMPTY_FORM);
     setFormError(null);
@@ -162,6 +167,7 @@ export function AdminBranchesScreen({ basePath = "/admin" }) {
   }
 
   function openEdit(branch) {
+    if (!canEditBranch) return;
     setEditing(branch);
     setForm({
       branch_name: branch.branch_name ?? "",
@@ -182,6 +188,7 @@ export function AdminBranchesScreen({ basePath = "/admin" }) {
   }
 
   async function removeBranch(branch) {
+    if (!canDeleteBranch) return;
     const userCount = userCountByBranch.get(branch.id) ?? 0;
     if (userCount > 0) {
       notifyError(`Cannot delete "${branch.branch_name}" — ${userCount} user(s) are still assigned.`);
@@ -205,6 +212,7 @@ export function AdminBranchesScreen({ basePath = "/admin" }) {
   }
 
   async function deleteSelectedBranches() {
+    if (!canDeleteBranch) return;
     setBatchDeleting(true);
     try {
       await batchDeleteWithConfirm({
@@ -232,6 +240,7 @@ export function AdminBranchesScreen({ basePath = "/admin" }) {
 
   async function save(e) {
     e.preventDefault();
+    if (editing ? !canEditBranch : !canCreateBranch) return;
     if (!form.branch_name.trim()) {
       setFormError("Branch name is required.");
       return;
@@ -302,9 +311,9 @@ export function AdminBranchesScreen({ basePath = "/admin" }) {
             getSearchParams={() => ({ per_page: 200 })}
             disabled={loading}
           />
-          <PrimaryButton type="button" onClick={openCreate}>
+          {canCreateBranch ? <PrimaryButton type="button" onClick={openCreate}>
             Add branch
-          </PrimaryButton>
+          </PrimaryButton> : null}
         </div>
       }
       toolbar={<SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search branches…" />}
@@ -361,17 +370,21 @@ export function AdminBranchesScreen({ basePath = "/admin" }) {
                       <IconButton label="View" onClick={() => setViewBranch(branch)}>
                         👁
                       </IconButton>
-                      <IconButton label="Edit" onClick={() => openEdit(branch)}>
-                        <PencilIcon />
-                      </IconButton>
-                      <IconButton
-                        label="Delete"
-                        danger
-                        onClick={() => removeBranch(branch)}
-                        disabled={(userCountByBranch.get(branch.id) ?? 0) > 0}
-                      >
-                        <TrashIcon />
-                      </IconButton>
+                      {canEditBranch ? (
+                        <IconButton label="Edit" onClick={() => openEdit(branch)}>
+                          <PencilIcon />
+                        </IconButton>
+                      ) : null}
+                      {canDeleteBranch ? (
+                        <IconButton
+                          label="Delete"
+                          danger
+                          onClick={() => removeBranch(branch)}
+                          disabled={(userCountByBranch.get(branch.id) ?? 0) > 0}
+                        >
+                          <TrashIcon />
+                        </IconButton>
+                      ) : null}
                     </div>
                   </td>
                 </tr>
@@ -507,13 +520,15 @@ export function AdminBranchesScreen({ basePath = "/admin" }) {
         ) : null}
       </DetailDrawer>
 
-      <BatchActionBar count={selectedCount} onClear={clearSelection}>
-        <BatchDeleteButton
-          count={selectedCount}
-          busy={batchDeleting}
-          onClick={() => void deleteSelectedBranches()}
-        />
-      </BatchActionBar>
+      {canDeleteBranch ? (
+        <BatchActionBar count={selectedCount} onClear={clearSelection}>
+          <BatchDeleteButton
+            count={selectedCount}
+            busy={batchDeleting}
+            onClick={() => void deleteSelectedBranches()}
+          />
+        </BatchActionBar>
+      ) : null}
     </CatalogPageShell>
   );
 }

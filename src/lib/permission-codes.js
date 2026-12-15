@@ -432,8 +432,18 @@ export const P = {
     company: { view: "admin.company.view", edit: "admin.company.edit" },
     license: { view: "admin.license.view" },
     settings: { view: "admin.settings.view", edit: "admin.settings.edit" },
-    branches: { view: "admin.branches.view" },
-    users: { view: "admin.users.view" },
+    branches: {
+      view: "admin.branches.view",
+      create: "admin.branches.create",
+      edit: "admin.branches.edit",
+      delete: "admin.branches.delete",
+    },
+    users: {
+      view: "admin.users.view",
+      create: "admin.users.create",
+      edit: "admin.users.edit",
+      delete: "admin.users.delete",
+    },
     roles: { view: "admin.roles.view", edit: "admin.roles.edit" },
     audit: { view: "admin.audit.view" },
     attendance_clock: {

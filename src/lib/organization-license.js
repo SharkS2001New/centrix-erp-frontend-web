@@ -150,9 +150,9 @@ export function resolveOrganizationLicense(source = null) {
     billing_cycle_preference: billingCyclePreference,
     available_billing_cycles: raw.available_billing_cycles,
   });
-  const warningDays = !isTrial && billingCycle === "yearly"
-    ? YEARLY_LICENSE_WARNING_DAYS
-    : LICENSE_WARNING_DAYS;
+  const warningDays = isTrial
+    ? LICENSE_WARNING_DAYS
+    : 7;
 
   return {
     status: status || (end ? "active" : "missing"),
@@ -215,8 +215,8 @@ export function yearlyRenewalOpen(license) {
   return isLicenseExpiringSoon(license) || mode === "expired";
 }
 
-/** Paid subscriptions can renew during the final month or after expiry. */
-export function subscriptionRenewalOpen(license, windowDays = 30) {
+/** Paid subscriptions can renew during the final 7 days or after expiry. */
+export function subscriptionRenewalOpen(license, windowDays = 7) {
   if (!license || license.is_trial || license.status === "trialing") return false;
   if (!(Number(license.renewal_amount) > 0)) return false;
   const mode = licenseAccessMode(license);
@@ -233,6 +233,27 @@ export function licenseFromAuthState({ capabilities = null, organization = null 
     resolveOrganizationLicense(organization?.subscription) ||
     null
   );
+}
+
+/** Live organisations are paid organisations, even if stale login capabilities still say trialing. */
+export function normalizeLiveOrganizationLicense(organization, license) {
+  if (!license || ![true, 1, "1"].includes(organization?.is_live)) return license;
+  if (isLicenseExpired(license) || ["expired", "cancelled", "inactive"].includes(license.status)) {
+    return {
+      ...license,
+      is_trial: false,
+      access: "expired",
+      status: "expired",
+      warning_days: 7,
+    };
+  }
+  return {
+    ...license,
+    is_trial: false,
+    access: "full",
+    status: "active",
+    warning_days: 7,
+  };
 }
 
 /** Paid licence, active free trial, unpaid, or an expired licence that can still sign in. */
@@ -372,9 +393,14 @@ export function isLicenseExpired(license) {
 export function isLicenseExpiringSoon(license) {
   if (!license || isLicenseExpired(license)) return false;
   if (license.days_remaining == null) return false;
-  const warningDays = licenseAccessMode(license) !== "trial" && isYearlyLicence(license)
-    ? YEARLY_LICENSE_WARNING_DAYS
-    : LICENSE_WARNING_DAYS;
+  const configuredWarningDays = Number(license.warning_days);
+  const warningDays = licenseAccessMode(license) === "trial"
+    ? LICENSE_WARNING_DAYS
+    : Number.isFinite(configuredWarningDays) && configuredWarningDays > 0
+      ? configuredWarningDays
+      : isYearlyLicence(license)
+        ? YEARLY_LICENSE_WARNING_DAYS
+        : 7;
   return license.days_remaining <= warningDays;
 }
 

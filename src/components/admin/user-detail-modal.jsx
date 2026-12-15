@@ -23,6 +23,8 @@ export function UserDetailModal({
   permLoading,
   permSaving,
   permError,
+  canEditPermissions = false,
+  readOnlyPermissions = true,
   onClose,
   onTogglePermission,
   onSavePermissions,
@@ -43,8 +45,6 @@ export function UserDetailModal({
   }, [open, onClose, permSaving]);
 
   if (!open || !mounted || !user) return null;
-
-  const canEditPermissions = !user.is_admin;
 
   return createPortal(
     <div
@@ -135,11 +135,7 @@ export function UserDetailModal({
               or check extra boxes to grant additional rights. Modules this user can open follow these permissions.
             </p>
 
-            {user.is_admin ? (
-              <p className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                Administrators have all permissions. Per-user overrides do not apply.
-              </p>
-            ) : permLoading ? (
+            {permLoading ? (
               <p className="mt-4 text-sm text-slate-500">Loading permissions…</p>
             ) : (
               <>
@@ -156,6 +152,7 @@ export function UserDetailModal({
                     grantedIds={grantedIds}
                     deniedIds={deniedIds}
                     onToggle={onTogglePermission}
+                    readOnly={readOnlyPermissions}
                   />
                 </div>
               </>

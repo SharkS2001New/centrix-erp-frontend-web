@@ -175,6 +175,7 @@ export function uomIsFullPackageOnly(uom) {
 }
 
 export function fullPackageOnlyUomImportRows(rows) {
+  if (!Array.isArray(rows)) return [];
   return rows.map((row) => ({
     ...row,
     uses_small_packaging: false,

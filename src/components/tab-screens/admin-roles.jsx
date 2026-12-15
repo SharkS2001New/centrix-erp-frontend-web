@@ -30,21 +30,25 @@ import { filterPermissionMatrixForCapabilities } from "@/lib/permission-matrix-f
 import { isRoleAssignedDeletionError } from "@/lib/role-errors";
 import { useConfirm } from "@/lib/use-confirm";
 import { clearTabPaneCache, readTabPaneCache, writeTabPaneCache } from "@/lib/tab-pane-session-cache";
+import { P } from "@/lib/permission-codes";
 
 const CACHE_SLOT = "admin-roles";
 
 export function AdminRolesScreen({ basePath = "/admin" }) {
   const confirm = useConfirm();
   const { adminPath } = useAdminApi();
-  const { refreshCapabilities, capabilities, hasPermission, isOrgAdmin } = useAuth();
+  const { refreshCapabilities, capabilities, hasPermission } = useAuth();
   const { paneHref } = useTabPaneActive();
   const cachedBundle = paneHref ? readTabPaneCache(paneHref, CACHE_SLOT) : null;
 
   // Driving School manages its own role permissions; gate the editor with driving.roles.*.
   const permissionPrefix = basePath === "/driving-school" ? "driving" : null;
   const allowed = useCallback(
-    (action) => !permissionPrefix || isOrgAdmin?.() || hasPermission?.(`${permissionPrefix}.roles.${action}`),
-    [permissionPrefix, hasPermission, isOrgAdmin],
+    (action) =>
+      permissionPrefix
+        ? hasPermission?.(`${permissionPrefix}.roles.${action}`)
+        : hasPermission?.(P.admin.roles.edit),
+    [permissionPrefix, hasPermission],
   );
   const canCreate = allowed("create");
   const canEdit = allowed("edit");

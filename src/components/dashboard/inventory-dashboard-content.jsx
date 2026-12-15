@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/contexts/auth-context";
+import { P } from "@/lib/permission-codes";
 import { useTabAwareDataLoad } from "@/contexts/tab-pane-activity-context";
 import { CatalogPageShell, PrimaryLink } from "@/components/catalog/catalog-shared";
 import { formatInventoryKes } from "@/components/inventory/inventory-shared";
@@ -26,7 +27,6 @@ import {
   ITEMS_CURRENTLY_IN_STOCK_LABEL,
 } from "@/lib/inventory-routes";
 import { AiAnalyzeButton, AiInsightPanel } from "@/components/ai/ai-insight-panel";
-import { P } from "@/lib/permission-codes";
 import { reportProductLabel } from "@/lib/catalog-mode";
 import { enrichReportProductRows } from "@/lib/reports/product-metadata";
 import {
@@ -67,8 +67,8 @@ function availableTotal(row, locations) {
 }
 
 export function InventoryDashboardContent() {
-  const { user, capabilities, isOrgWide } = useAuth();
-  const canViewStockValuation = Boolean(user?.is_admin || user?.is_super_admin);
+  const { user, capabilities, isOrgWide, hasPermission } = useAuth();
+  const canViewStockValuation = hasPermission(P.reports.stock_valuation.view);
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const serializedInventoryEnabled = isSerializedInventoryEnabled(capabilities);
   const singleLocation = availableLocations.length === 1 ? availableLocations[0] : null;

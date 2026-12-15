@@ -11,7 +11,14 @@ import { openFirstLoginGuide } from "@/components/shared/first-login-guide";
 import { onboardingDemoStorageKey, readOnboardingDemoStatus, isEligibleForMonthlyCustomerDemo } from "@/lib/onboarding-guide";
 import { UserAccountMenu } from "@/components/layout/user-account-menu";
 import { useAuth } from "@/contexts/auth-context";
-import { isYearlyLicence, licenseAccessMode, rememberLicenceReturn, usesPackageOne, yearlyRenewalOpen } from "@/lib/organization-license";
+import {
+  isYearlyLicence,
+  licenseAccessMode,
+  rememberLicenceReturn,
+  subscriptionRenewalOpen,
+  usesPackageOne,
+  yearlyRenewalOpen,
+} from "@/lib/organization-license";
 import { useEffect, useState } from "react";
 
 const GlobalModuleSearch = dynamic(
@@ -60,7 +67,9 @@ export function AppTopbar({ onToggleSidebar, sidebarCollapsed = false, mobileSid
   const mode = licenseAccessMode(organizationLicense);
   const expired = mode === "expired";
   const trial = mode === "trial";
-  const renew = !expired && yearlyRenewalOpen(organizationLicense);
+  const renew = yearly
+    ? yearlyRenewalOpen(organizationLicense)
+    : subscriptionRenewalOpen(organizationLicense);
   const onPackageOne = usesPackageOne(organizationLicense);
   const demoKey = onboardingDemoStorageKey(user?.id, organization?.id);
   const [demoPreference, setDemoPreference] = useState(null);
@@ -130,13 +139,13 @@ export function AppTopbar({ onToggleSidebar, sidebarCollapsed = false, mobileSid
               Renew
             </Link>
           ) : null}
-          {canPay && (!yearly || expired) ? (
+          {trial && canPay ? (
             <Link
               href="/subscribe?modal=1"
               onClick={() => rememberLicenceReturn(pathname)}
-              className={`${onPackageOne || trial || expired ? "theme-primary-btn" : "theme-secondary-btn"} inline-flex shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold`}
+              className="theme-primary-btn inline-flex shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold"
             >
-              {trial || expired ? "Upgrade Now" : onPackageOne ? "Choose Plan" : "Change plan"}
+              Upgrade Now
             </Link>
           ) : null}
           <AccountingHelpTopbarButton />

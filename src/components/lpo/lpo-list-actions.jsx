@@ -3,7 +3,6 @@
 import { OrderContextMenu } from "@/components/sales/sales-orders-shared";
 import { P } from "@/lib/permission-codes";
 import { useAuth } from "@/contexts/auth-context";
-import { isOrgAdministrator } from "@/lib/admin-scope";
 import { lpoCanDelete, lpoCanEdit, lpoCanForceMarkSent } from "./lpo-shared";
 
 function ViewIcon() {
@@ -148,7 +147,7 @@ export function LpoListRowActions({
 }
 
 export function useLpoListPermissions() {
-  const { hasPermission, user, capabilities } = useAuth();
+  const { hasPermission } = useAuth();
 
   return {
     canView: hasPermission(P.purchasing.lpo.view),
@@ -158,7 +157,7 @@ export function useLpoListPermissions() {
     canDelete:
       hasPermission(P.purchasing.lpo.delete) || hasPermission(P.purchasing.lpo.edit),
     canApprove: hasPermission(P.purchasing.lpo.approve),
-    isAdmin: isOrgAdministrator(user, capabilities),
+    canForceMarkSent: hasPermission(P.purchasing.lpo.edit),
   };
 }
 

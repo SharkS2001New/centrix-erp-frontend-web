@@ -28,6 +28,7 @@ import { menuGroupStateFromProfile } from "@/lib/menu-groups";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import { useAuth } from "@/contexts/auth-context";
 import { useConfirm } from "@/contexts/confirm-context";
+import { periodEndForPlanInterval, isAnnualBillingInterval } from "@/lib/provision-subscription";
 
 export default function ManageOrganizationPage() {
   const params = useParams();
@@ -359,8 +360,37 @@ export default function ManageOrganizationPage() {
         method: "PATCH",
         body: { is_live: nextIsLive },
       });
+      if (nextIsLive) {
+        const subRes = await apiRequest(`/admin/organizations/${orgId}/platform-subscription`, {
+          loading: false,
+        }).catch(() =>
+          apiRequest(`/admin/organizations/${orgId}/subscription`, {
+            loading: false,
+          }).catch(() => null),
+        );
+        const sub = subRes?.data ?? subRes?.subscription ?? (subRes?.id ? subRes : null);
+        if (sub?.id && (sub.status === "trialing" || sub.is_trial === true)) {
+          const start = new Date().toISOString().slice(0, 10);
+          const interval = sub.plan?.interval;
+          await apiRequest(`/admin/platform-subscriptions/${sub.id}`, {
+            method: "PATCH",
+            body: {
+              status: "active",
+              is_trial: false,
+              trial_ends_at: null,
+              trial_days: null,
+              current_period_start: start,
+              current_period_end: periodEndForPlanInterval(start, interval),
+              billing_cycle: isAnnualBillingInterval(interval) ? "yearly" : "monthly",
+            },
+          });
+        }
+      }
       setOrgLive(res.organization?.is_live === true);
       setOrganization(res.organization ?? organization);
+      if (String(sessionOrganization?.id ?? "") === String(orgId)) {
+        await refreshCapabilities({ force: true });
+      }
       notifySuccess(nextIsLive ? "Organization marked as live." : "Organization marked as non-live.");
     } catch (e) {
       notifyError(e instanceof ApiError ? e.message : "Could not update live organization status.");

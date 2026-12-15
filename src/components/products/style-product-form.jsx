@@ -43,8 +43,9 @@ const emptyForm = {
 
 export function StyleProductForm({ styleCode = null, addSizeOnly = false }) {
   const router = useAppRouter();
-  const { user, capabilities } = useAuth();
+  const { user, capabilities, hasPermission } = useAuth();
   const vatEnabled = isVatEnabled(capabilities?.module_settings);
+  const canViewCostPrice = hasPermission("products.manage");
   const [form, setForm] = useState(emptyForm);
   const [refs, setRefs] = useState({ subcategories: [], uoms: [], vats: [], suppliers: [], branches: [] });
   const [sizeOptions, setSizeOptions] = useState([]);
@@ -480,16 +481,18 @@ export function StyleProductForm({ styleCode = null, addSizeOnly = false }) {
                 required
               />
             </Field>
-            <Field label="Cost price (KES)">
-              <input
-                className={inputClassName()}
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.last_cost_price}
-                onChange={(e) => setForm((c) => ({ ...c, last_cost_price: e.target.value }))}
-              />
-            </Field>
+            {canViewCostPrice ? (
+              <Field label="Cost price (KES)">
+                <input
+                  className={inputClassName()}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.last_cost_price}
+                  onChange={(e) => setForm((c) => ({ ...c, last_cost_price: e.target.value }))}
+                />
+              </Field>
+            ) : null}
             <Field label="Subcategory *">
               <SearchableSelect
                 className={inputClassName()}

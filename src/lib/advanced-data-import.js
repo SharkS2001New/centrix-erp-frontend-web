@@ -44,8 +44,6 @@ export function canUseAdvancedDataImport({
 } = {}) {
   if (!isAdvancedDataImportPageEnabled(capabilities, page)) return false;
 
-  if (user?.is_admin || capabilities?.is_admin) return true;
-
   if (!permission) return false;
 
   return resolveHasPermission({
