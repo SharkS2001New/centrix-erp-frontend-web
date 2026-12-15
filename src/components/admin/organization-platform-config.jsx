@@ -585,6 +585,7 @@ export function defaultSalesPlatformState(deploymentProfile = "wholesale_retail"
     pos_combine_identical_lines: true,
     append_same_day_customer_orders: false,
     enable_shop_debtors: true,
+    allow_debtors_overpayment: false,
     enable_backoffice_order_edit: true,
     backoffice_order_edit_layout: "modern",
     backoffice_sections: { ...BACKOFFICE_SECTION_DEFAULTS },
@@ -740,6 +741,7 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
     pos_combine_identical_lines: apiPayload.pos_combine_identical_lines !== false,
     append_same_day_customer_orders: Boolean(apiPayload.append_same_day_customer_orders ?? false),
     enable_shop_debtors: apiPayload.enable_shop_debtors !== false,
+    allow_debtors_overpayment: Boolean(apiPayload.allow_debtors_overpayment ?? false),
     enable_backoffice_order_edit: apiPayload.enable_backoffice_order_edit !== false,
     backoffice_order_edit_layout:
       apiPayload.backoffice_order_edit_layout === "classic" ? "classic" : "modern",
@@ -2645,6 +2647,21 @@ export function OrganizationModuleToggles({
                       onSalesChange({
                         ...(salesPlatform ?? {}),
                         enable_shop_debtors: v,
+                      })
+                    }
+                  />
+                  <Toggle
+                    label="Allow debtor overpayments"
+                    description="When enabled, collecting payment against a saved debtor customer can accept more than the outstanding balance and store the excess as reusable customer credit."
+                    checked={
+                      salesPlatform?.enable_shop_debtors !== false &&
+                      salesPlatform?.allow_debtors_overpayment === true
+                    }
+                    disabled={salesPlatform?.enable_shop_debtors === false}
+                    onChange={(v) =>
+                      onSalesChange({
+                        ...(salesPlatform ?? {}),
+                        allow_debtors_overpayment: v,
                       })
                     }
                   />

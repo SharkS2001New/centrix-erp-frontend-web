@@ -141,6 +141,7 @@ describe("OrganizationModuleToggles", () => {
     expect(markup).toContain("Customer Balances and credit reports");
     expect(markup).toContain("disables new checkout credit sales.");
     expect(markup).toContain("Existing orders remain available in All Orders.");
+    expect(markup).toContain("Allow debtor overpayments");
   });
 
   it("shows the AS Mobile quantity prompt control in organization settings", () => {
@@ -406,6 +407,12 @@ describe("defaultSalesPlatformState", () => {
     expect(defaultSalesPlatformState("small_shop").enable_shop_debtors).toBe(true);
     expect(salesPlatformFromApi({ enable_shop_debtors: false }).enable_shop_debtors).toBe(false);
     expect(salesPlatformFromApi({}).enable_shop_debtors).toBe(true);
+  });
+
+  it("defaults debtor overpayment off and reads the platform override", () => {
+    expect(defaultSalesPlatformState("small_shop").allow_debtors_overpayment).toBe(false);
+    expect(salesPlatformFromApi({ allow_debtors_overpayment: true }).allow_debtors_overpayment).toBe(true);
+    expect(salesPlatformFromApi({}).allow_debtors_overpayment).toBe(false);
   });
 
   it("defaults AS Mobile home cards on and reads per-card overrides", () => {
