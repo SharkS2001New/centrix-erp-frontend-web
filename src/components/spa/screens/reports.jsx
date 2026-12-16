@@ -1,48 +1,59 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { toast } from "@/lib/toast";
+import { useEffect, useState } from "react";
+import { fetchSpaServiceReport } from "@/lib/spa/api";
 import { ksh, todayISO } from "@/lib/spa/format";
-import { buildSpaReport, csvCell, daysAgo, monthStart, weekStart } from "@/lib/spa/reports";
-import { useSpa } from "@/lib/spa/store";
+import { daysAgo, weekStart, monthStart } from "@/lib/spa/reports";
 import { Button, Card, PageHeader, SpaFilters, pillClass, toolbarControlClass } from "@/components/spa/ui";
 
-const REPORTS = [
+const SECTIONS = [
   ["overview", "Overview"],
-  ["sales", "Sales"],
-  ["appointments", "Appointments"],
+  ["bookings", "Bookings"],
   ["staff", "Staff"],
-  ["clients", "Clients"],
   ["services", "Services"],
-  ["retail", "Retail"],
-  ["expenses", "Expenses"],
 ];
 
 export function ReportsScreen() {
-  const spa = useSpa();
-  const [report, setReport] = useState("overview");
+  const [section, setSection] = useState("overview");
   const [from, setFrom] = useState(todayISO(daysAgo(6)));
   const [to, setTo] = useState(todayISO());
-  const view = useMemo(() => buildSpaReport(spa, from, to, report), [spa, from, to, report]);
+  const [report, setReport] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
 
-  function exportCsv() {
-    const header = view.columns.map(csvCell).join(",");
-    const body = view.rows.map((row) => row.map(csvCell).join(",")).join("\n");
-    const csv = `${header}\n${body}`;
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `centrix-spa-${report}-${from}-to-${to}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-    toast.success("Report downloaded.");
-  }
+  useEffect(() => {
+    let cancelled = false;
+    if (from > to) {
+      setLoading(false);
+      setError("Choose an end date on or after the start date.");
+      return undefined;
+    }
+    setLoading(true);
+    setError("");
+    fetchSpaServiceReport(from, to)
+      .then((data) => {
+        if (!cancelled) setReport(data);
+      })
+      .catch((reason) => {
+        if (!cancelled) setError(reason?.message || "The service report could not be loaded.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [from, to, reload]);
+
+  const payments = Array.isArray(report?.payments) ? report.payments : [];
+  const staff = Array.isArray(report?.staff) ? report.staff : [];
+  const services = Array.isArray(report?.top_services) ? report.top_services : [];
 
   return (
     <div>
-      <PageHeader title="Reports" detail={`${spa.branch} · sales, bookings, staff commission, clients, services, retail, and expenses.`}>
-        <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>
+      <PageHeader title="Reports" detail="Bookings, service takings, staff and tips from posted checkouts.">
+        <Button variant="ghost" onClick={() => setReload((current) => current + 1)}>Refresh</Button>
       </PageHeader>
       <SpaFilters>
         <input className={toolbarControlClass} type="date" aria-label="From" value={from} max={to} onChange={(event) => setFrom(event.target.value)} />
@@ -52,71 +63,72 @@ export function ReportsScreen() {
         <button type="button" className={pillClass(false)} onClick={() => { const day = todayISO(); setFrom(monthStart(day)); setTo(day); }}>This month</button>
       </SpaFilters>
       <div className="mb-4 flex flex-wrap gap-2">
-        {REPORTS.map(([id, label]) => (
-          <button key={id} type="button" className={pillClass(report === id)} onClick={() => setReport(id)}>{label}</button>
+        {SECTIONS.map(([id, label]) => (
+          <button key={id} type="button" className={pillClass(section === id)} onClick={() => setSection(id)}>{label}</button>
         ))}
       </div>
-      {from > to ? <p className="theme-subtext mb-4 text-sm">Choose an end date on or after the start date.</p> : null}
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {view.metrics.map((item) => <Metric key={item.label} label={item.label} value={item.value} hint={item.hint} />)}
-      </section>
-      {view.mix ? (
-        <section className="mt-4 grid gap-4 lg:grid-cols-2">
-          <Card>
-            <h2 className="text-sm font-semibold">{view.mix.title}</h2>
-            <MixList rows={view.mix.rows} empty={view.mix.empty} money={view.mix.money !== false} />
-          </Card>
-          {view.days ? (
-            <Card>
-              <h2 className="text-sm font-semibold">Sales by day</h2>
-              <DayBars days={view.days} />
+      {loading ? <p className="text-sm text-slate-500">Loading the service report…</p> : null}
+      {error ? <p className="mb-4 text-sm text-red-600">{error}</p> : null}
+      {!loading && !error && report ? (
+        <>
+          {section === "overview" || section === "bookings" ? (
+            <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <Metric label="Bookings" value={report.bookings} />
+              <Metric label="Kept" value={report.kept} />
+              <Metric label="No-shows" value={report.no_shows} />
+              <Metric label="Cancelled" value={report.cancelled} />
+              <Metric label="Walk-ins" value={report.walk_ins} />
+              <Metric label="Still open" value={report.still_open} />
+            </section>
+          ) : null}
+          {section === "overview" ? (
+            <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <Metric label="Service revenue" value={ksh(report.service_revenue)} />
+              <Metric label="Tips" value={ksh(report.tips)} />
+              <Metric label="Product extras" value={ksh(report.product_extras)} />
+              <Metric label="Discounts" value={ksh(report.discounts)} />
+              <Metric label="Takings" value={ksh(report.takings)} />
+              <Metric label="Clients who came back" value={report.returning_clients} hint={`${report.clients_served} served`} />
+            </section>
+          ) : null}
+          {section === "overview" ? (
+            <Card className="mt-4">
+              <h2 className="text-sm font-semibold">Payments</h2>
+              <Rows
+                empty="No checkouts in this range."
+                rows={payments.map((row) => [row.method, ksh(row.amount)])}
+              />
             </Card>
           ) : null}
-        </section>
+          {section === "overview" || section === "staff" ? (
+            <Card className="mt-4">
+              <h2 className="text-sm font-semibold">Revenue by staff</h2>
+              <Rows
+                empty="No staff takings in this range."
+                rows={staff.map((row) => [row.name, `${ksh(row.services)} · tip ${ksh(row.tips)}`])}
+              />
+              {Number(report.unassigned) > 0 ? (
+                <p className="mt-3 text-sm text-slate-500">
+                  Unassigned services {ksh(report.unassigned)}. Set a staff member on the ticket so the takings land on the right person.
+                </p>
+              ) : null}
+            </Card>
+          ) : null}
+          {section === "overview" || section === "services" ? (
+            <Card className="mt-4">
+              <h2 className="text-sm font-semibold">Top services</h2>
+              <Rows
+                empty="No services were checked out in this range."
+                rows={services.map((row) => [row.name, `${row.count} · ${ksh(row.amount)}`])}
+              />
+            </Card>
+          ) : null}
+          <p className="mt-4 text-sm text-slate-500">
+            Salary is paid when the payroll run is processed. What each person earned is already part of that salary.
+          </p>
+        </>
       ) : null}
-      <Card className="mt-4">
-        <h2 className="text-sm font-semibold">{view.title}</h2>
-        {view.note ? <p className="theme-subtext mt-1 text-sm">{view.note}</p> : null}
-        <ReportTable columns={view.columns} rows={view.rows} empty={view.empty} />
-      </Card>
     </div>
-  );
-}
-
-function ReportTable({ columns, rows, empty }) {
-  if (rows.length === 0) return <p className="theme-subtext mt-3 text-sm">{empty}</p>;
-  return (
-    <>
-    <div className="mt-3 grid gap-3 md:hidden">
-      {rows.map((row, index) => (
-        <article key={index} className="rounded-lg border border-[var(--theme-border)] p-3">
-          <p className="font-medium">{row[0]}</p>
-          <dl className="mt-2 space-y-1">
-            {columns.slice(1).map((label, cellIndex) => (
-              <div key={label} className="flex items-start justify-between gap-3 text-sm">
-                <dt className="theme-subtext">{label}</dt>
-                <dd className="text-right">{row[cellIndex + 1]}</dd>
-              </div>
-            ))}
-          </dl>
-        </article>
-      ))}
-    </div>
-    <div className="mt-3 hidden overflow-x-auto md:block">
-      <table className="w-full text-left text-sm">
-        <thead className="theme-subtext">
-          <tr>{columns.map((label) => <th key={label} className="py-2 pr-3 font-medium">{label}</th>)}</tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
-            <tr key={index} className="border-t border-[var(--theme-border)]">
-              {row.map((cell, cellIndex) => <td key={cellIndex} className="py-2 pr-3">{cell}</td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-    </>
   );
 }
 
@@ -130,37 +142,16 @@ function Metric({ label, value, hint }) {
   );
 }
 
-function MixList({ rows, empty, money = true }) {
+function Rows({ rows, empty }) {
   if (!rows.length) return <p className="theme-subtext mt-3 text-sm">{empty}</p>;
-  const max = Math.max(...rows.map((row) => row.amount), 1);
   return (
-    <ul className="mt-3 space-y-3">
-      {rows.map((row) => (
-        <li key={row.label}>
-          <div className="mb-1 flex justify-between gap-3 text-sm">
-            <span>{row.label}</span>
-            <span>{money ? ksh(row.amount) : row.amount}</span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-[var(--theme-surface-muted)]">
-            <div className="h-full rounded-full bg-[var(--theme-primary)]" style={{ width: `${Math.max(row.amount ? 6 : 0, (row.amount / max) * 100)}%` }} />
-          </div>
+    <ul className="mt-3 space-y-2 text-sm">
+      {rows.map(([label, value]) => (
+        <li key={label} className="flex items-start justify-between gap-3">
+          <span>{label}</span>
+          <span className="text-right font-medium">{value}</span>
         </li>
       ))}
     </ul>
-  );
-}
-
-function DayBars({ days }) {
-  const max = Math.max(...days.map((day) => day.revenue), 1);
-  if (!days.length) return <p className="theme-subtext mt-3 text-sm">Choose a date range to see daily sales.</p>;
-  return (
-    <div className="mt-4 flex h-40 items-end gap-1" role="img" aria-label="Sales by day">
-      {days.map((day) => (
-        <div key={day.date} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${day.date}: ${ksh(day.revenue)}`}>
-          <div className="w-full rounded-t bg-[var(--theme-primary)]" style={{ height: `${day.revenue ? Math.max(8, (day.revenue / max) * 112) : 0}px` }} />
-          <span className="theme-subtext w-full truncate text-center text-[10px]">{day.label}</span>
-        </div>
-      ))}
-    </div>
   );
 }

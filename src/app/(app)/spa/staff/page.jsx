@@ -1,7 +1,7 @@
 "use client";
 
-import { StaffScreen } from "@/components/spa/screens/staff";
+import { HrEmployeesScreen } from "@/components/tab-screens/hr-employees";
 
 export default function SpaStaffPage() {
-  return <StaffScreen />;
+  return <HrEmployeesScreen />;
 }

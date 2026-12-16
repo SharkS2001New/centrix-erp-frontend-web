@@ -26,6 +26,31 @@ function greetingForHour(hour) {
   return "Good evening";
 }
 
+function serviceStatusLabel(status) {
+  switch (status) {
+    case "booked":
+    case "scheduled":
+      return "Booked";
+    case "confirmed":
+      return "Confirmed";
+    case "checked_in":
+    case "waiting":
+      return "Waiting";
+    case "called":
+      return "Called";
+    case "in_progress":
+      return "In Service";
+    case "completed":
+      return "Completed";
+    case "no_show":
+      return "No-show";
+    case "cancelled":
+      return "Cancelled";
+    default:
+      return String(status || "").replaceAll("_", " ");
+  }
+}
+
 export function DashboardScreen() {
   const spa = useSpa();
   const { user, capabilities } = useAuth();
@@ -98,6 +123,26 @@ export function DashboardScreen() {
     .join(" ");
 
   const lowStock = useMemo(() => spa.lowStock(), [spa]);
+  const busyStaff = useMemo(
+    () => new Set(inProgress.map((item) => item.staffId).filter(Boolean)),
+    [inProgress],
+  );
+  const availableStaff = useMemo(
+    () => spa.staff.filter((person) => person.active !== false && !busyStaff.has(person.id)),
+    [spa.staff, busyStaff],
+  );
+  const lateBookings = useMemo(() => {
+    const now = Date.now();
+    return appointments.filter((item) => {
+      if (item.status !== "booked" && item.status !== "confirmed") return false;
+      const start = new Date(item.start).getTime();
+      return Number.isFinite(start) && start < now;
+    });
+  }, [appointments]);
+  const unassigned = useMemo(
+    () => appointments.filter((item) => !item.staffId && item.status !== "completed"),
+    [appointments],
+  );
 
   return (
     <div className="space-y-5">
@@ -107,47 +152,68 @@ export function DashboardScreen() {
             {greetingForHour(hour)}, {firstName}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            {spa.features?.primaryView === "queue" ? "Live queue" : spa.features?.primaryView === "rooms" ? "Rooms and therapists" : spa.features?.primaryView === "stations" ? "Station calendar" : spa.features?.primaryView === "calendar" ? "Day calendar" : "Floor board"} for {spa.profile?.name || "your shop"} · {spa.branch}
+            {spa.profile?.name || "Service workspace"} · {spa.branch}
           </p>
         </div>
         <p className="text-sm text-slate-500">{formatLong(today)}</p>
       </div>
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Kpi
-          label="Today's sales"
-          value={ksh(salesTotal)}
-          hint={`${daySales.length} ticket${daySales.length === 1 ? "" : "s"}`}
-          icon={Wallet}
-          tint="bg-emerald-50 text-emerald-600"
-        />
-        <Kpi
-          label="On the floor"
-          value={inProgress.length}
+          label="Today's bookings"
+          value={appointments.length}
           hint={`${upcoming.length} still booked`}
           icon={CalendarCheck}
           tint="bg-blue-50 text-blue-600"
         />
         <Kpi
-          label="Walk-in queue"
+          label="In queue"
           value={walkIns.length}
-          hint={walkIns.length ? "Seat guests below" : "Queue clear"}
+          hint={walkIns.length ? "Waiting to be seated" : "Queue clear"}
           icon={Footprints}
+          tint="bg-amber-50 text-amber-600"
+        />
+        <Kpi
+          label="In service"
+          value={inProgress.length}
+          hint="With a provider now"
+          icon={Play}
           tint="bg-violet-50 text-violet-600"
         />
         <Kpi
-          label="Clients"
-          value={spa.clients.length}
-          hint={outstanding > 0 ? `Pending bills ${ksh(outstanding)}` : "Active book"}
+          label="Available staff"
+          value={availableStaff.length}
+          hint={`${spa.staff.filter((person) => person.active !== false).length} on the team`}
           icon={Users}
-          tint="bg-amber-50 text-amber-600"
+          tint="bg-emerald-50 text-emerald-600"
+        />
+        <Kpi
+          label="Today's revenue"
+          value={ksh(salesTotal)}
+          hint={`${daySales.length} checkout${daySales.length === 1 ? "" : "s"}`}
+          icon={Wallet}
+          tint="bg-sky-50 text-sky-700"
         />
       </section>
+
+      <Card className="space-y-2">
+        <h2 className="text-sm font-semibold text-[#0E2340]">Alerts</h2>
+        {lateBookings.length === 0 && unassigned.length === 0 && lowStock.length === 0 && outstanding <= 0 ? (
+          <p className="text-sm text-slate-500">No late bookings, unassigned visits, or low supplies.</p>
+        ) : (
+          <ul className="space-y-1 text-sm text-slate-600">
+            {lateBookings.length > 0 ? <li>{lateBookings.length} booking{lateBookings.length === 1 ? "" : "s"} running late.</li> : null}
+            {unassigned.length > 0 ? <li>{unassigned.length} booking{unassigned.length === 1 ? "" : "s"} with no staff member.</li> : null}
+            {lowStock.length > 0 ? <li>{lowStock.length} suppl{lowStock.length === 1 ? "y is" : "ies are"} low.</li> : null}
+            {outstanding > 0 ? <li>Pending expenses {ksh(outstanding)}.</li> : null}
+          </ul>
+        )}
+      </Card>
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <Card className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[#0E2340]">Today on the floor</h2>
+            <h2 className="text-sm font-semibold text-[#0E2340]">Today&apos;s schedule</h2>
             {isSpaFeatureEnabled(capabilities, "appointments") ? (
               <Link href="/spa/appointments" className="text-xs font-medium text-[var(--theme-accent-text)]">
                 Open calendar
@@ -155,7 +221,7 @@ export function DashboardScreen() {
             ) : null}
           </div>
           {inProgress.length === 0 && upcoming.length === 0 ? (
-            <p className="text-sm text-slate-500">No appointments in progress or booked for today.</p>
+            <p className="text-sm text-slate-500">No bookings in service or still booked for today.</p>
           ) : (
             <ul className="space-y-2">
               {[...inProgress, ...upcoming.slice(0, 6)].map((item) => {
@@ -186,7 +252,7 @@ export function DashboardScreen() {
                               : "amber"
                         }
                       >
-                        {item.status.replace("_", " ")}
+                        {serviceStatusLabel(item.status)}
                       </Badge>
                       {item.status === "booked" ? (
                         <button
@@ -217,13 +283,13 @@ export function DashboardScreen() {
           )}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {isSpaFeatureEnabled(capabilities, "appointments") ? (
-              <Action href="/spa/appointments/new" icon={CalendarPlus} label="New appointment" tint="bg-blue-50 text-blue-600" />
+              <Action href="/spa/appointments/new" icon={CalendarPlus} label="New booking" tint="bg-blue-50 text-blue-600" />
             ) : null}
             {isSpaFeatureEnabled(capabilities, "pos") ? (
-              <Action href="/spa/pos" icon={ShoppingBag} label="Quick sale" tint="bg-emerald-50 text-emerald-600" />
+              <Action href="/spa/pos" icon={ShoppingBag} label="Checkout" tint="bg-emerald-50 text-emerald-600" />
             ) : null}
             {isSpaFeatureEnabled(capabilities, "clients") ? (
-              <Action href="/spa/clients/new" icon={UserPlus} label="Add client" tint="bg-violet-50 text-violet-600" />
+              <Action href="/spa/clients/new" icon={UserPlus} label="New client" tint="bg-violet-50 text-violet-600" />
             ) : null}
             {isSpaFeatureEnabled(capabilities, "appointments") ? (
               <Action href="/spa/appointments/walk-in" icon={Footprints} label="Add walk-in" tint="bg-amber-50 text-amber-600" />
@@ -231,9 +297,9 @@ export function DashboardScreen() {
           </div>
         </Card>
 
-        <Card className="space-y-3">
+        <Card id="queue" className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[#0E2340]">Walk-in queue</h2>
+            <h2 className="text-sm font-semibold text-[#0E2340]">Queue</h2>
             {isSpaFeatureEnabled(capabilities, "appointments") ? (
               <Link href="/spa/appointments/walk-in" className="text-xs font-medium text-[var(--theme-accent-text)]">
                 Add guest
@@ -255,10 +321,10 @@ export function DashboardScreen() {
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
         <Card>
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#0E2340]">Sales overview</h2>
+            <h2 className="text-sm font-semibold text-[#0E2340]">Revenue trend</h2>
             <span className="text-xs text-slate-400">This week</span>
           </div>
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="mt-4 h-40 w-full" role="img" aria-label="Sales this week">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="mt-4 h-40 w-full" role="img" aria-label="Service revenue this week">
             <polyline fill="none" stroke="#2563EB" strokeWidth="1.5" points={points} vectorEffect="non-scaling-stroke" />
           </svg>
           <div className="mt-2 flex justify-between text-xs text-slate-400">
@@ -289,7 +355,7 @@ export function DashboardScreen() {
                         item.status === "completed" ? "green" : item.status === "in_progress" ? "blue" : "amber"
                       }
                     >
-                      {item.status.replace("_", " ")}
+                      {serviceStatusLabel(item.status)}
                     </Badge>
                   </li>
                 );
@@ -301,10 +367,10 @@ export function DashboardScreen() {
 
       <section className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <h2 className="text-sm font-semibold text-[#0E2340]">Low stock</h2>
+          <h2 className="text-sm font-semibold text-[#0E2340]">Low supplies</h2>
           <ul className="mt-3 space-y-2 text-sm">
             {lowStock.length === 0 ? (
-              <li className="text-slate-500">Stock levels look fine.</li>
+              <li className="text-slate-500">Supply levels look fine.</li>
             ) : (
               lowStock.map((item) => (
                 <li key={item.id} className="flex justify-between">
@@ -316,7 +382,7 @@ export function DashboardScreen() {
           </ul>
           {isSpaFeatureEnabled(capabilities, "inventory") ? (
             <Link href="/spa/inventory" className="mt-3 inline-block text-sm font-medium text-[var(--theme-accent-text)]">
-              View inventory
+              View supplies
             </Link>
           ) : null}
         </Card>
@@ -354,7 +420,7 @@ function WalkInSeatRow({ guest, spa }) {
           {guest.phone || "No phone"} · {service?.name || guest.serviceName || "Any service"} · {formatTime(guest.at)}
           </p>
         </div>
-        <Badge tone="amber">waiting</Badge>
+        <Badge tone="amber">Waiting</Badge>
       </div>
       <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
         <Field label="Staff">

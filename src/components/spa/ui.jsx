@@ -97,8 +97,8 @@ export function pillClass(active) {
     : "theme-secondary-btn rounded-full px-3 py-1.5 text-sm";
 }
 
-export function Card({ children, className = "" }) {
-  return <section className={`theme-panel rounded-xl border p-4 shadow-sm ${className}`}>{children}</section>;
+export function Card({ children, className = "", id }) {
+  return <section id={id} className={`theme-panel rounded-xl border p-4 shadow-sm ${className}`}>{children}</section>;
 }
 
 export function Badge({ children, tone = "slate" }) {

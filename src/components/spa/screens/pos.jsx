@@ -65,8 +65,7 @@ export function PosScreen() {
   const catalog = useMemo(() => {
     const q = query.trim().toLowerCase();
     const services = spa.services.filter((item) => item.active && (category === "All" || item.category === category) && (!q || item.name.toLowerCase().includes(q)));
-    const products = spa.products.filter((item) => item.price > 0 && (category === "All" || category === "Products") && (!q || item.name.toLowerCase().includes(q) || item.sku.toLowerCase().includes(q)));
-    return { services: category === "Products" ? [] : services, products: category !== "All" && category !== "Products" ? [] : products };
+    return { services, products: [] };
   }, [category, query, spa.products, spa.services]);
 
   const subtotal = lines.reduce((sum, line) => sum + line.price * line.qty, 0);
@@ -129,7 +128,7 @@ export function PosScreen() {
     return true;
   }
 
-  const chips = ["All", ...categories.filter((item) => item !== "All"), "Products"].filter((item, index, list) => list.indexOf(item) === index);
+  const chips = ["All", ...categories.filter((item) => item !== "All" && item !== "Products")].filter((item, index, list) => list.indexOf(item) === index);
   const serviceCards = catalog.services.filter((item) => !item.combo || spa.features.combos);
   const emptyCatalog = serviceCards.length === 0 && catalog.products.length === 0;
 
@@ -150,7 +149,7 @@ export function PosScreen() {
               </button>
             ))}
           </div>
-          <SpaSearch className="w-full min-w-0" placeholder="Search services or products" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <SpaSearch className="w-full min-w-0" placeholder="Search services" value={query} onChange={(event) => setQuery(event.target.value)} />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-3 pb-24 sm:p-4 sm:pb-24 lg:pb-4">
           {emptyCatalog ? (
@@ -166,16 +165,6 @@ export function PosScreen() {
                   detail={`${item.duration} min`}
                   photo={serviceImageSrc(item)}
                   onAdd={() => addLine(item, "service")}
-                />
-              ))}
-              {catalog.products.map((item) => (
-                <CatalogTile
-                  key={item.id}
-                  name={item.name}
-                  meta={item.sku}
-                  price={ksh(item.price)}
-                  detail={`${item.qty} in stock`}
-                  onAdd={() => addLine(item, "product")}
                 />
               ))}
             </div>

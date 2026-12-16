@@ -129,7 +129,7 @@ export function AppointmentsScreen() {
     <div ref={frameRef} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <div className="mb-2 flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="theme-heading text-xl font-medium">Appointments</h1>
+          <h1 className="theme-heading text-xl font-medium">Bookings</h1>
           <p className="theme-subtext truncate text-sm">{periodTitle(view, date, days)} · {spa.branch}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -138,7 +138,7 @@ export function AppointmentsScreen() {
               <button key={option} type="button" className={`rounded-md px-2.5 py-1.5 text-sm capitalize sm:px-3 ${view === option ? "bg-[var(--theme-primary)] text-white" : "theme-subtext"}`} onClick={() => setView(option)}>{option}</button>
             ))}
           </div>
-          <AppNavLink href="/spa/appointments/new" className={primaryLinkClass}>New appointment</AppNavLink>
+          <AppNavLink href="/spa/appointments/new" className={primaryLinkClass}>New booking</AppNavLink>
         </div>
       </div>
       <div className="shrink-0">
@@ -151,7 +151,7 @@ export function AppointmentsScreen() {
       </div>
       <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
         <CountChip label="Booked" value={counts.booked} />
-        <CountChip label="In progress" value={counts.in_progress} />
+        <CountChip label="In service" value={counts.in_progress} />
         <CountChip label="Completed" value={counts.completed} />
         <span className="theme-subtext hidden self-center text-xs sm:inline">Double-click or right-click an open time to book.</span>
       </div>
@@ -450,7 +450,28 @@ function shiftDate(iso, view, direction) {
 }
 
 function statusLabel(value) {
-  return String(value || "").replaceAll("_", " ");
+  switch (value) {
+    case "booked":
+    case "scheduled":
+      return "Booked";
+    case "confirmed":
+      return "Confirmed";
+    case "checked_in":
+    case "waiting":
+      return "Waiting";
+    case "called":
+      return "Called";
+    case "in_progress":
+      return "In Service";
+    case "completed":
+      return "Completed";
+    case "no_show":
+      return "No-show";
+    case "cancelled":
+      return "Cancelled";
+    default:
+      return String(value || "").replaceAll("_", " ");
+  }
 }
 
 function blank(date) {

@@ -362,6 +362,11 @@ export async function createSpaPackage(item) {
   };
 }
 
+export async function fetchSpaServiceReport(from, to) {
+  const query = new URLSearchParams({ from, to });
+  return record(await apiRequest(`/spa/service-report?${query}`), "service report");
+}
+
 export async function fetchSpaSales() {
   return records(await apiRequest("/spa/sales"), "spa sales");
 }

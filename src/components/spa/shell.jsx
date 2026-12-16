@@ -11,12 +11,11 @@ import {
   Gift,
   LayoutDashboard,
   MoreHorizontal,
-  Package,
+  Footprints,
   Receipt,
   Scissors,
   Settings,
   ShoppingBag,
-  Truck,
   Users,
   UserRound,
 } from "lucide-react";
@@ -42,20 +41,18 @@ function readSidebarCollapsed() {
 
 const NAV = [
   { href: "/spa", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { href: "/spa/appointments", label: "Appointments & Calendar", queueLabel: "Live queue", icon: Calendar, feature: "appointments" },
-  { href: "/spa/pos", label: "POS & Billing", icon: ShoppingBag, feature: "pos" },
-  { href: "/spa/services", label: "Services & Treatments", icon: Scissors, feature: "services" },
-  { href: "/spa/clients", label: "Customers / CRM", icon: Users, feature: "clients" },
-  { href: "/spa/staff", label: "Staff & Commissions", icon: UserRound, feature: "staff" },
-  { href: "/spa/rooms", label: "Rooms & Resources", icon: Armchair, feature: "rooms" },
-  { href: "/spa/inventory", label: "Products & Inventory", icon: Package, feature: "inventory" },
-  { href: "/spa/memberships", label: "Memberships & Packages", icon: Gift, feature: "packages" },
-  { href: "/spa/expenses", label: "Expenses & Payments", icon: Receipt, feature: "expenses" },
-  { href: "/spa/suppliers", label: "Suppliers", icon: Truck, feature: "suppliers" },
-  { href: "/spa/reports", label: "Reports & Analytics", icon: BarChart3, feature: "reports" },
-  { href: "/spa/staff/payroll", label: "Staff Payroll", icon: Receipt, feature: "payroll" },
+  { href: "/spa/appointments", label: "Bookings", icon: Calendar, feature: "appointments" },
+  { href: "/spa/clients", label: "Clients", icon: Users, feature: "clients" },
+  { href: "/spa/services", label: "Services", icon: Scissors, feature: "services" },
+  { href: "/spa/staff", label: "Staff", icon: UserRound, feature: "staff" },
+  { href: "/spa/pos", label: "Checkout", icon: ShoppingBag, feature: "pos" },
+  { href: "/spa/staff/payroll", label: "Salary", icon: Receipt, feature: "payroll" },
+  { href: "/spa/rooms", label: "Rooms & chairs", icon: Armchair, feature: "rooms" },
+  { href: "/spa/memberships", label: "Packages & loyalty", icon: Gift, feature: "packages" },
+  { href: "/spa/expenses", label: "Expenses", icon: Receipt, feature: "expenses" },
+  { href: "/spa/reports", label: "Reports", icon: BarChart3, feature: "reports" },
   { href: "/spa/admin", label: "Administration", icon: Building2, feature: "admin" },
-  { href: "/spa/settings", label: "Settings & Permissions", icon: Settings },
+  { href: "/spa/settings", label: "Settings", icon: Settings },
 ];
 
 export function SpaFrame({ children }) {
@@ -82,9 +79,7 @@ export function SpaFrame({ children }) {
       ].some((permission) => hasPermission(permission));
     }
     return !item.feature || isSpaFeatureEnabled(capabilities, item.feature);
-  }).map((item) => (
-    item.queueLabel && spa.features?.queueHome ? { ...item, label: item.queueLabel } : item
-  ));
+  });
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const iconOnly = collapsed && !open;
@@ -118,8 +113,8 @@ export function SpaFrame({ children }) {
 
   const phoneNav = [
     { href: "/spa", label: "Home", icon: LayoutDashboard, exact: true },
-    { href: "/spa/appointments", label: "Book", icon: Calendar, feature: "appointments" },
-    { href: "/spa/pos", label: "Till", icon: ShoppingBag, feature: "pos" },
+    { href: "/spa/appointments", label: "Bookings", icon: Calendar, feature: "appointments" },
+    { href: "/spa#queue", label: "Queue", icon: Footprints, feature: "appointments" },
     { href: "/spa/clients", label: "Clients", icon: Users, feature: "clients" },
   ].filter((item) => !item.feature || isSpaFeatureEnabled(capabilities, item.feature));
 
