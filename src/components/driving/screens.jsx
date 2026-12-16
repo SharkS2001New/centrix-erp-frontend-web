@@ -660,6 +660,7 @@ export function StudentsScreen() {
 }
 
 function StudentFormScreen() {
+  const { hasPermission } = useAuth();
   const { exitTo } = useRecordExit("Add student");
   const { branches, showBranchSelect, defaultBranchId } = useDrivingBranches();
   const [form, setForm] = useState(EMPTY_STUDENT);
@@ -680,7 +681,7 @@ function StudentFormScreen() {
 
   async function save(event) {
     event.preventDefault();
-    if (!hasPermission(P.driving.vehicles.create)) return;
+    if (!hasPermission(P.driving.students.create)) return;
     if (showBranchSelect && !form.branch_id) {
       notifyError("Select a branch for this student.");
       return;
