@@ -11,6 +11,11 @@ describe("spa format", () => {
     expect(featuresFor("spa").rooms).toBe(true);
     expect(featuresFor("spa").chairs).toBe(false);
     expect(featuresFor("kinyozi").combos).toBe(true);
+    expect(featuresFor("salon").chairs).toBe(true);
+    expect(featuresFor("salon").rooms).toBe(false);
+    expect(featuresFor("nails").stations).toBe(true);
+    expect(featuresFor(["spa", "nails"]).rooms).toBe(true);
+    expect(featuresFor("kinyozi").primaryView).toBe("queue");
     expect(featuresFor("combined").packages).toBe(true);
     expect(businessLabel("combined")).toBe("Centrix SPA & Kinyozi");
     expect(resolveSpaFeatures("spa", { chairs: true }).chairs).toBe(true);

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "@/lib/toast";
 import { useAuth } from "@/contexts/auth-context";
-import { businessLabel, featuresFor } from "@/lib/spa/format";
+import { SPA_BUSINESS_TYPES, businessLabel, featuresFor, normalizeSpaTypes } from "@/lib/spa/format";
 import { useSpa } from "@/lib/spa/store";
 import { Button, Card, Field, PageHeader, inputClass, pillClass, textAreaClass } from "@/components/spa/ui";
 
@@ -44,6 +44,42 @@ export function SettingsScreen({ embedded = false }) {
       </div>
       {tab === "Profile" ? (
         <Card className="max-w-xl space-y-3">
+          <Field label="Shop type">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {SPA_BUSINESS_TYPES.map((item) => {
+                const selected = normalizeSpaTypes(spa.businessTypes?.length ? spa.businessTypes : spa.businessType);
+                const on = selected.includes(item.id);
+                return (
+                  <label key={item.id} className="theme-border flex items-start gap-2 rounded-lg border px-3 py-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={on}
+                      onChange={(event) => {
+                        const current = selected.length === 4 && !spa.businessTypes?.length
+                          ? [...selected]
+                          : (spa.businessTypes?.length ? [...spa.businessTypes] : [...selected]);
+                        const next = event.target.checked
+                          ? [...new Set([...current, item.id])]
+                          : current.filter((id) => id !== item.id);
+                        if (!next.length) {
+                          toast.error("Keep at least one shop type.");
+                          return;
+                        }
+                        spa.saveBusinessTypes(next)
+                          .then(() => toast.success("Shop type saved."))
+                          .catch((error) => toast.error(error instanceof Error ? error.message : "Could not save the shop type."));
+                      }}
+                    />
+                    <span>
+                      <span className="theme-heading font-medium">{item.label}</span>
+                      <span className="theme-subtext mt-0.5 block text-xs">{item.staff} · {item.resource}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </Field>
           <Field label="Business name"><input className={inputClass} value={profile.name} onChange={(event) => setProfile({ ...profile, name: event.target.value })} /></Field>
           <Field label="Phone"><input className={inputClass} value={profile.phone} onChange={(event) => setProfile({ ...profile, phone: event.target.value })} /></Field>
           <Field label="Email"><input className={inputClass} value={profile.email} onChange={(event) => setProfile({ ...profile, email: event.target.value })} /></Field>

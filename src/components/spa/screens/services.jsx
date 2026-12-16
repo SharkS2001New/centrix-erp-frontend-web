@@ -62,7 +62,7 @@ export function ServicesScreen() {
 }
 
 function blankService() {
-  return { name: "", category: "Haircut", price: 500, duration: 30, staffIds: [], commission: 10, active: true, combo: false, image: "", imageUrl: "" };
+  return { name: "", category: "Haircut", price: 500, duration: 30, processing: 0, staffIds: [], commission: 10, active: true, combo: false, image: "", imageUrl: "" };
 }
 
 function ServiceThumb({ src, large = false }) {
@@ -180,6 +180,7 @@ export function ServiceFormScreen({ id }) {
             <Field label="Category"><SpaSelect value={form.category} onChange={set("category")} options={toOptions(CATEGORIES)} /></Field>
             <Field label="Price (KSh)"><input className={inputClass} type="number" min="0" value={form.price} onChange={set("price")} /></Field>
             <Field label="Duration (minutes)"><input className={inputClass} type="number" min="5" value={form.duration} onChange={set("duration")} /></Field>
+            <Field label="Processing (minutes)"><input className={inputClass} type="number" min="0" value={form.processing || 0} onChange={set("processing")} /></Field>
             <Field label="Commission %"><input className={inputClass} type="number" min="0" max="100" value={form.commission} onChange={set("commission")} /></Field>
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">

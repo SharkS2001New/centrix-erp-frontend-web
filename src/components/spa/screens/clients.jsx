@@ -158,6 +158,9 @@ function ClientRecord({ id }) {
             </p>
           ))}
         </RecordBlock>
+        <RecordBlock title="Formula and care">
+          <ClientCareForm client={client} />
+        </RecordBlock>
         <RecordBlock title="Notes">
           <form className="mb-3 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => {
             event.preventDefault();
@@ -209,6 +212,34 @@ function Avatar({ name }) {
   return <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--theme-primary)_14%,white)] text-xs font-semibold text-[var(--theme-accent-text)]">{letters}</span>;
 }
 
+function ClientCareForm({ client }) {
+  const spa = useSpa();
+  const [formula, setFormula] = useState(client.formula || "");
+  const [allergies, setAllergies] = useState(client.allergies || "");
+  const [patchTested, setPatchTested] = useState(Boolean(client.patchTestedAt));
+  async function save(event) {
+    event.preventDefault();
+    const error = await spa.saveClientCare(client.id, { formula, allergies, notes: client.notes || "", patchTested });
+    if (error) toast.error(error);
+    else toast.success("Client card saved.");
+  }
+  return (
+    <form className="space-y-3" onSubmit={save}>
+      <Field label="Colour formula">
+        <textarea className={inputClass} rows={3} value={formula} onChange={(event) => setFormula(event.target.value)} placeholder="6/1 + 7/1, 20 vol, 35 minutes" />
+      </Field>
+      <Field label="Allergies">
+        <input className={inputClass} value={allergies} onChange={(event) => setAllergies(event.target.value)} placeholder="None known" />
+      </Field>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={patchTested} onChange={(event) => setPatchTested(event.target.checked)} />
+        Patch test done
+      </label>
+      <Button type="submit">Save card</Button>
+    </form>
+  );
+}
+
 function statusTone(status) {
   if (status === "VIP") return "blue";
   if (status === "New") return "amber";
@@ -236,9 +267,9 @@ export function ClientFormScreen({ id }) {
   const [form, setForm] = useState(() => existing || blank());
   const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
   if (id && !existing) return <Empty title="Client not found" detail="They may have been removed from this browser's sample data." />;
-  function save(event) {
+  async function save(event) {
     event.preventDefault();
-    const error = spa.saveClient(form);
+    const error = await spa.saveClient(form);
     if (error) toast.error(error);
     else {
       toast.success(id ? "Client updated." : "Client saved.");

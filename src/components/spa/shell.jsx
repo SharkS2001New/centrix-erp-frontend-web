@@ -42,7 +42,7 @@ function readSidebarCollapsed() {
 
 const NAV = [
   { href: "/spa", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { href: "/spa/appointments", label: "Appointments & Calendar", icon: Calendar, feature: "appointments" },
+  { href: "/spa/appointments", label: "Appointments & Calendar", queueLabel: "Live queue", icon: Calendar, feature: "appointments" },
   { href: "/spa/pos", label: "POS & Billing", icon: ShoppingBag, feature: "pos" },
   { href: "/spa/services", label: "Services & Treatments", icon: Scissors, feature: "services" },
   { href: "/spa/clients", label: "Customers / CRM", icon: Users, feature: "clients" },
@@ -64,7 +64,7 @@ export function SpaFrame({ children }) {
   const spa = useSpa();
   const nav = NAV.filter((item) => {
     if (item.feature === "rooms") {
-      return spa.features?.rooms || spa.features?.chairs || isSpaFeatureEnabled(capabilities, "appointments");
+      return spa.features?.rooms || spa.features?.chairs || spa.features?.stations || isSpaFeatureEnabled(capabilities, "appointments");
     }
     if (item.feature === "packages") {
       return spa.features?.packages || isSpaFeatureEnabled(capabilities, "services");
@@ -82,7 +82,9 @@ export function SpaFrame({ children }) {
       ].some((permission) => hasPermission(permission));
     }
     return !item.feature || isSpaFeatureEnabled(capabilities, item.feature);
-  });
+  }).map((item) => (
+    item.queueLabel && spa.features?.queueHome ? { ...item, label: item.queueLabel } : item
+  ));
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const iconOnly = collapsed && !open;

@@ -23,9 +23,9 @@ export function MembershipsScreen() {
     setMembership({ clientId: "", name: "", expires: "" });
   }
 
-  function addPackage(event) {
+  async function addPackage(event) {
     event.preventDefault();
-    const error = spa.savePackage(packageForm);
+    const error = await spa.savePackage(packageForm);
     if (error) {
       toast.error(error);
       return;

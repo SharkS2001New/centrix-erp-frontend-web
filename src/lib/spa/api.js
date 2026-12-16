@@ -29,6 +29,7 @@ export function mapSpaService(row) {
     category: row.category || "General",
     price: Number(row.price) || 0,
     duration: Number(row.duration_minutes) || 30,
+    processing: Number(row.processing_minutes) || 0,
     active: row.active !== false,
     staffIds: Array.isArray(row.staff_ids) ? row.staff_ids.map(String) : [],
     commission: Number(row.commission) || 0,
@@ -90,8 +91,30 @@ export function mapSpaQueueEntry(row) {
   };
 }
 
+export function mapSpaProfile(row) {
+  const types = Array.isArray(row?.business_types) ? row.business_types : [];
+  return {
+    businessTypes: types,
+    businessType: types.length === 1 ? types[0] : "combined",
+    staffLabel: row?.staff_label || "Staff",
+    resourceLabel: row?.resource_label || "Resource",
+    primaryView: row?.primary_view || "dashboard",
+  };
+}
+
+export async function fetchSpaProfile() {
+  return mapSpaProfile(record(await apiRequest("/spa/profile"), "spa profile"));
+}
+
+export async function saveSpaProfile(businessTypes) {
+  return mapSpaProfile(record(await apiRequest("/spa/profile", {
+    method: "PUT",
+    body: { business_types: businessTypes },
+  }), "spa profile"));
+}
+
 export async function fetchSpaWorkspace(hasPermission = () => true) {
-  const [services, resources, appointments, queue, staff] = await Promise.all([
+  const [services, resources, appointments, queue, staff, profile] = await Promise.all([
     hasPermission("spa.services.view")
       ? fetchAllPaginated(apiRequest, "/spa/services")
       : Promise.resolve([]),
@@ -107,6 +130,7 @@ export async function fetchSpaWorkspace(hasPermission = () => true) {
     hasPermission("spa.appointments.view")
       ? fetchAllPaginated(apiRequest, "/spa/staff")
       : Promise.resolve([]),
+    fetchSpaProfile().catch(() => mapSpaProfile(null)),
   ]);
   const mappedResources = resources.map(mapSpaResource);
   const resourceTypes = Object.fromEntries(mappedResources.map((resource) => [resource.id, resource.type]));
@@ -123,6 +147,7 @@ export async function fetchSpaWorkspace(hasPermission = () => true) {
       name: row.full_name || row.name || "",
       active: row.is_active !== false,
     })),
+    ...profile,
   };
 }
 
@@ -138,6 +163,7 @@ export async function saveSpaService(service) {
     category: String(service.category || "General"),
     price: Number(service.price) || 0,
     duration_minutes: Number(service.duration) || 30,
+    processing_minutes: Number(service.processing) || 0,
     active: service.active !== false,
     commission_percent: Number(service.commission) || 0,
     combo: Boolean(service.combo),
@@ -250,4 +276,96 @@ export async function updateSpaQueueEntry(id, body) {
     body: body.status !== undefined ? { status: body.status } : payload,
   });
   return record(response, "queue entry");
+}
+
+export async function fetchSpaClients() {
+  return records(await apiRequest("/spa/clients"), "spa clients").map((row) => ({
+    id: String(row.id),
+    name: row.name || "",
+    phone: row.phone || "",
+    email: row.email || "",
+    status: row.status || "Active",
+    visits: Number(row.visits) || 0,
+    spent: Number(row.spent) || 0,
+    loyalty: Number(row.loyalty) || 0,
+    formula: row.formula || "",
+    allergies: row.allergies || "",
+    notes: row.notes || "",
+    patchTestedAt: row.patch_tested_at || "",
+  }));
+}
+
+export async function createSpaClient(client) {
+  const row = record(await apiRequest("/spa/clients", {
+    method: "POST",
+    body: {
+      name: String(client.name || "").trim(),
+      phone: String(client.phone || "").trim(),
+      email: client.email || null,
+    },
+  }), "spa client");
+  return {
+    id: String(row.id),
+    name: row.name || "",
+    phone: row.phone || "",
+    email: row.email || "",
+    status: "New",
+    visits: 0,
+    spent: 0,
+    loyalty: 0,
+    formula: "",
+    allergies: "",
+    notes: "",
+  };
+}
+
+export async function saveSpaCare(clientId, care) {
+  return record(await apiRequest(`/spa/clients/${clientId}/care`, {
+    method: "PUT",
+    body: {
+      formula: care.formula || "",
+      allergies: care.allergies || "",
+      notes: care.notes || "",
+      patch_tested: Boolean(care.patchTested),
+    },
+  }), "client card");
+}
+
+export async function fetchSpaPackages() {
+  return records(await apiRequest("/spa/packages"), "spa packages").map((row) => ({
+    id: String(row.id),
+    clientId: String(row.clientId),
+    name: row.name,
+    total: Number(row.total) || 0,
+    remaining: Number(row.remaining) || 0,
+    price: Number(row.price) || 0,
+  }));
+}
+
+export async function createSpaPackage(item) {
+  const row = record(await apiRequest("/spa/packages", {
+    method: "POST",
+    body: {
+      customer_num: Number(item.clientId),
+      name: String(item.name || "").trim(),
+      sessions: Number(item.total) || 1,
+      price: Number(item.price) || 0,
+    },
+  }), "package");
+  return {
+    id: String(row.id),
+    clientId: String(row.clientId),
+    name: row.name,
+    total: Number(row.total) || 0,
+    remaining: Number(row.remaining) || 0,
+    price: Number(row.price) || 0,
+  };
+}
+
+export async function fetchSpaSales() {
+  return records(await apiRequest("/spa/sales"), "spa sales");
+}
+
+export async function checkoutSpaSale(sale) {
+  return record(await apiRequest("/spa/checkout", { method: "POST", body: sale }), "checkout");
 }

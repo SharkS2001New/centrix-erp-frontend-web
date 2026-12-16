@@ -54,20 +54,47 @@ export function uid(prefix) {
   return `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function businessLabel() {
-  return "Centrix SPA & Kinyozi";
+export const SPA_BUSINESS_TYPES = [
+  { id: "kinyozi", label: "Kinyozi", staff: "Barber", resource: "Chair", home: "queue" },
+  { id: "salon", label: "Salon", staff: "Stylist", resource: "Chair", home: "calendar" },
+  { id: "spa", label: "Spa", staff: "Therapist", resource: "Room", home: "rooms" },
+  { id: "nails", label: "Nails", staff: "Technician", resource: "Station", home: "stations" },
+];
+
+export function normalizeSpaTypes(type) {
+  if (Array.isArray(type)) {
+    const picked = SPA_BUSINESS_TYPES.map((item) => item.id).filter((id) => type.includes(id));
+    return picked.length ? picked : SPA_BUSINESS_TYPES.map((item) => item.id);
+  }
+  if (type === "kinyozi" || type === "salon" || type === "spa" || type === "nails") return [type];
+  return SPA_BUSINESS_TYPES.map((item) => item.id);
+}
+
+export function businessLabel(type) {
+  const types = normalizeSpaTypes(type);
+  if (types.length === 4) return "Centrix SPA & Kinyozi";
+  return types
+    .map((id) => SPA_BUSINESS_TYPES.find((item) => item.id === id)?.label)
+    .filter(Boolean)
+    .join(", ");
 }
 
 export function featuresFor(type) {
-  const spa = type === "spa" || type === "combined";
-  const kinyozi = type === "kinyozi" || type === "combined";
+  const types = normalizeSpaTypes(type);
+  const has = (id) => types.includes(id);
+  const all = types.length === 4;
   return {
-    rooms: spa,
-    packages: spa,
-    sessions: spa,
-    chairs: kinyozi,
-    walkIns: true,
-    combos: kinyozi,
+    rooms: all || has("spa"),
+    packages: all || has("spa") || has("nails"),
+    sessions: all || has("spa"),
+    chairs: all || has("kinyozi") || has("salon"),
+    stations: all || has("nails"),
+    walkIns: all || has("kinyozi") || has("salon"),
+    combos: all || has("kinyozi") || has("salon") || has("nails"),
+    queueHome: types.length === 1 && types[0] === "kinyozi",
+    primaryView: types.length === 1
+      ? SPA_BUSINESS_TYPES.find((item) => item.id === types[0])?.home || "dashboard"
+      : "dashboard",
   };
 }
 

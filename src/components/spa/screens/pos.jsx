@@ -24,6 +24,7 @@ export function PosScreen() {
   const [staffId, setStaffId] = useState(spa.staff[0]?.id || "");
   const [appointmentId, setAppointmentId] = useState("");
   const [discount, setDiscount] = useState(0);
+  const [tip, setTip] = useState(0);
   const [method, setMethod] = useState("cash");
   const [parts, setParts] = useState({ cash: 0, mpesa: 0, card: 0 });
   const [receipt, setReceipt] = useState(null);
@@ -72,7 +73,8 @@ export function PosScreen() {
   const discountAmount = Math.min(subtotal, Math.max(0, Number(discount) || 0));
   const taxable = Math.max(0, subtotal - discountAmount);
   const tax = Math.round(taxable * (Number(spa.taxRate) || 0) / 100);
-  const total = taxable + tax;
+  const tipAmount = Math.max(0, Number(tip) || 0);
+  const total = taxable + tax + tipAmount;
 
   function addLine(item, kind) {
     setLines((current) => {
@@ -89,7 +91,7 @@ export function PosScreen() {
     return [{ method: nextMethod, amount: total }];
   }
 
-  function complete(nextMethod) {
+  async function complete(nextMethod) {
     if (lines.length === 0) {
       toast.error("Add a service first.");
       return false;
@@ -98,12 +100,13 @@ export function PosScreen() {
       setMethod("split");
       return false;
     }
-    const result = spa.completeSale({
+    const result = await spa.completeSale({
       clientId,
       staffId,
       appointmentId: appointmentId || undefined,
       lines,
       discount: discountAmount,
+      tip: tipAmount,
       taxRate: spa.taxRate,
       tax,
       total,
@@ -114,14 +117,11 @@ export function PosScreen() {
       toast.error(result);
       return false;
     }
-    toast.success(
-      appointmentId
-        ? `Sale ${result.number} recorded and appointment completed.`
-        : `Sale ${result.number} recorded. No payment was sent to M-Pesa or a card machine.`,
-    );
+    toast.success(`Sale ${result.number} is on the till.`);
     setReceipt(result);
     setLines([]);
     setDiscount(0);
+    setTip(0);
     setMethod("cash");
     setParts({ cash: 0, mpesa: 0, card: 0 });
     setAppointmentId("");
@@ -237,9 +237,12 @@ export function PosScreen() {
             <Field label="Staff">
               <SpaSelect value={staffId} onChange={(event) => setStaffId(event.target.value)} options={spa.staff.map((item) => ({ value: item.id, label: item.name }))} />
             </Field>
-            <div className="col-span-2">
+            <div className="col-span-2 grid grid-cols-2 gap-2">
               <Field label="Discount (KSh)">
                 <input className={inputClass} type="number" min="0" value={discount} onChange={(event) => setDiscount(event.target.value)} />
+              </Field>
+              <Field label="Tip (KSh)">
+                <input className={inputClass} type="number" min="0" value={tip} onChange={(event) => setTip(event.target.value)} />
               </Field>
             </div>
           </div>
@@ -270,7 +273,7 @@ export function PosScreen() {
                 type="button"
                 disabled={lines.length === 0 || (item !== "split" && spa.payments[item] === false)}
                 className={`rounded-xl py-3 text-sm font-bold uppercase tracking-wide disabled:opacity-40 ${item === "split" && method !== "split" ? "hotel-pos-secondary-cta" : "hotel-pos-primary-cta"}`}
-                onClick={() => { if (complete(item)) setCartOpen(false); }}
+                onClick={() => { void complete(item).then((ok) => { if (ok) setCartOpen(false); }); }}
               >
                 {item === "mpesa" ? "M-Pesa" : item === "split" && method === "split" ? "Take split" : item.charAt(0).toUpperCase() + item.slice(1)}
               </button>

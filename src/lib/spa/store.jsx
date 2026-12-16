@@ -9,12 +9,20 @@ import { SPA_STORAGE_KEY, createSeed, spaStorageKeyForOrg } from "@/lib/spa/seed
 import {
   createSpaWalkIn,
   deactivateSpaResource,
+  fetchSpaClients,
+  fetchSpaPackages,
+  fetchSpaSales,
   fetchSpaWorkspace,
   mapSpaAppointment,
   mapSpaQueueEntry,
   saveSpaAppointment,
+  saveSpaProfile,
   saveSpaResource,
   saveSpaService,
+  checkoutSpaSale,
+  createSpaClient,
+  createSpaPackage,
+  saveSpaCare,
   updateSpaAppointmentStatus,
   updateSpaQueueEntry,
 } from "@/lib/spa/api";
@@ -71,6 +79,11 @@ function emptySpaOperations(state) {
     chairs: [],
     appointments: [],
     walkIns: [],
+    clients: [],
+    sales: [],
+    packages: [],
+    memberships: [],
+    clientNotes: [],
   };
 }
 
@@ -100,9 +113,15 @@ export function SpaProvider({ children }) {
     const stored = loadState();
     setState(emptySpaOperations(stored));
     fetchSpaWorkspace(hasPermission)
-      .then((workspace) => {
+      .then(async (workspace) => {
         if (!active) return;
-        setState((current) => ({ ...current, ...workspace }));
+        const [clients, packages, sales] = await Promise.all([
+          fetchSpaClients().catch(() => []),
+          fetchSpaPackages().catch(() => []),
+          fetchSpaSales().catch(() => []),
+        ]);
+        if (!active) return;
+        setState((current) => ({ ...current, ...workspace, clients, packages, sales }));
         setApiError("");
       })
       .catch((error) => {
@@ -173,7 +192,7 @@ export function SpaProvider({ children }) {
       ...state,
       ready,
       apiError,
-      features: resolveSpaFeatures(state.businessType, state.featureOverrides),
+      features: resolveSpaFeatures(state.businessTypes?.length ? state.businessTypes : state.businessType, state.featureOverrides),
       resetDemo() {
         const next = createSeed();
         next.businessType = "combined";
@@ -181,6 +200,11 @@ export function SpaProvider({ children }) {
       },
       saveFeatures(featureOverrides) {
         patch({ featureOverrides });
+      },
+      async saveBusinessTypes(businessTypes) {
+        const saved = await saveSpaProfile(businessTypes);
+        patch(saved);
+        return saved;
       },
       setBranch(branch) {
         patch({ branch });
@@ -218,16 +242,37 @@ export function SpaProvider({ children }) {
         patch({ users: next });
         return null;
       },
-      saveClient(client) {
+      async saveClient(client) {
         if (!client.name?.trim() || !client.phone?.trim()) return "Name and phone are required.";
         if (client.id) {
           patch({ clients: state.clients.map((row) => (row.id === client.id ? { ...row, ...client } : row)) });
-        } else {
-          patch({
-            clients: [...state.clients, { ...client, id: uid("c"), loyalty: 0, visits: 0, spent: 0, status: client.status || "New", notes: client.notes || "" }],
-          });
+          return null;
         }
-        return null;
+        try {
+          const saved = await createSpaClient(client);
+          setState((current) => ({ ...current, clients: [...current.clients, saved] }));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to save the client.";
+        }
+      },
+      async saveClientCare(clientId, care) {
+        try {
+          const saved = await saveSpaCare(clientId, care);
+          setState((current) => ({
+            ...current,
+            clients: current.clients.map((row) => row.id === String(clientId) ? {
+              ...row,
+              formula: saved.formula || "",
+              allergies: saved.allergies || "",
+              notes: saved.notes || "",
+              patchTestedAt: saved.patch_tested_at || "",
+            } : row),
+          }));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to save the client card.";
+        }
       },
       addClientNote(clientId, text) {
         if (!text.trim()) return "Write a note first.";
@@ -338,18 +383,18 @@ export function SpaProvider({ children }) {
       removeMembership(id) {
         patch({ memberships: state.memberships.filter((item) => item.id !== id) });
       },
-      savePackage(item) {
+      async savePackage(item) {
         if (!item.clientId) return "Choose a client.";
         if (!item.name?.trim()) return "Enter the package name.";
         const total = Number(item.total);
         if (!Number.isInteger(total) || total < 1) return "Enter at least one session.";
-        const row = { ...item, name: item.name.trim(), total, remaining: total };
-        patch({
-          packages: item.id
-            ? state.packages.map((current) => (current.id === item.id ? { ...current, ...row } : current))
-            : [...state.packages, { ...row, id: uid("pk") }],
-        });
-        return null;
+        try {
+          const saved = await createSpaPackage({ ...item, name: item.name.trim(), total });
+          setState((current) => ({ ...current, packages: [saved, ...current.packages] }));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to issue the package.";
+        }
       },
       usePackage(id) {
         const item = state.packages.find((current) => current.id === id);
@@ -502,62 +547,54 @@ export function SpaProvider({ children }) {
       removeHold(id) {
         patch({ holds: state.holds.filter((item) => item.id !== id) });
       },
-      completeSale(sale) {
+      async completeSale(sale) {
         const lines = sale.lines || [];
         if (lines.length === 0) return "Add a service or product first.";
+        if (lines.some((line) => line.kind === "product")) {
+          return "Retail products on this till are still browser stock. Sell the service here, and sell shop products from the main till.";
+        }
         const total = Number(sale.total) || 0;
         const paid = (sale.payment?.parts || []).reduce((sum, part) => sum + (Number(part.amount) || 0), 0);
         if (Math.round(paid) !== Math.round(total)) return "The payment amounts must equal the total. Nothing has been charged.";
-        const productUse = {};
-        for (const line of lines) {
-          if (line.kind !== "product") continue;
-          productUse[line.refId] = (productUse[line.refId] || 0) + Number(line.qty || 0);
-        }
-        for (const [productId, qty] of Object.entries(productUse)) {
-          const product = state.products.find((item) => item.id === productId);
-          if (!product || product.qty < qty) return `${product?.name || "A product"} does not have enough stock.`;
-        }
-        const number = `S-${state.nextSale}`;
-        const completed = { ...sale, id: uid("sale"), number, status: "completed", at: new Date().toISOString() };
-        const products = state.products.map((item) => (productUse[item.id] ? { ...item, qty: item.qty - productUse[item.id] } : item));
-        const movements = [
-          ...Object.entries(productUse).map(([productId, qty]) => ({
-            id: uid("m"),
-            productId,
-            type: "sale",
-            qty: -qty,
-            note: number,
-            at: completed.at,
-            supplierId: "",
-          })),
-          ...state.movements,
-        ];
-        const clients = state.clients.map((client) => {
-          if (client.id !== sale.clientId) return client;
-          return {
-            ...client,
-            visits: client.visits + 1,
-            spent: client.spent + total,
-            loyalty: client.loyalty + Math.floor(total / 100),
-            status: client.status === "New" ? "Active" : client.status,
+        const client = state.clients.find((row) => row.id === sale.clientId);
+        try {
+          const completed = await checkoutSpaSale({
+            lines: lines.map((line) => ({
+              product_code: `svc-${line.refId}`,
+              quantity: Number(line.qty) || 1,
+              unit_price: Number(line.price) || 0,
+            })),
+            discount: Number(sale.discount) || 0,
+            tip: Number(sale.tip) || 0,
+            staff_id: sale.staffId ? Number(sale.staffId) : null,
+            customer_num: sale.clientId ? Number(sale.clientId) : null,
+            customer_name: client?.name || "",
+            customer_phone: client?.phone || "",
+            appointment_id: sale.appointmentId ? Number(sale.appointmentId) : null,
+            package_id: sale.packageId ? Number(sale.packageId) : null,
+            payments: (sale.payment?.parts || []).map((part) => ({
+              method: part.method,
+              amount: Number(part.amount) || 0,
+            })),
+          });
+          const recorded = {
+            ...sale,
+            ...completed,
+            status: "completed",
+            at: completed.at || new Date().toISOString(),
           };
-        });
-        const appointmentId = sale.appointmentId || "";
-        setState((current) => ({
-          ...current,
-          sales: [completed, ...current.sales],
-          holds: current.holds.filter((item) => item.id !== sale.holdId),
-          products,
-          movements,
-          clients,
-          appointments: appointmentId
-            ? current.appointments.map((item) =>
-                item.id === appointmentId ? { ...item, status: "completed" } : item,
-              )
-            : current.appointments,
-          nextSale: current.nextSale + 1,
-        }));
-        return completed;
+          setState((current) => ({
+            ...current,
+            sales: [recorded, ...current.sales],
+            holds: current.holds.filter((item) => item.id !== sale.holdId),
+            appointments: sale.appointmentId
+              ? current.appointments.map((item) => item.id === sale.appointmentId ? { ...item, status: "completed" } : item)
+              : current.appointments,
+          }));
+          return recorded;
+        } catch (error) {
+          return error instanceof Error ? error.message : "The sale could not be saved.";
+        }
       },
       appointmentForCheckout(id) {
         return state.appointments.find((item) => item.id === id) || null;

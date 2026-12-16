@@ -107,7 +107,7 @@ export function DashboardScreen() {
             {greetingForHour(hour)}, {firstName}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Floor board for {spa.profile?.name || "your shop"} · {spa.branch}
+            {spa.features?.primaryView === "queue" ? "Live queue" : spa.features?.primaryView === "rooms" ? "Rooms and therapists" : spa.features?.primaryView === "stations" ? "Station calendar" : spa.features?.primaryView === "calendar" ? "Day calendar" : "Floor board"} for {spa.profile?.name || "your shop"} · {spa.branch}
           </p>
         </div>
         <p className="text-sm text-slate-500">{formatLong(today)}</p>
