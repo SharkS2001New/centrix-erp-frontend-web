@@ -549,10 +549,7 @@ export function SpaProvider({ children }) {
       },
       async completeSale(sale) {
         const lines = sale.lines || [];
-        if (lines.length === 0) return "Add a service or product first.";
-        if (lines.some((line) => line.kind === "product")) {
-          return "Retail products on this till are still browser stock. Sell the service here, and sell shop products from the main till.";
-        }
+        if (lines.length === 0) return "Add a service or a product first.";
         const total = Number(sale.total) || 0;
         const paid = (sale.payment?.parts || []).reduce((sum, part) => sum + (Number(part.amount) || 0), 0);
         if (Math.round(paid) !== Math.round(total)) return "The payment amounts must equal the total. Nothing has been charged.";
@@ -560,7 +557,7 @@ export function SpaProvider({ children }) {
         try {
           const completed = await checkoutSpaSale({
             lines: lines.map((line) => ({
-              product_code: `svc-${line.refId}`,
+              product_code: line.kind === "product" ? String(line.refId) : `svc-${line.refId}`,
               quantity: Number(line.qty) || 1,
               unit_price: Number(line.price) || 0,
             })),

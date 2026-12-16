@@ -8,6 +8,7 @@ import { useSpa } from "@/lib/spa/store";
 import { ServiceReceiptDialog } from "@/components/service-receipt-dialog";
 import { buildSpaSaleReceipt } from "@/lib/service-receipt";
 import { useAuth } from "@/contexts/auth-context";
+import { apiRequest } from "@/lib/api";
 import { Field, SpaSearch, SpaSelect, inputClass } from "@/components/spa/ui";
 
 export function PosScreen() {
@@ -29,6 +30,32 @@ export function PosScreen() {
   const [receipt, setReceipt] = useState(null);
   const [paper, setPaper] = useState("a4");
   const [cartOpen, setCartOpen] = useState(false);
+  const [kind, setKind] = useState("service");
+  const [shopProducts, setShopProducts] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const params = new URLSearchParams({ for_pos: "1", per_page: "200", fields: "lean" });
+    apiRequest(`/products?${params}`)
+      .then((payload) => {
+        const rows = Array.isArray(payload?.data) ? payload.data : [];
+        if (cancelled) return;
+        setShopProducts(rows
+          .map((row) => ({
+            id: String(row.product_code || row.code || row.id || ""),
+            name: row.name || row.product_name || "Product",
+            category: row.subcategory_name || row.category_name || "Product",
+            price: Number(row.unit_price ?? row.price ?? row.selling_price) || 0,
+          }))
+          .filter((item) => item.id && item.id !== "spa-tip" && !item.id.startsWith("svc-")));
+      })
+      .catch(() => {
+        if (!cancelled) setShopProducts([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!appointmentParam || hydratedAppointment.current === appointmentParam) return;
@@ -64,8 +91,9 @@ export function PosScreen() {
   const catalog = useMemo(() => {
     const q = query.trim().toLowerCase();
     const services = spa.services.filter((item) => item.active && (category === "All" || item.category === category) && (!q || item.name.toLowerCase().includes(q)));
-    return { services, products: [] };
-  }, [category, query, spa.products, spa.services]);
+    const products = shopProducts.filter((item) => !q || item.name.toLowerCase().includes(q) || item.category.toLowerCase().includes(q) || item.id.toLowerCase().includes(q));
+    return { services, products };
+  }, [category, query, shopProducts, spa.services]);
 
   const subtotal = lines.reduce((sum, line) => sum + line.price * line.qty, 0);
   const discountAmount = Math.min(subtotal, Math.max(0, Number(discount) || 0));
@@ -91,7 +119,7 @@ export function PosScreen() {
 
   async function complete(nextMethod) {
     if (lines.length === 0) {
-      toast.error("Add a service first.");
+      toast.error("Add a service or a product first.");
       return false;
     }
     if (nextMethod === "split" && method !== "split") {
@@ -129,7 +157,6 @@ export function PosScreen() {
 
   const chips = ["All", ...categories.filter((item) => item !== "All" && item !== "Products")].filter((item, index, list) => list.indexOf(item) === index);
   const serviceCards = catalog.services.filter((item) => !item.combo || spa.features.combos);
-  const emptyCatalog = serviceCards.length === 0 && catalog.products.length === 0;
 
   return (
     <div className="flex flex-col overflow-hidden rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-surface)] lg:h-[calc(100dvh-8rem)] lg:flex-row">
@@ -137,7 +164,7 @@ export function PosScreen() {
         <div className="shrink-0 space-y-3 border-b border-[var(--theme-border)]/80 px-3 py-3 sm:px-4">
           <div>
             <h1 className="theme-heading text-lg font-semibold">Till</h1>
-            <p className="theme-subtext text-xs">Search the service list and add as many as the visit needs.</p>
+            <p className="theme-subtext text-xs">Sell the service and the product on the same ticket. Nails with the set, hair with the treatment.</p>
           </div>
           <div className="hotel-pos-chip-scroll flex items-center gap-2 overflow-x-auto pb-1" role="toolbar" aria-label="Service categories">
             {chips.map((item) => (
@@ -152,23 +179,29 @@ export function PosScreen() {
               </button>
             ))}
           </div>
-          <SpaSearch className="w-full min-w-0" placeholder="Search services" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <div className="flex gap-2">
+            <button type="button" aria-pressed={kind === "service"} className={`hotel-pos-chip${kind === "service" ? " hotel-pos-chip-active" : ""}`} onClick={() => setKind("service")}>Services</button>
+            <button type="button" aria-pressed={kind === "product"} className={`hotel-pos-chip${kind === "product" ? " hotel-pos-chip-active" : ""}`} onClick={() => setKind("product")}>Products</button>
+          </div>
+          <SpaSearch className="w-full min-w-0" placeholder={kind === "product" ? "Search products" : "Search services"} value={query} onChange={(event) => setQuery(event.target.value)} />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-3 pb-24 sm:p-4 sm:pb-24 lg:pb-4">
-          {emptyCatalog ? (
-            <p className="hotel-pos-empty-ticket theme-subtext rounded-2xl px-4 py-10 text-center text-sm">Nothing matches this search.</p>
+          {((kind === "product" ? catalog.products : serviceCards).length === 0) ? (
+            <p className="hotel-pos-empty-ticket theme-subtext rounded-2xl px-4 py-10 text-center text-sm">
+              {kind === "product" ? "No products match this search. Add nails, hair and other shop products in the product list." : "Nothing matches this search."}
+            </p>
           ) : (
             <ul className="divide-y divide-[var(--theme-border)] overflow-hidden rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-surface)]">
-              {serviceCards.map((item) => (
-                <li key={item.id}>
+              {(kind === "product" ? catalog.products : serviceCards).map((item) => (
+                <li key={`${kind}-${item.id}`}>
                   <button
                     type="button"
                     className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left hover:bg-[var(--theme-surface-muted)]"
-                    onClick={() => addLine(item, "service")}
+                    onClick={() => addLine(item, kind)}
                   >
                     <span className="min-w-0">
                       <span className="theme-heading block truncate text-sm font-semibold">{item.name}</span>
-                      <span className="theme-subtext block text-xs">{item.category} · {item.duration} min</span>
+                      <span className="theme-subtext block text-xs">{kind === "product" ? `Product · ${item.category}` : `${item.category} · ${item.duration} min`}</span>
                     </span>
                     <span className="shrink-0 text-sm font-semibold tabular-nums">{ksh(item.price)}</span>
                   </button>
