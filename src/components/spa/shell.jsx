@@ -45,7 +45,7 @@ const NAV = [
   { href: "/spa/clients", label: "Clients", icon: Users, feature: "clients" },
   { href: "/spa/services", label: "Services", icon: Scissors, feature: "services" },
   { href: "/spa/staff", label: "Staff", icon: UserRound, feature: "staff" },
-  { href: "/spa/pos", label: "Till", icon: ShoppingBag, feature: "pos" },
+  { href: "/spa/pos", label: "Checkout", icon: ShoppingBag, feature: "pos" },
   { href: "/spa/staff/payroll", label: "Salary", icon: Receipt, feature: "payroll" },
   { href: "/spa/rooms", label: "Rooms & chairs", icon: Armchair, feature: "rooms" },
   { href: "/spa/memberships", label: "Packages & loyalty", icon: Gift, feature: "packages" },

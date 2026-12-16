@@ -15,7 +15,7 @@ const FEATURES = [
   ["sessions", "Session tracking", "Therapist session notes on the calendar."],
   ["chairs", "Barber chairs", "Chair assignment for kinyozi bookings."],
   ["walkIns", "Walk-ins", "A waiting queue on the appointment day."],
-  ["combos", "Service combos", "Combined services on the menu and till."],
+  ["combos", "Service combos", "Combined services on the menu and at checkout."],
 ];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -90,7 +90,7 @@ export function SettingsScreen({ embedded = false }) {
       ) : null}
       {tab === "Branches" && canSwitchBranches ? (
         <Card className="max-w-xl">
-          <p className="theme-subtext mb-3 text-sm">Organisation branches, phones, and addresses are managed in the SPA workspace <Link className="font-medium text-[var(--theme-accent-text)]" href="/spa/admin/branches">Administration → Branches</Link>. The list below is which shop this till is using.</p>
+          <p className="theme-subtext mb-3 text-sm">Organisation branches, phones, and addresses are managed in the SPA workspace <Link className="font-medium text-[var(--theme-accent-text)]" href="/spa/admin/branches">Administration → Branches</Link>. The list below is which shop checkout is using.</p>
           <ul className="space-y-2 text-sm">{spa.branches.map((branch) => <li key={branch} className="flex justify-between"><span>{branch}</span>{branch === spa.branch ? <span className="text-[var(--theme-accent-text)]">Current</span> : <button type="button" className="text-[var(--theme-accent-text)]" onClick={() => spa.setBranch(branch)}>Use</button>}</li>)}</ul>
           <form className="mt-4 flex gap-2" onSubmit={(event) => { event.preventDefault(); const error = spa.addBranch(branchName); if (error) toast.error(error); else { toast.success("Branch added."); setBranchName(""); } }}>
             <input className={inputClass} aria-label="New branch" value={branchName} onChange={(event) => setBranchName(event.target.value)} placeholder="Branch name" />
@@ -140,7 +140,7 @@ export function SettingsScreen({ embedded = false }) {
       {tab === "Tax" ? (
         <Card className="max-w-sm space-y-3">
           <Field label="Tax rate %"><input className={inputClass} type="number" min="0" max="100" defaultValue={spa.taxRate} onBlur={(event) => { spa.saveTax(event.target.value); toast.success("Tax rate saved."); }} /></Field>
-          <p className="text-xs text-slate-500">Applied on the till after discounts. Leave at 0 when prices already include tax.</p>
+          <p className="text-xs text-slate-500">Applied at checkout after discounts. Leave at 0 when prices already include tax.</p>
         </Card>
       ) : null}
       {tab === "Payments" ? (
@@ -151,7 +151,7 @@ export function SettingsScreen({ embedded = false }) {
               {method === "mpesa" ? "M-Pesa" : method}
             </label>
           ))}
-          <p className="text-xs text-slate-500">These choices only change what the till offers. They do not connect a payment gateway.</p>
+          <p className="text-xs text-slate-500">These choices only change what checkout offers. They do not connect a payment gateway.</p>
         </Card>
       ) : null}
       {tab === "Administration" ? (
