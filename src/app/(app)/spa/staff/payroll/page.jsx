@@ -1,7 +1,7 @@
 "use client";
 
-import { HrPayrollScreen } from "@/components/tab-screens/hr-payroll";
+import { SalaryScreen } from "@/components/spa/screens/salary";
 
 export default function SpaPayrollPage() {
-  return <HrPayrollScreen basePath="/spa/staff/payroll" />;
+  return <SalaryScreen />;
 }

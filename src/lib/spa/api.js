@@ -374,3 +374,20 @@ export async function fetchSpaSales() {
 export async function checkoutSpaSale(sale) {
   return record(await apiRequest("/spa/checkout", { method: "POST", body: sale }), "checkout");
 }
+
+export async function fetchSpaPayrollSheet(from, to) {
+  const query = new URLSearchParams({ from, to });
+  return record(await apiRequest(`/spa/payroll-sheet?${query}`), "salary");
+}
+
+export async function recordSpaDeduction(body) {
+  return record(await apiRequest("/spa/payroll/deductions", { method: "POST", body }), "deduction");
+}
+
+export async function recordSpaCashAdvance(body) {
+  return record(await apiRequest("/spa/payroll/cash-advances", { method: "POST", body }), "cash advance");
+}
+
+export async function processSpaPayroll(from, to) {
+  return apiRequest("/spa/payroll/process", { method: "POST", body: { from, to } });
+}

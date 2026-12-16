@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "@/lib/toast";
 import { ksh } from "@/lib/spa/format";
-import { serviceImageSrc } from "@/lib/spa/image";
 import { useSpa } from "@/lib/spa/store";
 import { ServiceReceiptDialog } from "@/components/service-receipt-dialog";
 import { buildSpaSaleReceipt } from "@/lib/service-receipt";
@@ -136,6 +135,10 @@ export function PosScreen() {
     <div className="flex flex-col overflow-hidden rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-surface)] lg:h-[calc(100dvh-8rem)] lg:flex-row">
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="shrink-0 space-y-3 border-b border-[var(--theme-border)]/80 px-3 py-3 sm:px-4">
+          <div>
+            <h1 className="theme-heading text-lg font-semibold">Till</h1>
+            <p className="theme-subtext text-xs">Search the service list and add as many as the visit needs.</p>
+          </div>
           <div className="hotel-pos-chip-scroll flex items-center gap-2 overflow-x-auto pb-1" role="toolbar" aria-label="Service categories">
             {chips.map((item) => (
               <button
@@ -155,19 +158,23 @@ export function PosScreen() {
           {emptyCatalog ? (
             <p className="hotel-pos-empty-ticket theme-subtext rounded-2xl px-4 py-10 text-center text-sm">Nothing matches this search.</p>
           ) : (
-            <div className="hotel-pos-catalog-grid grid gap-2.5 sm:gap-3" style={{ "--hotel-pos-cols": 3 }}>
+            <ul className="divide-y divide-[var(--theme-border)] overflow-hidden rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-surface)]">
               {serviceCards.map((item) => (
-                <CatalogTile
-                  key={item.id}
-                  name={item.name}
-                  meta={item.category}
-                  price={ksh(item.price)}
-                  detail={`${item.duration} min`}
-                  photo={serviceImageSrc(item)}
-                  onAdd={() => addLine(item, "service")}
-                />
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left hover:bg-[var(--theme-surface-muted)]"
+                    onClick={() => addLine(item, "service")}
+                  >
+                    <span className="min-w-0">
+                      <span className="theme-heading block truncate text-sm font-semibold">{item.name}</span>
+                      <span className="theme-subtext block text-xs">{item.category} · {item.duration} min</span>
+                    </span>
+                    <span className="shrink-0 text-sm font-semibold tabular-nums">{ksh(item.price)}</span>
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </div>
       </section>
@@ -279,36 +286,6 @@ export function PosScreen() {
         />
       ) : null}
     </div>
-  );
-}
-
-function CatalogTile({ name, meta, price, detail, photo, onAdd }) {
-  return (
-    <button
-      type="button"
-      onClick={onAdd}
-      className="hotel-pos-tile group relative flex min-h-[7.5rem] flex-col overflow-hidden text-left transition duration-150 hover:-translate-y-0.5 active:scale-[0.98]"
-    >
-      <span className="hotel-pos-tile-shine pointer-events-none absolute inset-x-0 top-0 h-1 opacity-0 transition group-hover:opacity-100" />
-      {photo ? (
-        <span className="hotel-pos-tile-media relative block aspect-square w-full overflow-hidden bg-[var(--theme-surface-muted)]">
-          <img src={photo} alt="" className="h-full w-full object-cover object-center" />
-        </span>
-      ) : null}
-      <span className="flex min-h-0 flex-1 flex-col justify-between gap-2 p-3.5">
-        <span>
-          {meta ? <span className="theme-subtext block text-[11px] font-semibold uppercase tracking-wide">{meta}</span> : null}
-          <span className="theme-heading mt-0.5 line-clamp-2 block text-[15px] font-semibold leading-snug">{name}</span>
-        </span>
-        <span className="flex items-end justify-between gap-2">
-          <span>
-            <span className="block text-base font-bold tabular-nums text-[var(--theme-accent-text)]">{price}</span>
-            <span className="theme-subtext block text-[11px]">{detail}</span>
-          </span>
-          <span className="hotel-pos-add-chip rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide opacity-80 group-hover:opacity-100">Add</span>
-        </span>
-      </span>
-    </button>
   );
 }
 
