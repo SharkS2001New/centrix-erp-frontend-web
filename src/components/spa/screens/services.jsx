@@ -148,7 +148,7 @@ export function ServiceFormScreen({ id }) {
       backHref="/spa/services"
     >
       <form onSubmit={save} className="space-y-4">
-        <FormBlock title="Photo" detail="Shown on the service list and at checkout.">
+        <FormBlock title="Photo" detail="Shown on the service list and on POS/SALE.">
           <div className="flex flex-col items-start gap-4 sm:flex-row">
             <ServiceThumb src={preview} large />
             <div className="min-w-0 flex-1">
@@ -184,7 +184,7 @@ export function ServiceFormScreen({ id }) {
             <Field label="Commission %"><input className={inputClass} type="number" min="0" max="100" value={form.commission} onChange={set("commission")} /></Field>
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <Choice checked={form.active !== false} onChange={set("active")} label="Active" detail="Offered at checkout and in appointments." />
+            <Choice checked={form.active !== false} onChange={set("active")} label="Active" detail="Offered on POS/SALE and in appointments." />
             {spa.features.combos ? <Choice checked={Boolean(form.combo)} onChange={set("combo")} label="Service combo" detail="Several treatments sold as one service." /> : null}
           </div>
         </FormBlock>

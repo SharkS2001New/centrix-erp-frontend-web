@@ -255,7 +255,7 @@ function ScheduleColumn({ column, view, date, hour, items, nowTop, clients, serv
             actions.push({ label: "Start service", onSelect: () => onStart?.(item) });
           }
           if (item.status === "booked" || item.status === "in_progress") {
-            actions.push({ label: "Checkout", onSelect: () => onCheckout?.(item) });
+            actions.push({ label: "POS/SALE", onSelect: () => onCheckout?.(item) });
           }
           if (item.status !== "cancelled" && item.status !== "completed") {
             actions.push({ label: "Cancel booking", onSelect: () => onCancel(item) });

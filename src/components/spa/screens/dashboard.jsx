@@ -272,7 +272,7 @@ export function DashboardScreen() {
                           href={`/spa/pos?appointment=${encodeURIComponent(item.id)}`}
                           className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700"
                         >
-                          <ShoppingBag size={12} /> Checkout
+                          <ShoppingBag size={12} /> POS/SALE
                         </Link>
                       ) : null}
                     </div>
@@ -286,7 +286,7 @@ export function DashboardScreen() {
               <Action href="/spa/appointments/new" icon={CalendarPlus} label="New booking" tint="bg-blue-50 text-blue-600" />
             ) : null}
             {isSpaFeatureEnabled(capabilities, "pos") ? (
-              <Action href="/spa/pos" icon={ShoppingBag} label="Checkout" tint="bg-emerald-50 text-emerald-600" />
+              <Action href="/spa/pos" icon={ShoppingBag} label="POS/SALE" tint="bg-emerald-50 text-emerald-600" />
             ) : null}
             {isSpaFeatureEnabled(capabilities, "clients") ? (
               <Action href="/spa/clients/new" icon={UserPlus} label="New client" tint="bg-violet-50 text-violet-600" />

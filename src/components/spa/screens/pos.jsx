@@ -163,7 +163,7 @@ export function PosScreen() {
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="shrink-0 space-y-3 border-b border-[var(--theme-border)]/80 px-3 py-3 sm:px-4">
           <div>
-            <h1 className="theme-heading text-lg font-semibold">Checkout</h1>
+            <h1 className="theme-heading text-lg font-semibold">POS/SALE</h1>
             <p className="theme-subtext text-xs">Sell the service and the product on the same ticket. Nails with the set, hair with the treatment.</p>
           </div>
           <div className="hotel-pos-chip-scroll flex items-center gap-2 overflow-x-auto pb-1" role="toolbar" aria-label="Service categories">
