@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   CalendarPlus,
@@ -54,9 +54,14 @@ function serviceStatusLabel(status) {
 export function DashboardScreen() {
   const spa = useSpa();
   const { user, capabilities } = useAuth();
+  const [now, setNow] = useState(null);
   const firstName = String(user?.full_name || user?.username || "there").split(" ")[0];
   const today = todayISO();
   const hour = new Date().getHours();
+
+  useEffect(() => {
+    setNow(Date.now());
+  }, []);
 
   const daySales = useMemo(() => spa.salesOn(today), [spa, today]);
   const salesTotal = useMemo(
@@ -132,13 +137,13 @@ export function DashboardScreen() {
     [spa.staff, busyStaff],
   );
   const lateBookings = useMemo(() => {
-    const now = Date.now();
+    if (now == null) return [];
     return appointments.filter((item) => {
       if (item.status !== "booked" && item.status !== "confirmed") return false;
       const start = new Date(item.start).getTime();
       return Number.isFinite(start) && start < now;
     });
-  }, [appointments]);
+  }, [appointments, now]);
   const unassigned = useMemo(
     () => appointments.filter((item) => !item.staffId && item.status !== "completed"),
     [appointments],
