@@ -362,8 +362,10 @@ export async function createSpaPackage(item) {
   };
 }
 
-export async function fetchSpaServiceReport(from, to) {
+export async function fetchSpaServiceReport(from, to, { branchId, staffId } = {}) {
   const query = new URLSearchParams({ from, to });
+  if (branchId) query.set("branch_id", String(branchId));
+  if (staffId) query.set("staff_id", String(staffId));
   return record(await apiRequest(`/spa/service-report?${query}`), "service report");
 }
 

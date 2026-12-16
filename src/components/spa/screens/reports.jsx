@@ -21,6 +21,8 @@ export function ReportsScreen() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
+  const [branchId, setBranchId] = useState("");
+  const [staffId, setStaffId] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -31,7 +33,10 @@ export function ReportsScreen() {
     }
     setLoading(true);
     setError("");
-    fetchSpaServiceReport(from, to)
+    fetchSpaServiceReport(from, to, {
+      branchId: branchId || undefined,
+      staffId: staffId || undefined,
+    })
       .then((data) => {
         if (!cancelled) setReport(data);
       })
@@ -44,7 +49,7 @@ export function ReportsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [from, to, reload]);
+  }, [from, to, reload, branchId, staffId]);
 
   const payments = Array.isArray(report?.payments) ? report.payments : [];
   const staff = Array.isArray(report?.staff) ? report.staff : [];
@@ -61,6 +66,32 @@ export function ReportsScreen() {
         <button type="button" className={pillClass(false)} onClick={() => { const day = todayISO(); setFrom(day); setTo(day); }}>Today</button>
         <button type="button" className={pillClass(false)} onClick={() => { const day = todayISO(); setFrom(weekStart(day)); setTo(day); }}>This week</button>
         <button type="button" className={pillClass(false)} onClick={() => { const day = todayISO(); setFrom(monthStart(day)); setTo(day); }}>This month</button>
+        {report?.can_choose_branch && Array.isArray(report.branches) && report.branches.length > 1 ? (
+          <select
+            className={toolbarControlClass}
+            aria-label="Branch"
+            value={branchId}
+            onChange={(event) => { setBranchId(event.target.value); setStaffId(""); }}
+          >
+            <option value="">All branches</option>
+            {report.branches.map((branch) => (
+              <option key={branch.id} value={branch.id}>{branch.name}</option>
+            ))}
+          </select>
+        ) : null}
+        {report?.can_choose_staff ? (
+          <select
+            className={toolbarControlClass}
+            aria-label="Staff"
+            value={staffId}
+            onChange={(event) => setStaffId(event.target.value)}
+          >
+            <option value="">All staff</option>
+            {(Array.isArray(report.staff_options) ? report.staff_options : []).map((person) => (
+              <option key={person.id} value={person.id}>{person.name}</option>
+            ))}
+          </select>
+        ) : null}
       </SpaFilters>
       <div className="mb-4 flex flex-wrap gap-2">
         {SECTIONS.map(([id, label]) => (
