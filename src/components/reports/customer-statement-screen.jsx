@@ -149,11 +149,11 @@ export function CustomerStatementScreen() {
         date: transaction.transaction_date,
         document: transaction.reference_number ?? `AC-${transaction.id}`,
         description: isApplication
-          ? "Customer account credit applied"
+          ? `Account credit applied ${transaction.reference_number ?? `AC-${transaction.id}`}`
           : transaction.notes || "Customer account credit received",
-        debit: isApplication ? amount : 0,
+        debit: 0,
         credit: isApplication ? 0 : amount,
-        amount: isApplication ? amount : -amount,
+        amount: isApplication ? 0 : -amount,
       });
     }
     rest.sort((a, b) => String(a.date).localeCompare(String(b.date)));
