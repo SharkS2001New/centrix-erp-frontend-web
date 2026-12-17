@@ -439,16 +439,16 @@ export function sampleInvoiceForDesignPreview(templateId = "modern", overrides =
  * Suggested amounts are mid-market Kenya SaaS ERP add-on prices (KES / month).
  */
 export const PLATFORM_BILLING_MODULE_GROUPS = [
-  { id: "backoffice", label: "Backoffice" },
-  { id: "workspaces", label: "Workspaces" },
+  { id: "centrix_web", label: "Centrix Web" },
+  { id: "mobile_apps", label: "Mobile apps" },
   { id: "integrations", label: "Integrations" },
-  { id: "platform", label: "Platform" },
+  { id: "platform", label: "Platform services" },
 ];
 
 export const PLATFORM_BILLING_MODULES = [
   {
     key: "sales",
-    group: "backoffice",
+    group: "centrix_web",
     label: "Sales",
     description: "Backoffice sales orders, quotations, pricing, and sales reporting.",
     default_amount: 12000,
@@ -457,7 +457,7 @@ export const PLATFORM_BILLING_MODULES = [
   },
   {
     key: "inventory",
-    group: "backoffice",
+    group: "centrix_web",
     label: "Inventory & stock",
     description: "Stock control, transfers, valuations, and inventory reporting.",
     default_amount: 10000,
@@ -466,7 +466,7 @@ export const PLATFORM_BILLING_MODULES = [
   },
   {
     key: "customers_suppliers",
-    group: "backoffice",
+    group: "centrix_web",
     label: "Customers, suppliers & purchasing",
     description: "Customer and supplier master data, LPOs, purchases, and routes.",
     default_amount: 8000,
@@ -475,16 +475,16 @@ export const PLATFORM_BILLING_MODULES = [
   },
   {
     key: "mobile_apps",
-    group: "workspaces",
+    group: "mobile_apps",
     label: "Mobile, Drivers & Manager apps",
-    description: "Centrix Mobile field sales, Drivers, Manager apps, and External POS terminal.",
+    description: "Centrix mobile field sales, Drivers, Manager apps, and External POS terminal.",
     default_amount: 15000,
     billing_period: "monthly",
     moduleKeys: ["sales.mobile", "sales.pos"],
   },
   {
     key: "accounting",
-    group: "workspaces",
+    group: "centrix_web",
     label: "Accounting & finance",
     description: "General ledger, receivables, expenses, and financial statements.",
     default_amount: 15000,
@@ -493,7 +493,7 @@ export const PLATFORM_BILLING_MODULES = [
   },
   {
     key: "hr_payroll",
-    group: "workspaces",
+    group: "centrix_web",
     label: "Human resources & payroll",
     description: "Employees, attendance, payroll runs, and HR compliance reports.",
     default_amount: 12000,
@@ -502,7 +502,7 @@ export const PLATFORM_BILLING_MODULES = [
   },
   {
     key: "distribution",
-    group: "workspaces",
+    group: "centrix_web",
     label: "Distribution & logistics",
     description: "Dispatch board, trips, fleet, proof of delivery, and logistics KPIs.",
     default_amount: 12000,
@@ -539,7 +539,7 @@ export const PLATFORM_BILLING_MODULES = [
   },
   {
     key: "admin",
-    group: "platform",
+    group: "centrix_web",
     label: "Administration",
     description: "Users, roles, branches, company setup, and audit. Included free with every tenant.",
     default_amount: 0,

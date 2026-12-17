@@ -168,7 +168,63 @@ export const LICENSABLE_WORKSPACES = PROVISIONABLE_WORKSPACES.map((ws) => ({
   id: ws.id,
   label: ws.label,
   description: ws.description,
-}));
+})).concat(
+  {
+    id: "centrix_as_mobile",
+    label: "Centrix ERP AS Mobile App",
+    description: "Standalone Centrix AS Mobile shop app. Can be licensed without Backoffice.",
+  },
+  {
+    id: "mobile",
+    label: "CentrixSales App",
+    description: "Centrix sales app for mobile teams.",
+  },
+  {
+    id: "manager",
+    label: "Centrix Managers App",
+    description: "Centrix mobile app for managers.",
+  },
+);
+
+export const STANDALONE_APP_IDS = ["centrix_as_mobile", "mobile", "manager"];
+
+const STANDALONE_APP_LABELS = {
+  centrix_as_mobile: "Centrix ERP AS Mobile App",
+  mobile: "CentrixSales App",
+  manager: "Centrix Managers App",
+};
+
+export function workspaceApplicationLabel(workspace) {
+  return STANDALONE_APP_LABELS[workspace?.id] ?? workspace?.label ?? "";
+}
+
+export function workspaceProductGroups(workspaceKeys = []) {
+  const labels = new Map(
+    LICENSABLE_WORKSPACES.map((workspace) => [workspace.id, workspaceApplicationLabel(workspace)]),
+  );
+  const selected = [...new Set((workspaceKeys ?? []).map((key) => String(key).trim()).filter(Boolean))];
+  const web = selected
+    .filter((id) => !STANDALONE_APP_IDS.includes(id))
+    .map((id) => labels.get(id))
+    .filter(Boolean);
+  const mobileApps = STANDALONE_APP_IDS
+    .filter((id) => selected.includes(id))
+    .map((id) => labels.get(id))
+    .filter(Boolean);
+
+  return [
+    ...(web.length ? [{ id: "centrix_web", label: "Centrix Web", applications: web }] : []),
+    ...(mobileApps.length
+      ? [{ id: "mobile_apps", label: "Mobile apps", applications: mobileApps }]
+      : []),
+  ];
+}
+
+export function workspaceProductSummary(workspaceKeys = []) {
+  return workspaceProductGroups(workspaceKeys)
+    .map((group) => `${group.label}: ${group.applications.join(", ")}`)
+    .join(" · ");
+}
 
 /**
  * License checkboxes for a tenant industry — never mix Hotel shells with Retail & Distribution.
@@ -333,6 +389,7 @@ export function emptyPlanForm(overrides = {}) {
     seat_limit: "",
     minimum_seat_count: "1",
     workspace_keys: [],
+    feature_keys: {},
     module_keys: [],
     section_keys: [],
     feature_details: [],
@@ -374,6 +431,10 @@ export function planRecordToForm(record) {
     workspace_keys: Array.isArray(record.workspace_keys)
       ? [...record.workspace_keys]
       : [],
+    feature_keys:
+      record.feature_keys && typeof record.feature_keys === "object" && !Array.isArray(record.feature_keys)
+        ? record.feature_keys
+        : {},
     module_keys: Array.isArray(record.module_keys) ? [...record.module_keys] : [],
     section_keys: Array.isArray(record.section_keys) ? [...record.section_keys] : [],
     feature_details: Array.isArray(record.feature_details)
@@ -461,6 +522,7 @@ export function planFormToPayload(form) {
     workspace_keys: (form.workspace_keys ?? []).filter((id) =>
       licensableWorkspacesForIndustry(form.industry || "commerce").some((ws) => ws.id === id),
     ),
+    feature_keys: form.feature_keys ?? {},
     module_keys: form.module_keys ?? [],
     section_keys: (form.industry || "commerce") === "commerce" ? (form.section_keys ?? []) : [],
     feature_details: (form.feature_details ?? [])

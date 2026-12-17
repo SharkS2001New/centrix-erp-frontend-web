@@ -328,19 +328,31 @@ export function workspaceToggleIcon(iconKey) {
  * @param {Array<{ key: string, application_ids?: string[] | null, industry?: string }>} profilePresets
  */
 /** Application IDs allowed for Retail & Distribution tenants. */
-export const COMMERCE_APP_IDS = ["pos", "backoffice", "distribution", "accounting", "hr", "admin"];
+export const COMMERCE_APP_IDS = [
+  "pos",
+  "centrix_as_mobile",
+  "mobile",
+  "manager",
+  "backoffice",
+  "distribution",
+  "accounting",
+  "hr",
+  "admin",
+];
 
 /** Application IDs allowed for Hotel & Hospitality tenants. */
 export const HOSPITALITY_APP_IDS = [
   "hotel_bar_pos",
   "hospitality_backoffice",
+  "centrix_as_mobile",
+  "manager",
   "accounting",
   "hr",
   "admin",
 ];
 
 /** Application IDs allowed for SPA & Kinyozi tenants. */
-export const SPA_APP_IDS = ["spa"];
+export const SPA_APP_IDS = ["spa", "centrix_as_mobile"];
 
 /** Application IDs allowed for Driving School tenants. */
 export const DRIVING_APP_IDS = ["driving", "admin"];
@@ -361,13 +373,6 @@ export function appIdsForIndustry(industryId) {
 export function filterWorkspacesByIndustry(workspaces, industryId) {
   if (!Array.isArray(workspaces) || workspaces.length === 0) return [];
   const allowed = new Set(appIdsForIndustry(industryId));
-  // Mobile is commerce-only; Manager (approvals / reports) is shared with hospitality.
-  if (industryId !== "hospitality" && industryId !== "spa" && industryId !== "driving") {
-    allowed.add("mobile");
-  }
-  if (industryId !== "spa" && industryId !== "driving") {
-    allowed.add("manager");
-  }
   return workspaces.filter((ws) => allowed.has(ws.id));
 }
 

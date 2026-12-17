@@ -13,15 +13,18 @@ import {
   emptyPlanForm,
   formatBillingMoney,
   licenseBasisLabel,
-  licensableWorkspacesForIndustry,
   planFormToPayload,
   planModuleLabels,
   planRecordToForm,
-  workspaceLabels,
+  workspaceProductSummary,
 } from "@/lib/platform-billing";
 import { useConfirm } from "@/lib/use-confirm";
 import { BACKOFFICE_SECTION_CATALOG } from "@/lib/backoffice-sections";
 import { INDUSTRIES, industryById } from "@/lib/erp-industries";
+import {
+  initialPackageAccess,
+  PlanApplicationSelector,
+} from "@/components/platform/upgrade-plan-cards";
 
 const inputClass =
   "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100";
@@ -29,6 +32,7 @@ const inputClass =
 export default function PlatformPlansPage() {
   const confirm = useConfirm();
   const [plans, setPlans] = useState([]);
+  const [packageCatalog, setPackageCatalog] = useState({});
   const [templates, setTemplates] = useState([]);
   const [setupProfiles, setSetupProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -39,6 +43,7 @@ export default function PlatformPlansPage() {
   const [formErrors, setFormErrors] = useState({});
   const trialProfilesForIndustry = setupProfiles.filter((profile) => profile.industry === (form.industry || "commerce"));
   const packageProfilesForIndustry = trialProfilesForIndustry;
+  const catalogModules = packageCatalog[form.industry || "commerce"] ?? [];
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -48,6 +53,7 @@ export default function PlatformPlansPage() {
         apiRequest("/admin/platform-invoices/saved-templates").catch(() => ({ data: [] })),
       ]);
       setPlans((plansRes.data ?? []).filter((plan) => !plan.self_serve));
+      setPackageCatalog(plansRes.catalog ?? {});
       setTemplates(tplRes.data ?? []);
       setSetupProfiles(
         (Array.isArray(plansRes.setup_types) ? plansRes.setup_types : []).map((profile) => ({
@@ -76,7 +82,11 @@ export default function PlatformPlansPage() {
 
   function openEdit(plan) {
     setEditingId(plan.id);
-    setForm(planRecordToForm(plan));
+    const formPlan = planRecordToForm(plan);
+    setForm({
+      ...formPlan,
+      ...initialPackageAccess(plan, packageCatalog[formPlan.industry] ?? []),
+    });
     setFormErrors({});
     setFormOpen(true);
   }
@@ -87,15 +97,6 @@ export default function PlatformPlansPage() {
       if (set.has(key)) set.delete(key);
       else set.add(key);
       return { ...prev, module_keys: [...set] };
-    });
-  }
-
-  function toggleWorkspace(id) {
-    setForm((prev) => {
-      const set = new Set(prev.workspace_keys ?? []);
-      if (set.has(id)) set.delete(id);
-      else set.add(id);
-      return { ...prev, workspace_keys: [...set] };
     });
   }
 
@@ -247,7 +248,7 @@ export default function PlatformPlansPage() {
                         ) : null}
                       </td>
                       <td className="px-5 py-3 text-slate-600">
-                        {workspaceLabels(plan.workspace_keys).slice(0, 3).join(", ") ||
+                        {workspaceProductSummary(plan.workspace_keys) ||
                           planModuleLabels(plan.module_keys).slice(0, 3).join(", ") ||
                           "—"}
                         {(plan.workspace_keys?.length ?? plan.module_keys?.length ?? 0) > 3 ? "…" : ""}
@@ -527,7 +528,7 @@ export default function PlatformPlansPage() {
                   nativeEvent
                   onChange={(e) => {
                     const industry = e.target.value;
-                    const allowed = new Set(licensableWorkspacesForIndustry(industry).map((ws) => ws.id));
+                    const allowed = new Set((packageCatalog[industry] ?? []).map((module) => module.id));
                     clearFormError("setup_profile_keys");
                     clearFormError("trial_profile_keys");
                     setForm((f) => ({
@@ -540,6 +541,9 @@ export default function PlatformPlansPage() {
                         setupProfiles.some((profile) => profile.key === key && profile.industry === industry),
                       ),
                       workspace_keys: (f.workspace_keys ?? []).filter((id) => allowed.has(id)),
+                      feature_keys: Object.fromEntries(
+                        Object.entries(f.feature_keys ?? {}).filter(([id]) => allowed.has(id)),
+                      ),
                       section_keys: industry === "commerce" ? f.section_keys : [],
                     }));
                   }}
@@ -679,32 +683,21 @@ export default function PlatformPlansPage() {
   options={templates.map((tpl) => ({ value: tpl.id, label: tpl.name }))}
 />
               </label>
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-slate-600">
-                  Applications for {industryById(form.industry || "commerce")?.label ?? "this industry"}
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium text-slate-900">
+                  Applications offered in this plan
+                </legend>
+                <p className="text-xs text-slate-500">
+                  Choose Centrix Web modules or offer the mobile apps separately for this industry.
                 </p>
-                <ul className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-slate-200 p-2">
-                  {licensableWorkspacesForIndustry(form.industry || "commerce").map((ws) => (
-                    <li key={ws.id}>
-                      <label className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-sm hover:bg-slate-50">
-                        <input
-                          type="checkbox"
-                          className="mt-0.5"
-                          checked={(form.workspace_keys ?? []).includes(ws.id)}
-                          onChange={() => toggleWorkspace(ws.id)}
-                        />
-                        <span>
-                          <span className="font-medium">{ws.label}</span>
-                          {ws.id === "admin" ? (
-                            <span className="ml-1 text-xs text-emerald-700">(included free)</span>
-                          ) : null}
-                          <span className="mt-0.5 block text-xs text-slate-500">{ws.description}</span>
-                        </span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+                <PlanApplicationSelector
+                  modules={catalogModules}
+                  workspaceKeys={form.workspace_keys ?? []}
+                  featureKeys={form.feature_keys ?? {}}
+                  onChange={(access) => setForm((current) => ({ ...current, ...access }))}
+                  webHint="Select the web modules included in this plan. Select Backoffice to open and choose its sidebar sections. Industry-specific web modules are listed here too."
+                />
+              </fieldset>
               <div>
                 <p className="mb-2 text-xs font-medium text-slate-600">Invoice billing modules (optional detail)</p>
                 <ul className="max-h-36 space-y-1 overflow-y-auto rounded-lg border border-slate-200 p-2">

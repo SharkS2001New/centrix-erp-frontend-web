@@ -9,7 +9,7 @@ import {
   billingIntervalLabel,
   planModuleLabels,
   resolveAgreementPrices,
-  workspaceLabels,
+  workspaceProductGroups,
 } from "@/lib/platform-billing";
 import { DEFAULT_PLATFORM_SELLER, normalizeSeller } from "@/lib/platform-invoices";
 
@@ -41,7 +41,7 @@ export function buildPlatformContractHtml(contract, { seller: sellerOverride } =
     company_code: contract?.organization?.company_code,
   };
   const prices = resolveAgreementPrices(contract);
-  const workspaces = workspaceLabels(
+  const workspaceGroups = workspaceProductGroups(
     contract?.workspace_keys ?? contract?.plan?.workspace_keys ?? [],
   );
   const modules = planModuleLabels(contract?.module_keys ?? contract?.plan?.module_keys ?? []);
@@ -49,8 +49,15 @@ export function buildPlatformContractHtml(contract, { seller: sellerOverride } =
   const title = contract?.title || `${kind} — Centrix ERP`;
   const reference = contract?.reference || contract?.id || "—";
 
-  const workspaceList = workspaces.length
-    ? `<ul>${workspaces.map((label) => `<li>${escapeHtml(label)}</li>`).join("")}</ul>`
+  const workspaceList = workspaceGroups.length
+    ? workspaceGroups
+        .map(
+          (group) =>
+            `<h3>${escapeHtml(group.label)}</h3><ul>${group.applications
+              .map((label) => `<li>${escapeHtml(label)}</li>`)
+              .join("")}</ul>`,
+        )
+        .join("")
     : "<p class='muted'>Applications as agreed with the Customer.</p>";
 
   const moduleList = modules.length

@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   commercialTermsFromPlan,
   emptyPlanForm,
+  licensableWorkspacesForIndustry,
   organizationIndustry,
   planBillingLabel,
   planFormToPayload,
   planRecordToForm,
   plansForOrganizationIndustry,
   platformPlanOptionLabel,
+  workspaceProductGroups,
+  workspaceProductSummary,
 } from "@/lib/platform-billing";
 
 describe("subscription package industry filter", () => {
@@ -25,6 +28,62 @@ describe("subscription package industry filter", () => {
   it("only lists packages for the organisation industry", () => {
     const driving = plansForOrganizationIndustry(plans, { deployment_profile: "driving_school" });
     expect(driving.map((plan) => plan.id)).toEqual([2]);
+  });
+
+  it("offers the product apps separately and retains selected features in the plan payload", () => {
+    const app = licensableWorkspacesForIndustry("commerce").find(
+      (workspace) => workspace.id === "centrix_as_mobile",
+    );
+    const featureKeys = { backoffice: ["sales.dashboard"] };
+    const form = planRecordToForm({
+      name: "Web and mobile apps",
+      industry: "commerce",
+      workspace_keys: ["backoffice", "centrix_as_mobile", "mobile", "manager"],
+      feature_keys: featureKeys,
+    });
+    const payload = planFormToPayload({ ...emptyPlanForm(), ...form });
+
+    expect(app?.label).toBe("Centrix ERP AS Mobile App");
+    expect(payload.workspace_keys).toContain("centrix_as_mobile");
+    expect(payload.workspace_keys).toContain("mobile");
+    expect(payload.workspace_keys).toContain("manager");
+    expect(payload.feature_keys).toEqual(featureKeys);
+    expect(
+      licensableWorkspacesForIndustry("hospitality").some(
+        (workspace) => workspace.id === "centrix_as_mobile",
+      ),
+    ).toBe(true);
+    expect(
+      licensableWorkspacesForIndustry("commerce").some((workspace) => workspace.id === "mobile"),
+    ).toBe(true);
+    expect(
+      licensableWorkspacesForIndustry("hospitality").some((workspace) => workspace.id === "manager"),
+    ).toBe(true);
+    expect(
+      licensableWorkspacesForIndustry("spa").some(
+        (workspace) => workspace.id === "centrix_as_mobile",
+      ),
+    ).toBe(true);
+    expect(
+      licensableWorkspacesForIndustry("driving").some(
+        (workspace) => workspace.id === "centrix_as_mobile",
+      ),
+    ).toBe(false);
+    expect(workspaceProductGroups(["backoffice", "centrix_as_mobile", "mobile"])).toEqual([
+      {
+        id: "centrix_web",
+        label: "Centrix Web",
+        applications: ["Backoffice"],
+      },
+      {
+        id: "mobile_apps",
+        label: "Mobile apps",
+        applications: ["Centrix ERP AS Mobile App", "CentrixSales App"],
+      },
+    ]);
+    expect(workspaceProductSummary(["backoffice", "manager"])).toBe(
+      "Centrix Web: Backoffice · Mobile apps: Centrix Managers App",
+    );
   });
 
   it("limits trial packages to the organisation setup type when configured", () => {

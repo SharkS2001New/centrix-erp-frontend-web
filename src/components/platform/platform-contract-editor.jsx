@@ -9,6 +9,7 @@ import { AdminBreadcrumb } from "@/components/admin/admin-breadcrumb";
 import { CatalogPageShell, PrimaryButton, SearchableSelect } from "@/components/catalog/catalog-shared";
 import { AppBreadcrumb } from "@/components/layout/app-breadcrumb";
 import { PLATFORM_BILLING_MODULES, DEFAULT_PLATFORM_SELLER } from "@/lib/platform-invoices";
+import { PlanApplicationSelector } from "@/components/platform/upgrade-plan-cards";
 import {
   CONTRACT_KINDS,
   CONTRACT_STATUSES,
@@ -23,7 +24,7 @@ import {
   licensableWorkspacesForIndustry,
   resolveAgreementPrices,
 } from "@/lib/platform-billing";
-import { industryForProfile } from "@/lib/erp-industries";
+import { industryById, industryForProfile } from "@/lib/erp-industries";
 import { periodEndForPlanInterval, isAnnualBillingInterval } from "@/lib/provision-subscription";
 import { buildPlatformContractHtml, printPlatformContract } from "@/lib/platform-contract-print";
 import { PlatformContractViewer } from "@/components/platform/platform-contract-viewer";
@@ -95,15 +96,6 @@ function ContractEditor({ contractId = null, initialKind = "quote" }) {
       if (set.has(key)) set.delete(key);
       else set.add(key);
       return { ...prev, module_keys: [...set] };
-    });
-  }
-
-  function toggleWorkspace(id) {
-    setForm((prev) => {
-      const set = new Set(prev.workspace_keys ?? []);
-      if (set.has(id)) set.delete(id);
-      else set.add(id);
-      return { ...prev, workspace_keys: [...set] };
     });
   }
 
@@ -307,6 +299,10 @@ function ContractEditor({ contractId = null, initialKind = "quote" }) {
   const licensableWorkspaces = useMemo(
     () => licensableWorkspacesForIndustry(contractIndustry),
     [contractIndustry],
+  );
+  const contractApplicationModules = useMemo(
+    () => licensableWorkspaces.map((workspace) => ({ ...workspace, features: [] })),
+    [licensableWorkspaces],
   );
 
   if (loading) {
@@ -566,30 +562,19 @@ function ContractEditor({ contractId = null, initialKind = "quote" }) {
           <section className="theme-panel space-y-3 rounded-xl border p-5 shadow-sm">
             <h2 className="text-sm font-semibold text-slate-900">Licensed Centrix applications</h2>
             <p className="text-xs text-slate-500">
-              {contractIndustry === "hospitality"
-                ? "Hotel & Hospitality apps only for this organization."
-                : "Retail & Distribution apps only for this organization."}
+              Options are filtered for {industryById(contractIndustry || "commerce")?.label ?? "this organization"}.
+              Backoffice sidebar access follows the selected plan.
             </p>
-            <ul className="grid gap-1 sm:grid-cols-2">
-              {licensableWorkspaces.map((ws) => (
-                <li key={ws.id}>
-                  <label className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-sm hover:bg-slate-50">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5"
-                      checked={(form.workspace_keys ?? []).includes(ws.id)}
-                      onChange={() => toggleWorkspace(ws.id)}
-                    />
-                    <span>
-                      <span className="font-medium">{ws.label}</span>
-                      {ws.id === "admin" ? (
-                        <span className="ml-1 text-xs text-emerald-700">free</span>
-                      ) : null}
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
+            <PlanApplicationSelector
+              modules={contractApplicationModules}
+              workspaceKeys={form.workspace_keys ?? []}
+              featureKeys={{}}
+              featureModuleIds={[]}
+              onChange={({ workspace_keys }) =>
+                setForm((current) => ({ ...current, workspace_keys }))
+              }
+              webHint="Choose the Centrix Web modules or separate mobile apps included in this quote. Backoffice sidebars are inherited from its selected plan."
+            />
             <p className="pt-2 text-xs font-medium text-slate-600">Invoice modules (optional)</p>
             <ul className="grid gap-1 sm:grid-cols-2">
               {PLATFORM_BILLING_MODULES.filter((m) => !m.free).map((mod) => (

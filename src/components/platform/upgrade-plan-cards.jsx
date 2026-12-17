@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatBillingMoney, licensableWorkspacesForIndustry } from "@/lib/platform-billing";
+import {
+  formatBillingMoney,
+  licensableWorkspacesForIndustry,
+  STANDALONE_APP_IDS,
+  workspaceApplicationLabel,
+} from "@/lib/platform-billing";
 
 export function quoteMonths(unit, months, minMonths, percent) {
   const count = Math.min(36, Math.max(1, Number(months) || 1));
@@ -236,7 +241,7 @@ export function ManagedFreePlanCard({
 }) {
   const included = modules
     .filter((entry) => (access.workspace_keys ?? []).includes(entry.id))
-    .map((entry) => entry.label);
+    .map(workspaceApplicationLabel);
   const points = included.length > 0 ? included : ["Dashboard"];
   const fieldClass = "w-full rounded-lg border border-transparent bg-transparent px-2 py-1 outline-none hover:border-[var(--theme-border)] focus:border-[var(--theme-primary)] focus:bg-[var(--theme-surface)]";
   return (
@@ -295,7 +300,7 @@ export function ManagedFreePlanCard({
           ))}
         </div>
       ) : null}
-      <PlanAccessFields
+      <PlanApplicationSelector
         modules={modules}
         workspaceKeys={access.workspace_keys ?? []}
         featureKeys={access.feature_keys ?? {}}
@@ -829,7 +834,7 @@ function ManagedPlanCard({ offer, modules = [], saving, onSave, onRemove, onPrev
         />
         Recommended
       </label>
-      <PlanAccessFields
+      <PlanApplicationSelector
         modules={modules}
         workspaceKeys={draft.workspace_keys}
         featureKeys={draft.feature_keys}
@@ -1057,6 +1062,7 @@ export function PlanAccessFields({
   modules = [],
   workspaceKeys = [],
   featureKeys = {},
+  featureModuleIds = null,
   onChange,
   summary = "Modules and features this payment opens",
   hint = "The organisation sees only the checked modules after they pay. Open a module to leave features out. External POS, the mobile app, and the manager app are modules here.",
@@ -1101,6 +1107,8 @@ export function PlanAccessFields({
         {modules.map((entry) => {
           const on = workspaceKeys.includes(entry.id);
           const selected = featureKeys[entry.id] ?? [];
+          const canConfigureFeatures =
+            featureModuleIds === null || featureModuleIds.includes(entry.id);
           const groups = [];
           for (const feature of entry.features ?? []) {
             const label = feature.group || entry.label;
@@ -1119,10 +1127,13 @@ export function PlanAccessFields({
                 />
                 <span>
                   <span className="font-medium">{entry.label}</span>
+                  {entry.id === "admin" ? (
+                    <span className="ml-1 text-xs text-emerald-700">(included free)</span>
+                  ) : null}
                   {entry.description ? <span className="theme-subtext mt-0.5 block text-xs">{entry.description}</span> : null}
                 </span>
               </label>
-              {on && groups.length > 0 ? (
+              {on && canConfigureFeatures && groups.length > 0 ? (
                 <div className="mt-1 max-h-48 space-y-2 overflow-y-auto pl-6">
                   {groups.map((group) => (
                     <div key={group.label}>
@@ -1150,5 +1161,74 @@ export function PlanAccessFields({
         })}
       </ul>
     </details>
+  );
+}
+
+const WEB_FEATURE_MODULE_IDS = ["backoffice", "hospitality_backoffice", "spa", "driving"];
+
+export function PlanApplicationSelector({
+  modules = [],
+  workspaceKeys = [],
+  featureKeys = {},
+  onChange,
+  featureModuleIds = WEB_FEATURE_MODULE_IDS,
+  webHint = "Select the web modules included. Backoffice opens its sidebar sections; industry-specific web modules are listed here too.",
+}) {
+  const labeledModules = modules.map((module) => ({
+    ...module,
+    label: workspaceApplicationLabel(module),
+  }));
+  const webModules = labeledModules.filter((module) => !STANDALONE_APP_IDS.includes(module.id));
+  const mobileAppModules = labeledModules
+    .filter((module) => STANDALONE_APP_IDS.includes(module.id))
+    .sort((a, b) => STANDALONE_APP_IDS.indexOf(a.id) - STANDALONE_APP_IDS.indexOf(b.id));
+
+  function toggleMobileApp(module) {
+    const selected = new Set(workspaceKeys);
+    const nextFeatures = { ...featureKeys };
+    if (selected.has(module.id)) {
+      selected.delete(module.id);
+      delete nextFeatures[module.id];
+    } else {
+      selected.add(module.id);
+      nextFeatures[module.id] = (module.features ?? []).map((feature) => feature.id);
+    }
+    onChange?.({ workspace_keys: [...selected], feature_keys: nextFeatures });
+  }
+
+  return (
+    <div className="space-y-2">
+      <PlanAccessFields
+        modules={webModules}
+        workspaceKeys={workspaceKeys}
+        featureKeys={featureKeys}
+        featureModuleIds={featureModuleIds}
+        onChange={onChange}
+        summary="Centrix Web"
+        hint={webHint}
+      />
+      {mobileAppModules.length > 0 ? (
+        <ul className="space-y-1 rounded-lg border border-slate-200 p-2">
+          {mobileAppModules.map((module) => (
+            <li key={module.id}>
+              <label className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-sm hover:bg-slate-50">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={workspaceKeys.includes(module.id)}
+                  onChange={() => toggleMobileApp(module)}
+                />
+                <span>
+                  <span className="font-medium">{module.label}</span>
+                  {module.description ? (
+                    <span className="theme-subtext mt-0.5 block text-xs">{module.description}</span>
+                  ) : null}
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }

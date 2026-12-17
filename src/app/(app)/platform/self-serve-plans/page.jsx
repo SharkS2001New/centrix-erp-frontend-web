@@ -8,7 +8,7 @@ import { CatalogPageShell, PrimaryButton, SearchableSelect } from "@/components/
 import { formatBillingMoney } from "@/lib/platform-billing";
 import { INDUSTRIES, industryById } from "@/lib/erp-industries";
 import { useConfirm } from "@/lib/use-confirm";
-import { initialPackageAccess, installmentOffer, ManagedFreePlanCard, modulesForPlan, monthOffer, onceOffer, OneTimeQuoteCard, PaymentSimulation, PlanAccessFields, PlanGroup, prepaidOffer, YearlyBillingSwitch } from "@/components/platform/upgrade-plan-cards";
+import { initialPackageAccess, installmentOffer, ManagedFreePlanCard, modulesForPlan, monthOffer, onceOffer, OneTimeQuoteCard, PaymentSimulation, PlanApplicationSelector, PlanGroup, prepaidOffer, YearlyBillingSwitch } from "@/components/platform/upgrade-plan-cards";
 
 const inputClass =
   "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-[#185FA5] focus:outline-none focus:ring-1 focus:ring-[#185FA5]";
@@ -1280,7 +1280,7 @@ export default function SelfServePlansPage() {
                 </button>
               </div>
 
-              <PlanAccessFields
+              <PlanApplicationSelector
                 modules={modulesForPlan(packageCatalog, form)}
                 workspaceKeys={form.workspace_keys}
                 featureKeys={form.feature_keys}

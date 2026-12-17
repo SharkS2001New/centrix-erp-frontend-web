@@ -28,7 +28,7 @@ import {
   resolveAgreementPrices,
   resolveSubscriptionInvoices,
   subscriptionStatusLabel,
-  workspaceLabels,
+  workspaceProductSummary,
 } from "@/lib/platform-billing";
 import {
   addCalendarDays,
@@ -384,7 +384,7 @@ export function OrganizationBillingPanel({
   const overdue = isSubscriptionOverdue(subscription);
   const status = overdue ? "past_due" : subscription?.status;
   const prices = subscription ? resolveAgreementPrices(subscription) : null;
-  const apps = workspaceLabels(
+  const apps = workspaceProductSummary(
     subscription?.workspace_keys ?? subscription?.plan?.workspace_keys ?? [],
   );
   const license = subscription ? resolveOrganizationLicense(subscription) : null;
@@ -494,9 +494,9 @@ export function OrganizationBillingPanel({
                         : `${license.days_remaining} day${license.days_remaining === 1 ? "" : "s"} until expiry`}
                   </p>
                 ) : null}
-                {apps.length ? (
+                {apps ? (
                   <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
-                    Applications: {apps.join(", ")}
+                    Applications: {apps}
                   </p>
                 ) : subscription.plan?.module_keys?.length ? (
                   <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
