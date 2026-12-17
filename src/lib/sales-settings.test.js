@@ -420,6 +420,20 @@ describe("sales-settings POS auto-continue after print", () => {
   });
 });
 
+describe("retail package selling in POS configuration", () => {
+  it("enables retail pricing when package selling is enabled", () => {
+    const config = getPosSalesConfig({
+      sales: {
+        enable_retail_pricing: false,
+        enable_retail_package_selling: true,
+      },
+    });
+
+    expect(config.enableRetailPricing).toBe(true);
+    expect(config.enableRetailPackageSelling).toBe(true);
+  });
+});
+
 describe("sales-settings POS cash rounding", () => {
   it("defaults off for modern layout when the flag is unset", () => {
     expect(resolveEnablePosCashRounding({ sales: { external_pos_layout: "modern" } })).toBe(

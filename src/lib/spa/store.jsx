@@ -25,6 +25,7 @@ import {
   saveSpaCare,
   updateSpaAppointmentStatus,
   updateSpaQueueEntry,
+  reorderSpaQueue,
 } from "@/lib/spa/api";
 
 const SpaContext = createContext(null);
@@ -482,6 +483,22 @@ export function SpaProvider({ children }) {
           return error instanceof Error ? error.message : "Unable to seat the walk-in.";
         }
       },
+      async reorderWalkIns(order) {
+        try {
+          const reordered = (await reorderSpaQueue(order)).map(mapSpaQueueEntry);
+          const reorderedIds = new Set(reordered.map((item) => item.id));
+          setState((current) => ({
+            ...current,
+            walkIns: [
+              ...reordered,
+              ...current.walkIns.filter((item) => !reorderedIds.has(item.id)),
+            ],
+          }));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to reorder the queue.";
+        }
+      },
       saveProduct(product) {
         if (!product.name?.trim() || !product.sku?.trim()) return "SKU and product name are required.";
         const row = {
@@ -583,6 +600,11 @@ export function SpaProvider({ children }) {
           setState((current) => ({
             ...current,
             sales: [recorded, ...current.sales],
+            packages: sale.packageId
+              ? current.packages.map((item) => item.id === sale.packageId
+                ? { ...item, remaining: Math.max(0, Number(item.remaining) - 1) }
+                : item)
+              : current.packages,
             holds: current.holds.filter((item) => item.id !== sale.holdId),
             appointments: sale.appointmentId
               ? current.appointments.map((item) => item.id === sale.appointmentId ? { ...item, status: "completed" } : item)

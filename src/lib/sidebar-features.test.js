@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isNavItemVisible, navSections } from "@/lib/nav-config";
 import { isSidebarFeatureEnabled } from "@/lib/nav-feature-gates";
+import { buildWorkspaceNavSections } from "@/lib/workspace-nav";
 import {
   normalizeSidebarFeatures,
   SIDEBAR_FEATURE_CATALOG,
@@ -32,7 +33,7 @@ describe("sidebar feature limits", () => {
     expect(isSidebarFeatureEnabled(capabilities, "/unconfigured-feature")).toBe(false);
   });
 
-  it("uses the feature limit when deciding whether a sidebar link is visible", () => {
+  it("does not hide a permitted sidebar link because of the feature limit", () => {
     const item = navSections
       .find((section) => section.id === "products")
       .items.find((navItem) => navItem.href === "/products");
@@ -53,7 +54,7 @@ describe("sidebar feature limits", () => {
       organization: {},
     };
 
-    expect(isNavItemVisible(item, context)).toBe(false);
+    expect(isNavItemVisible(item, context)).toBe(true);
     expect(
       isNavItemVisible(item, {
         ...context,
@@ -67,6 +68,68 @@ describe("sidebar feature limits", () => {
         },
       }),
     ).toBe(true);
+    expect(
+      isNavItemVisible(item, {
+        ...context,
+        hasPermission: () => false,
+        hasNavPermission: () => false,
+      }),
+    ).toBe(false);
+  });
+
+  it("keeps permitted Admin links visible when setup-type features are limited", () => {
+    const item = navSections
+      .find((section) => section.id === "admin_organization")
+      .items.find((navItem) => navItem.href === "/admin/branches");
+    const capabilities = {
+      modules: { admin: true },
+      module_settings: {
+        sales: {
+          limit_sidebar_features: true,
+          sidebar_features: { "/admin/branches": false },
+        },
+      },
+    };
+    const context = {
+      capabilities,
+      hasPermission: (code) => code === item.permission,
+      hasNavPermission: (code) => code === item.permission,
+      isModuleEnabled: (key) => Boolean(capabilities.modules[key]),
+      isSuperAdmin: () => false,
+      user: {},
+      organization: { company_code: "DEMO" },
+    };
+
+    expect(isNavItemVisible(item, context)).toBe(true);
+    const adminNav = buildWorkspaceNavSections({
+      capabilities,
+      navContext: context,
+      workspaceId: "admin",
+      isSuperAdmin: context.isSuperAdmin,
+    });
+    expect(adminNav.flatMap((section) => section.items.map((navItem) => navItem.href))).toContain(
+      "/admin/branches",
+    );
+
+    const deniedContext = {
+      ...context,
+      hasPermission: () => false,
+      hasNavPermission: () => false,
+    };
+    expect(
+      isNavItemVisible(item, {
+        ...deniedContext,
+      }),
+    ).toBe(false);
+    const deniedAdminNav = buildWorkspaceNavSections({
+      capabilities,
+      navContext: deniedContext,
+      workspaceId: "admin",
+      isSuperAdmin: context.isSuperAdmin,
+    });
+    expect(
+      deniedAdminNav.flatMap((section) => section.items.map((navItem) => navItem.href)),
+    ).not.toContain("/admin/branches");
   });
 
   it("provides a default-on entry for each configured sidebar link", () => {

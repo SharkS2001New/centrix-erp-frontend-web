@@ -16,11 +16,15 @@ export function PosScreen() {
   const { organization } = useAuth();
   const params = useSearchParams();
   const appointmentParam = params.get("appointment") || "";
+  const packageParam = params.get("package") || "";
+  const clientParam = params.get("client") || "";
   const hydratedAppointment = useRef("");
+  const hydratedPackage = useRef("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [lines, setLines] = useState([]);
   const [clientId, setClientId] = useState("");
+  const [packageId, setPackageId] = useState("");
   const [staffId, setStaffId] = useState(spa.staff[0]?.id || "");
   const [appointmentId, setAppointmentId] = useState("");
   const [discount, setDiscount] = useState(0);
@@ -87,6 +91,22 @@ export function PosScreen() {
     }
   }, [appointmentParam, spa]);
 
+  useEffect(() => {
+    if (packageParam && hydratedPackage.current !== packageParam) {
+      const selectedPackage = spa.packages.find((item) => item.id === packageParam);
+      if (selectedPackage) {
+        setClientId(selectedPackage.clientId);
+        setPackageId(selectedPackage.id);
+        hydratedPackage.current = packageParam;
+        return;
+      }
+    }
+    if (!packageParam && clientParam && hydratedPackage.current !== clientParam) {
+      setClientId(clientParam);
+      hydratedPackage.current = clientParam;
+    }
+  }, [clientParam, packageParam, spa.packages]);
+
   const categories = ["All", ...new Set(spa.services.map((item) => item.category))];
   const catalog = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -95,12 +115,20 @@ export function PosScreen() {
     return { services, products };
   }, [category, query, shopProducts, spa.services]);
 
-  const subtotal = lines.reduce((sum, line) => sum + line.price * line.qty, 0);
+  const packageServiceLines = lines.filter((line) => line.kind === "service");
+  const packageEligible = packageServiceLines.length === 1 && Number(packageServiceLines[0].qty) === 1;
+  const subtotal = lines.reduce(
+    (sum, line) => sum + (packageId && packageEligible && line.kind === "service" ? 0 : line.price) * line.qty,
+    0,
+  );
   const discountAmount = Math.min(subtotal, Math.max(0, Number(discount) || 0));
   const taxable = Math.max(0, subtotal - discountAmount);
   const tax = Math.round(taxable * (Number(spa.taxRate) || 0) / 100);
   const tipAmount = Math.max(0, Number(tip) || 0);
   const total = taxable + tax + tipAmount;
+  const clientPackages = spa.packages.filter(
+    (item) => item.clientId === clientId && Number(item.remaining) > 0,
+  );
 
   function addLine(item, kind) {
     setLines((current) => {
@@ -111,6 +139,7 @@ export function PosScreen() {
   }
 
   function paymentParts(nextMethod) {
+    if (total <= 0) return [];
     if (nextMethod === "split") {
       return ["cash", "mpesa", "card"].filter((key) => Number(parts[key]) > 0).map((key) => ({ method: key, amount: Number(parts[key]) || 0 }));
     }
@@ -122,12 +151,17 @@ export function PosScreen() {
       toast.error("Add a service or a product first.");
       return false;
     }
+    if (packageId && !packageEligible) {
+      toast.error("A package session can cover one service with quantity one.");
+      return false;
+    }
     if (nextMethod === "split" && method !== "split") {
       setMethod("split");
       return false;
     }
     const result = await spa.completeSale({
       clientId,
+      packageId: packageId || undefined,
       staffId,
       appointmentId: appointmentId || undefined,
       lines,
@@ -151,7 +185,7 @@ export function PosScreen() {
     setMethod("cash");
     setParts({ cash: 0, mpesa: 0, card: 0 });
     setAppointmentId("");
-    hydratedAppointment.current = "";
+    setPackageId("");
     return true;
   }
 
@@ -261,11 +295,27 @@ export function PosScreen() {
         <div className="hotel-pos-totals shrink-0 space-y-3 border-t border-[var(--theme-border)] px-4 py-3">
           <div className="grid grid-cols-2 gap-2">
             <Field label="Client">
-              <SpaSelect value={clientId} onChange={(event) => setClientId(event.target.value)} placeholder="No client" options={[{ value: "", label: "No client" }, ...spa.clients.map((item) => ({ value: item.id, label: item.name }))]} />
+              <SpaSelect value={clientId} onChange={(event) => { setClientId(event.target.value); setPackageId(""); }} placeholder="No client" options={[{ value: "", label: "No client" }, ...spa.clients.map((item) => ({ value: item.id, label: item.name }))]} />
             </Field>
             <Field label="Staff">
               <SpaSelect value={staffId} onChange={(event) => setStaffId(event.target.value)} options={spa.staff.map((item) => ({ value: item.id, label: item.name }))} />
             </Field>
+            {spa.features.packages ? (
+              <Field label="Package session">
+                <SpaSelect
+                  value={packageId}
+                  disabled={!clientId || (clientPackages.length === 0 && !packageId)}
+                  onChange={(event) => setPackageId(event.target.value)}
+                  options={[
+                    { value: "", label: packageEligible ? "No package" : "Remove package selection" },
+                    ...clientPackages.map((item) => ({
+                      value: item.id,
+                      label: `${item.name} · ${item.remaining} left`,
+                    })),
+                  ]}
+                />
+              </Field>
+            ) : null}
             <div className="col-span-2 grid grid-cols-2 gap-2">
               <Field label="Discount (KSh)">
                 <input className={inputClass} type="number" min="0" value={discount} onChange={(event) => setDiscount(event.target.value)} />
@@ -296,7 +346,16 @@ export function PosScreen() {
             </div>
           ) : null}
           <div className="grid grid-cols-2 gap-2">
-            {["cash", "mpesa", "card", "split"].map((item) => (
+            {total <= 0 ? (
+              <button
+                type="button"
+                disabled={lines.length === 0}
+                className="col-span-2 rounded-xl bg-[#12385F] py-3 text-sm font-bold disabled:opacity-40"
+                onClick={() => { void complete("cash").then((ok) => { if (ok) setCartOpen(false); }); }}
+              >
+                Complete package redemption
+              </button>
+            ) : ["cash", "mpesa", "card", "split"].map((item) => (
               <button
                 key={item}
                 type="button"

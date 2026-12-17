@@ -1712,13 +1712,16 @@ export function isNavItemVisible(item, { isModuleEnabled, hasPermission, hasNavP
     typeof isModuleEnabled === "function" ? isModuleEnabled : () => false;
   const superAdmin =
     typeof isSuperAdmin === "function" ? isSuperAdmin : () => false;
+  const sidebarFeatureEnabled = isSidebarFeatureEnabled(
+    capabilities,
+    item.sidebarFeatureKey ?? item.href,
+  );
   if (
     item.href === "/inventory/stock-take" &&
     isSerializedInventoryEnabled(capabilities)
   ) {
     return false;
   }
-  if (!isSidebarFeatureEnabled(capabilities, item.sidebarFeatureKey ?? item.href)) return false;
   if (
     item.requireRetailPricing &&
     !mergeSalesSettings(capabilities?.module_settings).enable_retail_pricing
@@ -1815,5 +1818,13 @@ export function isNavItemVisible(item, { isModuleEnabled, hasPermission, hasNavP
   if (item.permissionAny?.length) {
     if (!item.permissionAny.some((code) => checkPermission(code))) return false;
   } else if (item.permission && !checkPermission(item.permission)) return false;
+  if (
+    !sidebarFeatureEnabled &&
+    !item.permission &&
+    !item.permissionAny?.length &&
+    !item.reportKey
+  ) {
+    return false;
+  }
   return true;
 }

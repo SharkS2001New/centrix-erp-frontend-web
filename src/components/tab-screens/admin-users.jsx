@@ -1146,6 +1146,12 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
                 is controlled by this role and the permission overrides below.
               </p>
             ) : null}
+            {effectiveCapabilities?.module_settings?.sales?.sales_rep_stock_enabled ? (
+              <p className="mt-1 text-xs text-slate-500">
+                Cashier, Salesperson, Sales Person, Sales Rep, and Intermediary roles use intermediary
+                settlement in End of Day. Configure intermediary access in Roles &amp; permissions.
+              </p>
+            ) : null}
           </Field>
           <Field label="Allowed login channels">
             <div className="space-y-2 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-surface-muted)] p-3">

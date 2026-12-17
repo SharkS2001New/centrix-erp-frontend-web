@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppNavLink } from "@/components/layout/app-nav-link";
 import { RecordFormActions, RecordFormDialog, useRecordExit } from "@/components/record-form-page";
 import { toast } from "@/lib/toast";
@@ -8,22 +8,66 @@ import { ksh, todayISO } from "@/lib/spa/format";
 import { useSpa } from "@/lib/spa/store";
 import { useAppRouter } from "@/lib/use-app-router";
 import { Badge, Empty, Field, MobileFields, PageHeader, SpaContextMenu, SpaSelect, Table, inputClass, primaryLinkClass } from "@/components/spa/ui";
+import { fetchSpaPayroll, fetchSpaStaffSchedule, recordSpaPayout, saveSpaStaffSchedule } from "@/lib/spa/api";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const SCHEDULE_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export function StaffScreen() {
   const spa = useSpa();
   const router = useAppRouter();
   const [menu, setMenu] = useState(null);
+  const [payroll, setPayroll] = useState(null);
+  const [payout, setPayout] = useState(null);
+  const [working, setWorking] = useState(false);
   const today = todayISO();
+  const period = today.slice(0, 7);
 
-  const rows = spa.staff.map((person) => {
-    const revenue = spa.sales.filter((sale) => sale.status === "completed").reduce((sum, sale) => {
-      return sum + sale.lines.filter((line) => line.staffId === person.id && line.kind === "service").reduce((lineSum, line) => lineSum + line.price * line.qty, 0);
-    }, 0);
-    const earned = Math.round(revenue * (Number(person.commission) || 0) / 100);
-    return { person, revenue, earned, paid: earned > 0 && person.active };
-  });
+  useEffect(() => {
+    let cancelled = false;
+    fetchSpaPayroll(period)
+      .then((result) => {
+        if (!cancelled) setPayroll(result);
+      })
+      .catch((error) => {
+        if (!cancelled) toast.error(error?.message || "Staff pay could not be loaded.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [period]);
+
+  const rows = (payroll?.staff || []).map((item) => ({
+    person: spa.staff.find((staff) => staff.id === String(item.id)) || {
+      id: String(item.id),
+      name: item.name,
+    },
+    revenue: Number(item.takings) || 0,
+    earned: Number(item.commission) || 0,
+    commissionPaid: Number(item.commission_paid) || 0,
+    commissionDue: Number(item.commission_due) || 0,
+    salaryDue: Number(item.salary_due) || 0,
+  }));
+
+  async function savePayout(event) {
+    event.preventDefault();
+    const amount = Number(payout?.amount);
+    if (!payout?.staffId || !Number.isFinite(amount) || amount <= 0) {
+      toast.error("Enter a payout amount greater than zero.");
+      return;
+    }
+    setWorking(true);
+    try {
+      await recordSpaPayout({ ...payout, period, amount });
+      toast.success(`${payout.kind === "salary" ? "Salary" : "Commission"} payout recorded.`);
+      setPayout(null);
+      setPayroll(await fetchSpaPayroll(period));
+    } catch (error) {
+      toast.error(error?.message || "The payout could not be recorded.");
+    } finally {
+      setWorking(false);
+    }
+  }
 
   return (
     <div>
@@ -60,29 +104,144 @@ export function StaffScreen() {
                   </Field>
                 </div>
                 <AppNavLink href={`/spa/staff/${person.id}/edit`} className="mt-3 inline-block text-sm font-medium text-[var(--theme-accent-text)]">Edit</AppNavLink>
+                <StaffScheduleEditor person={person} />
               </article>
             );
           })}
         </div>
-      <h2 className="theme-heading mb-3 mt-6 text-sm font-semibold">Commission earnings</h2>
-      <Table columns={["Staff", "Service revenue", "Commission", "Earned", "Payout"]} rows={rows} rowKey={(row) => row.person.id} onCreate={() => router.push("/spa/staff/new")} createLabel="Add staff" card={({ person, revenue, earned, paid }) => (
+      <h2 className="theme-heading mb-3 mt-6 text-sm font-semibold">Staff pay · {period}</h2>
+      <Table columns={["Staff", "Service revenue", "Commission", "Commission paid", "Commission due", "Salary due", "Payout"]} rows={rows} rowKey={(row) => row.person.id} onCreate={() => router.push("/spa/staff/new")} createLabel="Add staff" card={({ person, revenue, earned, commissionPaid, commissionDue, salaryDue }) => (
         <>
           <div className="flex items-start justify-between gap-2">
             <p className="font-semibold">{person.name}</p>
-            <Badge tone={paid ? "green" : "amber"}>{paid ? "Ready" : "Nothing due"}</Badge>
+            <Badge tone={commissionDue > 0 ? "amber" : "green"}>{commissionDue > 0 ? "Due" : "Paid"}</Badge>
           </div>
-          <MobileFields rows={[{ label: "Service revenue", value: ksh(revenue) }, { label: "Commission", value: `${person.commission}%` }, { label: "Earned", value: ksh(earned) }]} />
+          <MobileFields rows={[{ label: "Service revenue", value: ksh(revenue) }, { label: "Commission", value: ksh(earned) }, { label: "Paid", value: ksh(commissionPaid) }, { label: "Commission due", value: ksh(commissionDue) }, { label: "Salary due", value: ksh(salaryDue) }]} />
+          {commissionDue > 0 ? <button type="button" className="mt-3 rounded-xl bg-[#12385F] px-3 py-2 text-sm font-semibold text-white" onClick={() => setPayout({ staffId: person.id, kind: "commission", amount: String(commissionDue) })}>Pay commission</button> : null}
+          {salaryDue > 0 ? <button type="button" className="ml-2 mt-3 rounded-xl border border-[var(--theme-border)] px-3 py-2 text-sm font-semibold" onClick={() => setPayout({ staffId: person.id, kind: "salary", amount: String(salaryDue) })}>Pay salary</button> : null}
         </>
-      )} render={({ person, revenue, earned, paid }) => (
+      )} render={({ person, revenue, earned, commissionPaid, commissionDue, salaryDue }) => (
         <tr key={person.id} className="border-b border-slate-50">
           <td className="px-4 py-3 font-medium">{person.name}</td>
           <td className="px-4 py-3">{ksh(revenue)}</td>
-          <td className="px-4 py-3">{person.commission}%</td>
           <td className="px-4 py-3">{ksh(earned)}</td>
-          <td className="px-4 py-3"><Badge tone={paid ? "green" : "amber"}>{paid ? "Ready" : "Nothing due"}</Badge></td>
+          <td className="px-4 py-3">{ksh(commissionPaid)}</td>
+          <td className="px-4 py-3">{ksh(commissionDue)}</td>
+          <td className="px-4 py-3">{ksh(salaryDue)}</td>
+          <td className="px-4 py-3">
+            <div className="flex flex-wrap gap-2">
+              {commissionDue > 0 ? <button type="button" className="text-sm font-medium text-[var(--theme-accent-text)]" onClick={() => setPayout({ staffId: person.id, kind: "commission", amount: String(commissionDue) })}>Pay commission</button> : null}
+              {salaryDue > 0 ? <button type="button" className="text-sm font-medium text-[var(--theme-accent-text)]" onClick={() => setPayout({ staffId: person.id, kind: "salary", amount: String(salaryDue) })}>Pay salary</button> : null}
+              {commissionDue <= 0 && salaryDue <= 0 ? <Badge tone="green">Paid</Badge> : null}
+            </div>
+          </td>
         </tr>
       )} />
+      {payout ? (
+        <form className="mt-4 grid gap-3 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-surface)] p-4 sm:grid-cols-2" onSubmit={savePayout}>
+          <h2 className="theme-heading sm:col-span-2 text-base font-semibold">Record {payout.kind} payout · {period}</h2>
+          <Field label="Amount (KSh)">
+            <input className={inputClass} type="number" min="0.01" step="0.01" required value={payout.amount} onChange={(event) => setPayout({ ...payout, amount: event.target.value })} />
+          </Field>
+          <div className="flex items-end gap-2">
+            <button type="submit" className="rounded-xl bg-[#12385F] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" disabled={working}>{working ? "Saving…" : "Record payout"}</button>
+            <button type="button" className="rounded-xl px-4 py-2 text-sm" disabled={working} onClick={() => setPayout(null)}>Cancel</button>
+          </div>
+        </form>
+      ) : null}
       <SpaContextMenu menu={menu} onClose={() => setMenu(null)} items={[{ label: "Add staff", onSelect: () => router.push("/spa/staff/new") }]} />
+    </div>
+  );
+}
+
+function StaffScheduleEditor({ person }) {
+  const [open, setOpen] = useState(false);
+  const [days, setDays] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  async function toggleSchedule() {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+    setLoading(true);
+    try {
+      const current = await fetchSpaStaffSchedule(person.id);
+      const byDay = new Map(current.days.map((day) => [Number(day.day_of_week), day]));
+      setDays(SCHEDULE_DAYS.map((_, day) => {
+        const row = byDay.get(day);
+        return {
+          day_of_week: day,
+          is_working: Boolean(row?.is_working),
+          start_time: row?.start_time || "09:00",
+          end_time: row?.end_time || "17:00",
+          break_start: row?.break_start || "",
+          break_end: row?.break_end || "",
+        };
+      }));
+    } catch (error) {
+      toast.error(error?.message || "Working hours could not be loaded.");
+      setOpen(false);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function updateDay(day, changes) {
+    setDays((current) => current.map((item) =>
+      item.day_of_week === day ? { ...item, ...changes } : item,
+    ));
+  }
+
+  async function saveSchedule() {
+    if (days.some((day) => day.is_working && (!day.start_time || !day.end_time))) {
+      toast.error("Choose start and end times for each working day.");
+      return;
+    }
+    if (days.some((day) => Boolean(day.break_start) !== Boolean(day.break_end))) {
+      toast.error("Set both break times or leave both blank.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await saveSpaStaffSchedule(person.id, days);
+      toast.success("Working hours saved.");
+      setOpen(false);
+    } catch (error) {
+      toast.error(error?.message || "Working hours could not be saved.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="mt-3">
+      <button type="button" className="text-sm font-medium text-[var(--theme-accent-text)]" onClick={() => void toggleSchedule()}>
+        {open ? "Hide working hours" : "Working hours"}
+      </button>
+      {open ? (
+        <div className="mt-3 space-y-3">
+          {loading ? <p className="theme-subtext text-sm">Loading working hours…</p> : days.map((day) => (
+            <div key={day.day_of_week} className="rounded-xl border border-[var(--theme-border)] p-3">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input type="checkbox" checked={day.is_working} onChange={(event) => updateDay(day.day_of_week, { is_working: event.target.checked })} />
+                {SCHEDULE_DAYS[day.day_of_week]}
+              </label>
+              {day.is_working ? (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Field label="Start"><input className={inputClass} type="time" value={day.start_time} onChange={(event) => updateDay(day.day_of_week, { start_time: event.target.value })} /></Field>
+                  <Field label="End"><input className={inputClass} type="time" value={day.end_time} onChange={(event) => updateDay(day.day_of_week, { end_time: event.target.value })} /></Field>
+                  <Field label="Break starts"><input className={inputClass} type="time" value={day.break_start} onChange={(event) => updateDay(day.day_of_week, { break_start: event.target.value })} /></Field>
+                  <Field label="Break ends"><input className={inputClass} type="time" value={day.break_end} onChange={(event) => updateDay(day.day_of_week, { break_end: event.target.value })} /></Field>
+                </div>
+              ) : null}
+            </div>
+          ))}
+          {!loading ? <button type="button" className="rounded-xl bg-[#12385F] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" disabled={saving} onClick={() => void saveSchedule()}>{saving ? "Saving…" : "Save working hours"}</button> : null}
+        </div>
+      ) : null}
     </div>
   );
 }

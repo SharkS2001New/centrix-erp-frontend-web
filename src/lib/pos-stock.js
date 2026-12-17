@@ -176,6 +176,46 @@ export function productPhysicalStockAtLocation(product, location) {
   return Number(product?.[onHandKey] ?? 0);
 }
 
+function salesRepBalanceFor(product, location, balances) {
+  const code = String(product?.product_code ?? "").trim().toLowerCase();
+  if (!code || !balances) return 0;
+  return Math.max(0, Number(balances.get(`${code}|${location}`) ?? 0));
+}
+
+export function applySalesRepPosBalances(product, balances, { isOrgAdmin = false } = {}) {
+  if (!product || !balances) return product;
+  if (product.manage_stock === false || product.manage_stock === 0 || product.manage_stock === "0") {
+    return product;
+  }
+
+  const scoped = { ...product };
+  for (const location of ["shop", "store"]) {
+    const physical = Math.max(0, productPhysicalStockAtLocation(product, location));
+    const allocated = salesRepBalanceFor(product, location, balances);
+    const limit = isOrgAdmin ? Math.max(0, physical - allocated) : allocated;
+    const availableKey = location === "store" ? "stock_available_store" : "stock_available_shop";
+    const onHandKey = location === "store" ? "stock_in_store" : "stock_in_shop";
+    scoped[availableKey] = Math.min(
+      Math.max(0, productStockAtLocation(product, location)),
+      limit,
+    );
+    if (!isOrgAdmin) scoped[onHandKey] = Math.min(physical, allocated);
+  }
+  return scoped;
+}
+
+export function isSalesRepProductAllocated(product, balances, locations = ["shop", "store"]) {
+  if (
+    !product ||
+    product.manage_stock === false ||
+    product.manage_stock === 0 ||
+    product.manage_stock === "0"
+  ) {
+    return true;
+  }
+  return locations.some((location) => salesRepBalanceFor(product, location, balances) > 0);
+}
+
 export function cartLineStockLocation(line, product, sellFromShop, posSalesConfig) {
   return posLineStockLocation(
     sellFromShop,
@@ -218,16 +258,35 @@ export function posStockAvailability({
   lineRetailStockFlag,
   productByCode = {},
   excludeLineId = null,
+  salesRepStock = null,
 }) {
-  if (allowNegativeStock || !product || baseQty <= 0) {
+  if (
+    !product ||
+    baseQty <= 0 ||
+    allowNegativeStock
+  ) {
     return { ok: true, location: null, available: null, requested: baseQty, shortfall: 0 };
+  }
+  if (
+    salesRepStock?.enabled &&
+    salesRepStock.ready === false &&
+    product.manage_stock !== false &&
+    product.manage_stock !== 0 &&
+    product.manage_stock !== "0"
+  ) {
+    return { ok: false, location: null, available: 0, requested: baseQty, shortfall: baseQty };
   }
 
   const resolvedStockAsRetail =
     stockAsRetail != null ? Boolean(stockAsRetail) : Boolean(lineRetailStockFlag);
   const location = posLineStockLocation(sellFromShop, posSalesConfig, resolvedStockAsRetail);
-  const physical = productPhysicalStockAtLocation(product, location);
-  const netAvailable = productStockAtLocation(product, location);
+  const scopedProduct = salesRepStock?.enabled
+    ? applySalesRepPosBalances(product, salesRepStock.balances, {
+        isOrgAdmin: salesRepStock.isOrgAdmin,
+      })
+    : product;
+  const physical = productPhysicalStockAtLocation(scopedProduct, location);
+  const netAvailable = productStockAtLocation(scopedProduct, location);
   const inCart = cartQtyAtLocation(
     cartLines,
     product.product_code,
@@ -319,6 +378,7 @@ export function posCartHasInsufficientStock(
   sellFromShop,
   posSalesConfig,
   allowNegativeStock,
+  salesRepStock = null,
 ) {
   if (allowNegativeStock || !cartLines?.length) return false;
 
@@ -335,6 +395,7 @@ export function posCartHasInsufficientStock(
       stockAsRetail: cartLineStockAsRetail(line, product),
       productByCode,
       excludeLineId: cartLineRef(line),
+      salesRepStock,
     });
     if (!check.ok) return true;
   }

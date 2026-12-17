@@ -104,7 +104,7 @@ export function productRetailControlVisibility({
   sellOnRetail,
   sellByAmount,
 }) {
-  const showRetailCard = Boolean(retailPricingEnabled);
+  const showRetailCard = Boolean(retailPricingEnabled || retailPackageSellingEnabled);
 
   return {
     showRetailCard,
@@ -631,8 +631,10 @@ export const ProductFormFields = memo(function ProductFormFields({
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
   const salesSettings = mergeSalesSettings(capabilities?.module_settings);
-  const retailPricingEnabled = Boolean(salesSettings.enable_retail_pricing);
   const retailPackageSellingEnabled = Boolean(salesSettings.enable_retail_package_selling);
+  const retailPricingEnabled = Boolean(
+    salesSettings.enable_retail_pricing || retailPackageSellingEnabled,
+  );
   const canViewCostPrice =
     Boolean(isOrgAdmin) ||
     Boolean(user?.is_super_admin) ||

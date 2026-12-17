@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  applySalesRepPosBalances,
+  isSalesRepProductAllocated,
   posStockAvailability,
   posCartHasInsufficientStock,
   saleLineStockAsRetail,
@@ -41,6 +43,58 @@ describe("pos-stock basic availability", () => {
     });
     expect(check.location).toBe("store");
     expect(check.ok).toBe(true);
+  });
+
+  it("limits a rep to allocated stock and filters products with no allocation", () => {
+    const balances = new Map([["p1|shop", 2]]);
+    const scopedProduct = applySalesRepPosBalances(product, balances);
+    const check = posStockAvailability({
+      product,
+      baseQty: 3,
+      cartLines: [],
+      sellFromShop: true,
+      posSalesConfig,
+      allowNegativeStock: false,
+      salesRepStock: { enabled: true, isOrgAdmin: false, ready: true, balances },
+    });
+
+    expect(scopedProduct.stock_available_shop).toBe(2);
+    expect(isSalesRepProductAllocated(product, balances, ["shop"])).toBe(true);
+    expect(isSalesRepProductAllocated({ ...product, product_code: "P2" }, balances)).toBe(false);
+    expect(check.ok).toBe(false);
+    expect(check.available).toBe(2);
+  });
+
+  it("limits organization admins to unallocated stock", () => {
+    const balances = new Map([["p1|shop", 2]]);
+    const check = posStockAvailability({
+      product,
+      baseQty: 4,
+      cartLines: [],
+      sellFromShop: true,
+      posSalesConfig,
+      allowNegativeStock: false,
+      salesRepStock: { enabled: true, isOrgAdmin: true, ready: true, balances },
+    });
+
+    expect(applySalesRepPosBalances(product, balances, { isOrgAdmin: true }).stock_available_shop).toBe(3);
+    expect(check.ok).toBe(false);
+    expect(check.available).toBe(3);
+  });
+
+  it("fails closed while distributed balances are loading", () => {
+    const check = posStockAvailability({
+      product,
+      baseQty: 1,
+      cartLines: [],
+      sellFromShop: true,
+      posSalesConfig,
+      allowNegativeStock: false,
+      salesRepStock: { enabled: true, isOrgAdmin: false, ready: false, balances: new Map() },
+    });
+
+    expect(check.ok).toBe(false);
+    expect(check.available).toBe(0);
   });
 
   it("posCartHasInsufficientStock detects oversell in cart lines", () => {

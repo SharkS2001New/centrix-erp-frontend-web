@@ -75,7 +75,7 @@ describe("intermediary wholesale product price", () => {
 });
 
 describe("retail package-only configuration", () => {
-  it("shows product controls only when the matching organization settings are enabled", () => {
+  it("shows retail controls when either retail pricing or package selling is enabled", () => {
     expect(
       productRetailControlVisibility({
         retailPricingEnabled: true,
@@ -95,8 +95,8 @@ describe("retail package-only configuration", () => {
         sellByAmount: false,
       }),
     ).toEqual({
-      showRetailCard: false,
-      showPackageOnlyOption: false,
+      showRetailCard: true,
+      showPackageOnlyOption: true,
     });
     expect(
       productRetailControlVisibility({

@@ -12,6 +12,8 @@ import {
   CalendarCheck,
   Play,
   Armchair,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { datePart, formatLong, formatTime, ksh, todayISO } from "@/lib/spa/format";
 import { useAuth } from "@/contexts/auth-context";
@@ -75,6 +77,10 @@ export function DashboardScreen() {
   const walkIns = useMemo(
     () => spa.walkIns.filter((item) => datePart(item.at) === today && item.status === "waiting"),
     [spa.walkIns, today],
+  );
+  const waitingQueue = useMemo(
+    () => spa.walkIns.filter((item) => item.status === "waiting"),
+    [spa.walkIns],
   );
   const inProgress = useMemo(
     () => appointments.filter((item) => item.status === "in_progress"),
@@ -311,12 +317,25 @@ export function DashboardScreen() {
               </Link>
             ) : null}
           </div>
-          {walkIns.length === 0 ? (
+          {waitingQueue.length === 0 ? (
             <p className="text-sm text-slate-500">No one waiting. Walk-ins appear here until they are seated.</p>
           ) : (
             <ul className="space-y-3">
-              {walkIns.map((guest) => (
-                <WalkInSeatRow key={guest.id} guest={guest} spa={spa} />
+              {waitingQueue.map((guest, index) => (
+                <WalkInSeatRow
+                  key={guest.id}
+                  guest={guest}
+                  spa={spa}
+                  canMoveUp={index > 0}
+                  canMoveDown={index < waitingQueue.length - 1}
+                  onMove={async (direction) => {
+                    const next = [...waitingQueue];
+                    const target = index + direction;
+                    [next[index], next[target]] = [next[target], next[index]];
+                    const error = await spa.reorderWalkIns(next.map((item) => item.id));
+                    if (error) toast.error(error);
+                  }}
+                />
               ))}
             </ul>
           )}
@@ -411,7 +430,7 @@ export function DashboardScreen() {
   );
 }
 
-function WalkInSeatRow({ guest, spa }) {
+function WalkInSeatRow({ guest, spa, canMoveUp, canMoveDown, onMove }) {
   const [staffId, setStaffId] = useState(spa.staff[0]?.id || "");
   const [chairId, setChairId] = useState(spa.features.chairs ? spa.chairs?.[0]?.id || "" : "");
   const service = spa.services.find((item) => item.id === guest.serviceId);
@@ -425,7 +444,17 @@ function WalkInSeatRow({ guest, spa }) {
           {guest.phone || "No phone"} · {service?.name || guest.serviceName || "Any service"} · {formatTime(guest.at)}
           </p>
         </div>
-        <Badge tone="amber">Waiting</Badge>
+        <div className="flex items-center gap-2">
+          <div className="flex flex-col">
+            <button type="button" aria-label={`Move ${guest.name} up`} disabled={!canMoveUp} className="rounded p-1 text-slate-500 disabled:opacity-30" onClick={() => void onMove(-1)}>
+              <ChevronUp size={14} />
+            </button>
+            <button type="button" aria-label={`Move ${guest.name} down`} disabled={!canMoveDown} className="rounded p-1 text-slate-500 disabled:opacity-30" onClick={() => void onMove(1)}>
+              <ChevronDown size={14} />
+            </button>
+          </div>
+          <Badge tone="amber">Waiting</Badge>
+        </div>
       </div>
       <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
         <Field label="Staff">

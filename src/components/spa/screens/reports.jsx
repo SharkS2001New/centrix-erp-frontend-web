@@ -136,7 +136,10 @@ export function ReportsScreen() {
               <h2 className="text-sm font-semibold">Revenue by staff</h2>
               <Rows
                 empty="No staff takings in this range."
-                rows={staff.map((row) => [row.name, `${ksh(row.services)} · tip ${ksh(row.tips)}`])}
+                rows={staff.map((row) => [
+                  row.name,
+                  `${ksh(row.services)} · tip ${ksh(row.tips)} · commission ${ksh(row.commission)}`,
+                ])}
               />
               {Number(report.unassigned) > 0 ? (
                 <p className="mt-3 text-sm text-slate-500">

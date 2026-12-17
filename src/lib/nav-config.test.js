@@ -43,7 +43,7 @@ describe("products navigation active state", () => {
           capabilities: {
             module_settings: {
               sales: {
-                enable_retail_pricing: true,
+                enable_retail_pricing: false,
                 enable_retail_package_selling: true,
               },
             },
@@ -57,8 +57,8 @@ describe("products navigation active state", () => {
           capabilities: {
             module_settings: {
               sales: {
-                enable_retail_pricing: true,
-                enable_retail_package_selling: false,
+                enable_retail_pricing: false,
+                enable_retail_package_selling: true,
               },
             },
           },

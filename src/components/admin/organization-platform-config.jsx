@@ -1139,8 +1139,8 @@ export function OrganizationPlatformSalesSettings({
               }
             />
             <Toggle
-              label="Allow selling price updates in the quantity popup"
-              description="When on, Centrix AS Mobile users with the price-update permission can change a line's selling price in the quantity popup."
+              label="Allow selling price updates in Mobile and web Create Order"
+              description="When on, Centrix AS Mobile and web Create Order users with the price-update permission can change a line's selling price within the configured adjustment limit."
               checked={Boolean(salesPlatform?.as_mobile_allow_price_update)}
               disabled={salesPlatform?.enable_centrix_as_mobile === false}
               onChange={(v) =>
@@ -1151,7 +1151,7 @@ export function OrganizationPlatformSalesSettings({
               <>
                 <Toggle
                   label="Allow a price below the selling price"
-                  description="On by default. When on, the new price can be above or below the selling price. When off, the new price can only be the selling price or higher."
+                  description="On by default. When on, Mobile and web Create Order prices can be above or below the current selling price. When off, the new price can only be the selling price or higher."
                   checked={salesPlatform?.as_mobile_allow_price_decrease !== false}
                   disabled={salesPlatform?.enable_centrix_as_mobile === false}
                   onChange={(v) => patch({ as_mobile_allow_price_decrease: v })}
@@ -1181,8 +1181,8 @@ export function OrganizationPlatformSalesSettings({
                   />
                   <span className="mt-1 block text-xs text-slate-500">
                     Default is 20%. Clear this field to remove the percent
-                    limit. When a percent is set, the new price must stay
-                    within it. With prices below allowed, that is above and
+                    limit. The limit applies to Mobile and web Create Order
+                    price updates. With prices below allowed, that is above and
                     below the selling price. With prices below turned off, that
                     is only above the selling price.
                   </span>

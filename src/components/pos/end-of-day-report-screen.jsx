@@ -13,6 +13,7 @@ import { printHtmlDocument } from "@/lib/print-dispatch";
 import { formatTillKes, formatTillKesExact, formatTillKesSigned, resolveExpectedNetSales, resolveSessionVariance, sessionHasClosedCashMaths, varianceAmountTone, TILL_REPORT_PAYMENT_LINES } from "@/lib/pos-till";
 import { businessTerminology } from "@/lib/business-terminology";
 import { buildExpensesHref, expenseSummaryRowLabel } from "@/lib/expenses-link";
+import { resolveIntermediaryEodMode } from "@/lib/intermediary-eod";
 import {
   FilterSelect,
   FilterToolbar,
@@ -33,6 +34,57 @@ import { usePageNavigationReady } from "@/lib/use-page-navigation-ready";
 
 function todayIsoDate() {
   return todayCalendarDate();
+}
+
+function isIntermediaryRole(roleName) {
+  const normalized = String(roleName ?? "").trim().toLowerCase();
+  return (
+    normalized === "salesperson" ||
+    normalized === "sales person" ||
+    normalized.includes("intermediary") ||
+    normalized.includes("sales rep")
+  );
+}
+
+function isCashierOrIntermediaryRole(roleName) {
+  const normalized = String(roleName ?? "").trim().toLowerCase();
+  return normalized.includes("cashier") || isIntermediaryRole(normalized);
+}
+
+async function fetchEodCashierOptions(branchId) {
+  const rows = [];
+  let page = 1;
+  let lastPage = 1;
+
+  while (page <= lastPage) {
+    const payload = await apiRequest("/reports/filter-cashiers", {
+      searchParams: {
+        per_page: 50,
+        page,
+        ...(branchId ? { branch_id: branchId } : {}),
+      },
+      loading: false,
+    });
+    rows.push(...(Array.isArray(payload?.data) ? payload.data : []));
+    lastPage = Math.max(1, Number(payload?.last_page ?? 1));
+    page += 1;
+  }
+
+  return rows.map((row) => {
+    const roleName = String(row.role_name ?? "").trim();
+    const isIntermediary =
+      row.is_intermediary === true ||
+      row.is_intermediary === 1 ||
+      row.is_intermediary === "1" ||
+      isCashierOrIntermediaryRole(roleName);
+
+    return {
+      value: String(row.id),
+      label: row.full_name?.trim() || row.username || `User #${row.id}`,
+      isIntermediary,
+      roleName,
+    };
+  });
 }
 
 function formatReportDate(value) {
@@ -768,6 +820,174 @@ ${closingHtml}
   });
 }
 
+async function printIntermediaryEodReport(settlement, meta) {
+  const person = meta.person;
+  const source = person ?? settlement?.totals ?? {};
+  const title = person
+    ? meta.isSelf
+      ? "My Intermediary End of Day Report"
+      : "Intermediary End of Day Report"
+    : "Intermediary End of Day Report";
+  const period = [meta.fromDate, meta.toDate]
+    .filter(Boolean)
+    .map(formatReportDate)
+    .join(" – ");
+  const detailRows = person
+    ? [
+        ["Total sales", formatTillKes(source.retail_sales_total)],
+        ["Intermediary gain", formatTillKes(source.intermediary_earnings)],
+        ["Owed to shop", formatTillKes(source.amount_due)],
+        ["Sales", person.sales_count],
+        ["At intermediary price", formatTillKes(person.intermediary_wholesale_total)],
+        ["Paid to the shop", formatTillKes(person.period_remittances)],
+        ...(!meta.isSelf
+          ? [["Wholesaler gross profit", formatTillKes(person.wholesaler_gross_profit)]]
+          : []),
+        ["Paid to the shop in total", formatTillKes(person.lifetime_remittances)],
+        ["Amount due", formatTillKes(person.amount_due)],
+        ["Current stock held", formatTillKes(person.held_stock_value)],
+        ["Stock lines held", person.held_lines],
+      ]
+    : [
+        ["Retail sales", formatTillKes(source.retail_sales_total)],
+        ["Intermediary earnings", formatTillKes(source.intermediary_earnings)],
+        ["At intermediary price", formatTillKes(source.intermediary_wholesale_total)],
+        ["Profit from intermediaries", formatTillKes(source.wholesaler_gross_profit)],
+        ["Paid to the shop", formatTillKes(source.period_remittances)],
+        ["Amount due", formatTillKes(source.amount_due)],
+        ["Current stock held", formatTillKes(source.held_stock_value)],
+      ];
+  const rowsHtml = detailRows
+    .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value ?? "0")}</td></tr>`)
+    .join("");
+  const peopleRows = person
+    ? ""
+    : (settlement?.data ?? [])
+        .filter((row) =>
+          Number(row.sales_count ?? 0) > 0 ||
+          Number(row.period_remittances ?? 0) > 0 ||
+          Math.abs(Number(row.amount_due ?? 0)) > 0.009 ||
+          Number(row.held_stock_value ?? 0) > 0.009 ||
+          Number(row.held_quantity ?? 0) > 0.009,
+        )
+        .map(
+          (row) => `<tr>
+            <td>${escapeHtml(row.full_name || row.username || "Intermediary")}</td>
+            <td>${escapeHtml(formatTillKes(row.retail_sales_total))}</td>
+            <td>${escapeHtml(formatTillKes(row.intermediary_earnings))}</td>
+            <td>${escapeHtml(formatTillKes(row.amount_due))}</td>
+            <td>${escapeHtml(formatTillKes(row.held_stock_value))}</td>
+          </tr>`,
+        )
+        .join("");
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title>
+    <style>
+      body{font:14px system-ui,sans-serif;color:#0f172a;margin:32px}
+      h1{font-size:20px;margin:0 0 6px}.muted{color:#64748b;font-size:12px}
+      table{border-collapse:collapse;width:100%;margin-top:20px}
+      th,td{border-bottom:1px solid #e2e8f0;padding:9px;text-align:left}
+      th{font-weight:600}td{text-align:right}
+    </style></head><body>
+    <h1>${escapeHtml(title)}</h1>
+    <p class="muted">${escapeHtml(meta.organizationName || "")}${meta.organizationName ? " · " : ""}${escapeHtml(meta.branchName || "All branches")} · ${escapeHtml(period)}${meta.personName ? ` · ${escapeHtml(meta.personName)}` : ""}</p>
+    <table><tbody>${rowsHtml}</tbody></table>
+    ${peopleRows ? `<h2>Intermediaries</h2><table>
+      <thead><tr><th>Intermediary</th><th>Retail sales</th><th>Earnings</th><th>Amount due</th><th>Stock held</th></tr></thead>
+      <tbody>${peopleRows}</tbody></table>` : ""}
+    <p class="muted">Report generated ${escapeHtml(meta.printedAt)} by ${escapeHtml(meta.userName || "—")}</p>
+    </body></html>`;
+
+  return printHtmlDocument(html, {
+    jobType: "end_of_day",
+    documentId: meta.fromDate,
+    windowFeatures: "width=860,height=1100",
+  });
+}
+
+function IntermediaryEodView({ rows, totals, person, isSelf }) {
+  const source = person ?? totals ?? {};
+  const people = rows.filter(
+    (row) =>
+      Number(row.sales_count ?? 0) > 0 ||
+      Number(row.period_remittances ?? 0) > 0 ||
+      Math.abs(Number(row.amount_due ?? 0)) > 0.009 ||
+      Number(row.held_stock_value ?? 0) > 0.009 ||
+      Number(row.held_quantity ?? 0) > 0.009,
+  );
+  people.sort((a, b) => {
+    const sales = Number(b.retail_sales_total ?? 0) - Number(a.retail_sales_total ?? 0);
+    if (sales !== 0) return sales;
+    return String(a.full_name || a.username || "").localeCompare(
+      String(b.full_name || b.username || ""),
+    );
+  });
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total sales" value={formatTillKes(source.retail_sales_total)} />
+        <StatCard label="Intermediary gain" value={formatTillKes(source.intermediary_earnings)} />
+        <StatCard label="Owed to shop" value={formatTillKes(source.amount_due)} />
+        <StatCard label="Profit from intermediaries" value={formatTillKes(source.wholesaler_gross_profit)} />
+      </div>
+
+      {person ? (
+        <Panel title={person.full_name || person.username || "Intermediary"}>
+          <div className="divide-y divide-[var(--theme-border)]">
+            <SummaryRow label="Sales" value={person.sales_count ?? 0} />
+            <SummaryRow label="At intermediary price" value={formatTillKes(person.intermediary_wholesale_total)} />
+            <SummaryRow label="Paid to the shop" value={formatTillKes(person.period_remittances)} />
+            {!isSelf ? (
+              <SummaryRow label="Wholesaler gross profit" value={formatTillKes(person.wholesaler_gross_profit)} />
+            ) : null}
+            <SummaryRow label="Paid to the shop in total" value={formatTillKes(person.lifetime_remittances)} />
+            <SummaryRow label="Stock lines still held" value={person.held_lines ?? 0} />
+            <SummaryRow label={isSelf ? "Current stock you hold" : "Current stock they hold"} value={formatTillKes(person.held_stock_value)} />
+          </div>
+        </Panel>
+      ) : (
+        <Panel title="Intermediaries">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead>
+                <tr className="theme-subtext border-b border-[var(--theme-border)] text-xs">
+                  <th className="pb-2 pr-3">Intermediary</th>
+                  <th className="pb-2 pr-3 text-right">Retail sales</th>
+                  <th className="pb-2 pr-3 text-right">Earnings</th>
+                  <th className="pb-2 pr-3 text-right">Wholesaler gross profit</th>
+                  <th className="pb-2 pr-3 text-right">Paid to shop</th>
+                  <th className="pb-2 pr-3 text-right">Amount due</th>
+                  <th className="pb-2 text-right">Stock held</th>
+                </tr>
+              </thead>
+              <tbody>
+                {people.map((row) => (
+                  <tr key={row.user_id} className="border-b border-[var(--theme-border)] last:border-0">
+                    <td className="py-2 pr-3 font-medium">{row.full_name || row.username || `User #${row.user_id}`}</td>
+                    <td className="py-2 pr-3 text-right">{formatTillKes(row.retail_sales_total)}</td>
+                    <td className="py-2 pr-3 text-right">{formatTillKes(row.intermediary_earnings)}</td>
+                    <td className="py-2 pr-3 text-right">{formatTillKes(row.wholesaler_gross_profit)}</td>
+                    <td className="py-2 pr-3 text-right">{formatTillKes(row.period_remittances)}</td>
+                    <td className="py-2 pr-3 text-right">{formatTillKes(row.amount_due)}</td>
+                    <td className="py-2 text-right">{formatTillKes(row.held_stock_value)}</td>
+                  </tr>
+                ))}
+                {people.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-6 text-center theme-subtext">
+                      No intermediary sales, payments, or held stock for this period.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+    </div>
+  );
+}
+
 export function EndOfDayReportScreen({
   apiPath = "/reports/eod-report",
   breadcrumbLabel = "End of Day Sales",
@@ -781,17 +1001,36 @@ export function EndOfDayReportScreen({
   transactionsHint = "All transactions",
   showHospitalityMetrics = false,
 }) {
-  const { user, capabilities, organization } = useAuth();
+  const { user, capabilities, organization, hasPermission, isOrgAdmin } = useAuth();
   const terminology = businessTerminology(capabilities);
   const { showBranchFilter, isOrgWide, globalBranchId } = useBranchScope();
   const { isActive } = useTabPaneActive();
   const organizationId = user?.organization_id ?? capabilities?.organization_id;
+  const organizationAdmin = Boolean(isOrgAdmin?.());
+  const salesRepStockEnabled = Boolean(
+    apiPath === "/reports/eod-report" &&
+      !showHospitalityMetrics &&
+      capabilities?.module_settings?.sales?.sales_rep_stock_enabled,
+  );
+  const canManageAllocations =
+    organizationAdmin || Boolean(hasPermission?.("inventory.manage"));
+  const roleName = capabilities?.role_name ?? user?.role_name;
+  const ownIntermediary =
+    salesRepStockEnabled &&
+    !organizationAdmin &&
+    (Boolean(
+      hasPermission?.(
+        "intermediary_stock.my_intermediary_sales_card.view",
+      ),
+    ) ||
+      isCashierOrIntermediaryRole(roleName));
   const requireTillFloat = isTillFloatWorkflowEnabled(capabilities?.module_settings);
   const showTillPanels = !hideTillPanels && requireTillFloat;
   const discountsEnabled = areSalesDiscountsEnabled(capabilities?.module_settings);
 
   const [branches, setBranches] = useState([]);
   const [cashierOptions, setCashierOptions] = useState([]);
+  const [cashierOptionsError, setCashierOptionsError] = useState("");
   const [branchId, setBranchId] = useState("");
   const branchFilterManuallyChanged = useRef(false);
   const previousGlobalBranchId = useRef(globalBranchId);
@@ -808,8 +1047,19 @@ export function EndOfDayReportScreen({
   const [appliedSaleMonth, setAppliedSaleMonth] = useState(() => todayIsoDate().slice(0, 7));
   const [appliedReportMode, setAppliedReportMode] = useState("daily");
   const [report, setReport] = useState(null);
+  const [settlement, setSettlement] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const selectedCashier = cashierOptions.find((option) => option.value === cashierId);
+  const intermediaryEodMode = resolveIntermediaryEodMode({
+    featureEnabled: salesRepStockEnabled,
+    isOrgAdmin: organizationAdmin,
+    cashierId,
+    isIntermediary: selectedCashier?.isIntermediary,
+  });
+  const settlementUserId = ownIntermediary
+    ? user?.id
+    : cashierId || (!organizationAdmin && !canManageAllocations ? user?.id : "");
 
   // Paint filters/title immediately; report data can fill in under local loading UI.
   usePageNavigationReady(true);
@@ -856,9 +1106,31 @@ export function EndOfDayReportScreen({
   useEffect(() => {
     if (!organizationId) return;
     let cancelled = false;
+    if (salesRepStockEnabled) {
+      fetchEodCashierOptions(branchId)
+        .then((rows) => {
+          if (cancelled) return;
+          setCashierOptions(rows);
+          setCashierOptionsError("");
+        })
+        .catch((loadError) => {
+          if (cancelled) return;
+          setCashierOptions([]);
+          setCashierOptionsError(
+            loadError instanceof ApiError
+              ? loadError.message
+              : "Could not load cashier and intermediary roles.",
+          );
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+
     fetchSalesCapableUsersCached(organizationId)
       .then((list) => {
         if (cancelled) return;
+        setCashierOptionsError("");
         const rows = filterByOrganization(list ?? [], organizationId).filter(
           (u) => u.is_active !== false,
         );
@@ -871,13 +1143,20 @@ export function EndOfDayReportScreen({
             .sort((a, b) => a.label.localeCompare(b.label)),
         );
       })
-      .catch(() => {
-        if (!cancelled) setCashierOptions([]);
+      .catch((loadError) => {
+        if (!cancelled) {
+          setCashierOptions([]);
+          setCashierOptionsError(
+            loadError instanceof ApiError
+              ? loadError.message
+              : "Could not load sales users.",
+          );
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [organizationId]);
+  }, [branchId, organizationId, salesRepStockEnabled]);
 
   // Anyone who sold in the loaded report must appear in the filter — even if their
   // role later lost create permissions (common for Hotel POS cashiers).
@@ -894,6 +1173,8 @@ export function EndOfDayReportScreen({
         byId.set(id, {
           value: id,
           label: String(row.cashier ?? "").trim() || `User #${id}`,
+          isIntermediary: false,
+          roleName: "",
         });
         changed = true;
       }
@@ -906,6 +1187,31 @@ export function EndOfDayReportScreen({
     setLoading(true);
     setError(null);
     try {
+      if (intermediaryEodMode) {
+        const fromDate =
+          appliedReportMode === "monthly"
+            ? `${appliedSaleMonth}-01`
+            : appliedSaleDate;
+        let toDate = fromDate;
+        if (appliedReportMode === "monthly") {
+          const [year, month] = appliedSaleMonth.split("-").map(Number);
+          toDate = `${appliedSaleMonth}-${String(new Date(year, month, 0).getDate()).padStart(2, "0")}`;
+        }
+        const params = {
+          from_date: fromDate,
+          to_date: toDate,
+        };
+        if (debouncedBranchId) params.branch_id = debouncedBranchId;
+        if (settlementUserId) params.user_id = settlementUserId;
+        const data = await apiRequest(
+          "/sales/rep-stock-allocations/settlement-summary",
+          { searchParams: params, loading: false },
+        );
+        setSettlement(data);
+        setReport(null);
+        return;
+      }
+
       const params = {};
       if (appliedReportMode === "monthly") {
         params.sale_month = appliedSaleMonth;
@@ -917,20 +1223,24 @@ export function EndOfDayReportScreen({
       if (debouncedFloatSessionId) params.float_session_id = debouncedFloatSessionId;
       const data = await apiRequest(apiPath, { searchParams: params, loading: false });
       setReport(data);
+      setSettlement(null);
     } catch (e) {
       setReport(null);
+      setSettlement(null);
       setError(e instanceof ApiError ? e.message : "Failed to load end-of-day report");
     } finally {
       setLoading(false);
     }
   }, [
     apiPath,
+    intermediaryEodMode,
+    appliedReportMode,
     appliedSaleDate,
     appliedSaleMonth,
-    appliedReportMode,
     debouncedBranchId,
     debouncedCashierId,
     debouncedFloatSessionId,
+    settlementUserId,
   ]);
 
   useEffect(() => {
@@ -970,9 +1280,12 @@ export function EndOfDayReportScreen({
   );
   const branchName =
     report?.branch_name ?? branches.find((b) => String(b.id) === branchId)?.branch_name ?? "All branches";
-  const cashierName =
-    report?.cashier_name ??
-    (cashierId ? cashierOptions.find((c) => c.value === cashierId)?.label : null);
+  const cashierName = report?.cashier_name ?? selectedCashier?.label ?? null;
+  const focusedSettlementPerson = settlementUserId
+    ? (settlement?.data ?? []).find(
+        (row) => String(row.user_id) === String(settlementUserId),
+      ) ?? null
+    : null;
 
   const sessionOptions = useMemo(() => {
     const rows = report?.sessions ?? report?.tills ?? [];
@@ -1117,11 +1430,40 @@ export function EndOfDayReportScreen({
     report?.float_breakdown_total ?? summary.opening_float ?? 0;
 
   const isMonthly = appliedReportMode === "monthly" || report?.report_mode === "monthly";
-  const periodStart = report?.period_start ?? (isMonthly ? `${appliedSaleMonth}-01` : appliedSaleDate);
-  const periodEnd = report?.period_end ?? appliedSaleDate;
+  const monthEnd = (() => {
+    const [year, month] = appliedSaleMonth.split("-").map(Number);
+    return `${appliedSaleMonth}-${String(new Date(year, month, 0).getDate()).padStart(2, "0")}`;
+  })();
+  const periodStart =
+    report?.period_start ??
+    settlement?.period?.from_date ??
+    (isMonthly ? `${appliedSaleMonth}-01` : appliedSaleDate);
+  const periodEnd =
+    report?.period_end ??
+    settlement?.period?.to_date ??
+    (isMonthly ? monthEnd : appliedSaleDate);
   const expensesHref = buildExpensesHref({ fromDate: periodStart, toDate: periodEnd });
 
   const handleEodPrint = useCallback(() => {
+    if (intermediaryEodMode) {
+      if (!settlement) return;
+      void printIntermediaryEodReport(settlement, {
+        person: focusedSettlementPerson,
+        isSelf: ownIntermediary,
+        personName:
+          focusedSettlementPerson?.full_name ||
+          focusedSettlementPerson?.username ||
+          cashierName ||
+          (ownIntermediary ? user?.full_name ?? user?.username : ""),
+        organizationName: organization?.org_name ?? organization?.name ?? "",
+        branchName,
+        fromDate: periodStart,
+        toDate: periodEnd,
+        userName: user?.full_name ?? user?.username,
+        printedAt: formatAppDateTime(new Date()),
+      });
+      return;
+    }
     if (!report) return;
     const periodLabel = isMonthly
       ? `${formatReportDate(periodStart)} – ${formatReportDate(periodEnd)}`
@@ -1164,17 +1506,21 @@ export function EndOfDayReportScreen({
     expectedNetSales,
     grossSalesExVat,
     isMonthly,
+    intermediaryEodMode,
+    settlement,
+    focusedSettlementPerson,
+    ownIntermediary,
+    organization?.org_name,
     netSalesExVat,
     organization?.name,
-    organization?.org_name,
     paymentLines,
-    periodEnd,
-    periodStart,
     report,
     showTillPanels,
     appliedSaleDate,
     selectedSessionLabel,
     showCashVariance,
+    periodStart,
+    periodEnd,
     user?.full_name,
     user?.username,
   ]);
@@ -1189,22 +1535,36 @@ export function EndOfDayReportScreen({
             <span className="text-[var(--theme-text-muted)]">{breadcrumbLabel}</span>
           </p>
           <h1 className="theme-heading mt-1 text-2xl font-semibold">
-            {isMonthly ? monthlyTitle : dailyTitle}
+            {intermediaryEodMode
+              ? ownIntermediary
+                ? "My Intermediary End of Day"
+                : "Intermediary End of Day"
+              : isMonthly
+                ? monthlyTitle
+                : dailyTitle}
           </h1>
           <p className="theme-subtext mt-1 text-sm">
             {branchName} ·{" "}
             {isMonthly
               ? `${formatReportDate(periodStart)} – ${formatReportDate(periodEnd)}`
               : formatReportDate(appliedSaleDate)}
-            {cashierName ? ` · ${cashierName}` : ` · ${terminology.allSalesPeople}`}
-            {selectedSessionLabel ? ` · ${selectedSessionLabel}` : ""}
+            {intermediaryEodMode
+              ? ` · ${
+                  focusedSettlementPerson?.full_name ||
+                  focusedSettlementPerson?.username ||
+                  (organizationAdmin ? "All intermediaries" : cashierName || "Intermediary settlement")
+                }`
+              : cashierName
+                ? ` · ${cashierName}`
+                : ` · ${terminology.allSalesPeople}`}
+            {!intermediaryEodMode && selectedSessionLabel ? ` · ${selectedSessionLabel}` : ""}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleEodPrint}
-            disabled={loading || !report}
+            disabled={loading || (intermediaryEodMode ? !settlement : !report)}
             className={SECONDARY_BTN_CLASS}
           >
             Print / PDF
@@ -1266,6 +1626,7 @@ export function EndOfDayReportScreen({
             />
           </div>
           ) : null}
+          {!salesRepStockEnabled || (canManageAllocations && !ownIntermediary) ? (
           <div>
           <label className="theme-subtext mb-1 block text-xs font-medium">
             {terminology.salesPersonFilter}
@@ -1277,12 +1638,25 @@ export function EndOfDayReportScreen({
                 setFloatSessionId("");
               }}
               options={[
-                { value: "", label: terminology.allSalesPeople },
-                ...cashierOptions,
+                {
+                  value: "",
+                  label: intermediaryEodMode
+                    ? "All intermediaries"
+                    : terminology.allSalesPeople,
+                },
+                ...cashierOptions.map((option) => ({
+                  value: option.value,
+                  label: option.roleName
+                    ? `${option.label} · ${option.roleName}`
+                    : option.isIntermediary
+                      ? `${option.label} · Intermediary`
+                      : option.label,
+                })),
               ]}
             />
           </div>
-        {showTillPanels ? (
+          ) : null}
+        {showTillPanels && !intermediaryEodMode ? (
             <div>
               <label className="theme-subtext mb-1 block text-xs font-medium">Till session</label>
               <FilterSelect
@@ -1300,12 +1674,31 @@ export function EndOfDayReportScreen({
           </button>
       </FilterToolbar>
 
+      {cashierOptionsError ? (
+        <p role="alert" className="theme-alert-error mb-4 rounded-lg px-4 py-3 text-sm">
+          {cashierOptionsError}
+        </p>
+      ) : null}
+
       {error ? (
         <p className="theme-alert-error mb-4 rounded-lg px-4 py-3 text-sm">{error}</p>
       ) : null}
 
       {loading ? (
         <p className="theme-subtext text-sm">Loading end-of-day report…</p>
+      ) : intermediaryEodMode ? (
+        settlement ? (
+          <IntermediaryEodView
+            rows={settlement.data ?? []}
+            totals={settlement.totals ?? {}}
+            person={focusedSettlementPerson}
+            isSelf={ownIntermediary}
+          />
+        ) : (
+          <p className={`${EMPTY_STATE_CLASS} border-dashed`}>
+            No intermediary settlement data for the selected period.
+          </p>
+        )
       ) : !report ? (
         <p className={`${EMPTY_STATE_CLASS} border-dashed`}>
           No report data for the selected date.

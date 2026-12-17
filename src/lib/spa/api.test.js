@@ -14,6 +14,14 @@ import {
   saveSpaResource,
   saveSpaService,
   saveSpaAppointment,
+  fetchSpaStaffSchedule,
+  saveSpaStaffSchedule,
+  reorderSpaQueue,
+  createSpaPackage,
+  fetchSpaPayrollHistory,
+  fetchSpaPayrollHistoryDetail,
+  fetchSpaPayroll,
+  recordSpaPayout,
   updateSpaAppointmentStatus,
 } from "@/lib/spa/api";
 
@@ -127,6 +135,88 @@ describe("Spa API adapters", () => {
   it("rejects malformed identifiers instead of sending invalid requests", async () => {
     await expect(saveSpaAppointment({ serviceId: "sv1" })).rejects.toThrow("Select a valid service.");
     expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it("requires a complete seven-day schedule before saving", async () => {
+    await expect(saveSpaStaffSchedule("12", [
+      { day_of_week: 0, is_working: false },
+    ])).rejects.toThrow("one working-hours entry for each day");
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it("uses the mobile Spa schedule, queue, package, and payroll contracts", async () => {
+    apiRequest
+      .mockResolvedValueOnce({ data: { configured: true, schedule: [{ day_of_week: 1 }] } })
+      .mockResolvedValueOnce({ data: { configured: true, schedule: [] } })
+      .mockResolvedValueOnce({ data: [{ id: 8 }] })
+      .mockResolvedValueOnce({ data: { id: 4, customer_num: 22, name: "Massage x4", total: 4, remaining: 4, price: 6000 } })
+      .mockResolvedValueOnce({ data: [{ id: 15 }], last_page: 2 })
+      .mockResolvedValueOnce({ data: { run: { id: 15 }, lines: [] } })
+      .mockResolvedValueOnce({ data: { id: 3, amount: 500, kind: "commission" } })
+      .mockResolvedValueOnce({ data: { period: "2026-12", staff: [{ id: 12, commission_due: 500 }] } });
+
+    await expect(fetchSpaStaffSchedule("12")).resolves.toEqual({
+      configured: true,
+      days: [{ day_of_week: 1 }],
+    });
+    await saveSpaStaffSchedule("12", Array.from({ length: 7 }, (_, day) => ({
+      day_of_week: day,
+      is_working: day === 1,
+      start_time: day === 1 ? "09:00" : null,
+      end_time: day === 1 ? "17:00" : null,
+      break_start: "",
+      break_end: "",
+    })));
+    await reorderSpaQueue(["8"]);
+    await createSpaPackage({ clientId: "22", name: "Massage x4", total: 4, price: 6000 });
+    await expect(fetchSpaPayrollHistory({ page: 2 })).resolves.toMatchObject({
+      data: [{ id: 15 }],
+      last_page: 2,
+    });
+    await expect(fetchSpaPayrollHistoryDetail("15")).resolves.toEqual({
+      run: { id: 15 },
+      lines: [],
+    });
+    await recordSpaPayout({
+      staffId: "12",
+      period: "2026-12",
+      kind: "commission",
+      amount: 500,
+    });
+    await expect(fetchSpaPayroll("2026-12")).resolves.toMatchObject({
+      period: "2026-12",
+      staff: [{ id: 12, commission_due: 500 }],
+    });
+
+    expect(apiRequest).toHaveBeenNthCalledWith(2, "/spa/staff/12/schedule", {
+      method: "PUT",
+      body: {
+        schedule: [
+          { day_of_week: 0, is_working: false, start_time: null, end_time: null, break_start: null, break_end: null },
+          { day_of_week: 1, is_working: true, start_time: "09:00", end_time: "17:00", break_start: null, break_end: null },
+          { day_of_week: 2, is_working: false, start_time: null, end_time: null, break_start: null, break_end: null },
+          { day_of_week: 3, is_working: false, start_time: null, end_time: null, break_start: null, break_end: null },
+          { day_of_week: 4, is_working: false, start_time: null, end_time: null, break_start: null, break_end: null },
+          { day_of_week: 5, is_working: false, start_time: null, end_time: null, break_start: null, break_end: null },
+          { day_of_week: 6, is_working: false, start_time: null, end_time: null, break_start: null, break_end: null },
+        ],
+      },
+    });
+    expect(apiRequest).toHaveBeenNthCalledWith(3, "/spa/queue/reorder", {
+      method: "POST",
+      body: { order: [8] },
+    });
+    expect(apiRequest).toHaveBeenNthCalledWith(4, "/spa/packages", {
+      method: "POST",
+      body: { customer_num: 22, name: "Massage x4", sessions: 4, price: 6000 },
+    });
+    expect(apiRequest).toHaveBeenNthCalledWith(5, "/spa/payroll/history?page=2&per_page=25");
+    expect(apiRequest).toHaveBeenNthCalledWith(6, "/spa/payroll/history/15");
+    expect(apiRequest).toHaveBeenNthCalledWith(7, "/spa/payroll/payouts", {
+      method: "POST",
+      body: { staff_id: 12, period: "2026-12", kind: "commission", amount: 500 },
+    });
+    expect(apiRequest).toHaveBeenNthCalledWith(8, "/spa/payroll?period=2026-12");
   });
 
   it("only fetches datasets allowed by the role's SPA permissions", async () => {

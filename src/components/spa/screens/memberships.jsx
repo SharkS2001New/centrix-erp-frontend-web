@@ -1,15 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { toast } from "@/lib/toast";
-import { datePart, todayISO } from "@/lib/spa/format";
+import { datePart, ksh, todayISO } from "@/lib/spa/format";
 import { useSpa } from "@/lib/spa/store";
 import { Badge, Button, Card, Field, PageHeader, SpaSelect, inputClass } from "@/components/spa/ui";
 
 export function MembershipsScreen() {
   const spa = useSpa();
   const [membership, setMembership] = useState({ clientId: "", name: "", expires: "" });
-  const [packageForm, setPackageForm] = useState({ clientId: "", name: "", total: 4 });
+  const [packageForm, setPackageForm] = useState({ clientId: "", name: "", total: 4, price: "" });
   const clientOptions = spa.clients.map((client) => ({ value: client.id, label: client.name }));
 
   function addMembership(event) {
@@ -31,7 +32,7 @@ export function MembershipsScreen() {
       return;
     }
     toast.success("Session package issued.");
-    setPackageForm({ clientId: "", name: "", total: 4 });
+    setPackageForm({ clientId: "", name: "", total: 4, price: "" });
   }
 
   return (
@@ -65,6 +66,9 @@ export function MembershipsScreen() {
               </Field>
               <Field label="Sessions">
                 <input className={inputClass} type="number" min="1" step="1" required value={packageForm.total} onChange={(event) => setPackageForm({ ...packageForm, total: event.target.value })} />
+              </Field>
+              <Field label="Price (KSh)">
+                <input className={inputClass} type="number" min="0" step="0.01" required value={packageForm.price} onChange={(event) => setPackageForm({ ...packageForm, price: event.target.value })} />
               </Field>
               <Button type="submit" disabled={clientOptions.length === 0}>Issue package</Button>
             </form>
@@ -106,9 +110,16 @@ export function MembershipsScreen() {
                   <li key={item.id} className="flex items-center justify-between gap-3 py-3">
                     <div>
                       <p className="theme-heading text-sm font-medium">{item.name}</p>
-                      <p className="theme-subtext text-xs">{client?.name || "Client removed"} · {remaining} of {item.total} sessions left</p>
+                      <p className="theme-subtext text-xs">{client?.name || "Client removed"} · {remaining} of {item.total} sessions left · {ksh(item.price)}</p>
                     </div>
-                    <Button type="button" variant="ghost" disabled={remaining === 0} onClick={() => { const error = spa.usePackage(item.id); if (error) toast.error(error); else toast.success("One session redeemed."); }}>Use session</Button>
+                    {remaining > 0 ? (
+                      <Link
+                        className="rounded-xl px-3 py-2 text-sm font-medium text-[var(--theme-accent-text)]"
+                        href={`/spa/pos?${new URLSearchParams({ client: item.clientId, package: item.id })}`}
+                      >
+                        Redeem in POS
+                      </Link>
+                    ) : <span className="theme-subtext text-xs">No sessions left</span>}
                   </li>
                 );
               })}

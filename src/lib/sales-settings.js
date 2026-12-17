@@ -1691,8 +1691,11 @@ export function getPosSalesConfig(moduleSettings, options = {}) {
   const allowShop = Boolean(sales.allow_sell_from_shop);
   const allowStore = Boolean(sales.allow_sell_from_store);
   const retailShopWholesaleStoreStock =
-    Boolean(sales.enable_retail_pricing) && Boolean(sales.retail_shop_wholesale_store_stock);
-  const enableRetailPricing = Boolean(sales.enable_retail_pricing);
+    Boolean(sales.enable_retail_pricing || sales.enable_retail_package_selling) &&
+    Boolean(sales.retail_shop_wholesale_store_stock);
+  const enableRetailPricing = Boolean(
+    sales.enable_retail_pricing || sales.enable_retail_package_selling,
+  );
   const standalone = Boolean(options.standalone);
   const showCheckoutOnCreate = standalone
     ? resolveShowPosCheckoutOnCreate(moduleSettings)

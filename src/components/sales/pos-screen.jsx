@@ -131,6 +131,12 @@ import {
   shouldSubmitKraOnCheckout,
 } from "@/lib/finance-settings";
 import { isPosMpesaPaymentsEnabled } from "@/lib/platform-org-features";
+import {
+  resolveSellingPriceAdjustmentPolicy,
+  sellingPriceAdjustmentBounds,
+  sellingPriceAdjustmentError,
+  sellingPriceAdjustmentMultiplier,
+} from "@/lib/price-adjustment";
 import { useBlockingWait } from "@/lib/use-blocking-wait";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { usePageNavigationReady } from "@/lib/use-page-navigation-ready";
@@ -150,6 +156,8 @@ import {
   cartLineEntryQtyForBaseQty,
   cartLineNextBaseQty,
   cartLineRetailStockFlag,
+  applySalesRepPosBalances,
+  isSalesRepProductAllocated,
   posCartHasInsufficientStock,
   posLineRetailStockFlag,
   posLineStockLocation,
@@ -512,6 +520,34 @@ function isEmptyPosLineForm(lineForm) {
     String(lineForm.discount ?? "0") === "0" &&
     !lineForm.unit_price
   );
+}
+
+function scaleComputedPosPrice(computed, multiplier, cashRound = false) {
+  const factor = Number(multiplier);
+  if (!computed || !Number.isFinite(factor) || factor <= 0 || factor === 1) {
+    return computed;
+  }
+
+  const gross = Number(computed.lineAmountBeforeDiscount ?? 0) * factor;
+  const discount = Number(computed.discountApplied ?? 0);
+  const net = Math.max(0, gross - discount);
+  const lineAmount = cashRound
+    ? roundLightStoresAmount(net)
+    : Math.round(net * 100) / 100;
+  const baseQty = Number(computed.baseQty ?? 0);
+
+  return {
+    ...computed,
+    lineAmountBeforeDiscount: Math.round(gross * 100) / 100,
+    lineAmount,
+    displayUnitPrice:
+      Math.round(Number(computed.displayUnitPrice ?? 0) * factor * 10000) / 10000,
+    unitPricePerBase:
+      baseQty > 0
+        ? Math.round((net / baseQty) * 10000) / 10000
+        : Math.round(Number(computed.unitPricePerBase ?? 0) * factor * 10000) /
+          10000,
+  };
 }
 
 function isLocalCartLineId(id) {
@@ -1783,6 +1819,10 @@ export function PosScreen({ standalone = false }) {
   const allowEditLineDiscount = posSalesConfig.allowEditLineDiscount;
   const retailPackageSellingEnabled = posSalesConfig.enableRetailPackageSelling;
   const showCartLineType = posSalesConfig.enableRetailPricing;
+  const salesRepStockEnabled = Boolean(
+    capabilities?.module_settings?.sales?.sales_rep_stock_enabled,
+  );
+  const salesRepStockIsOrgAdmin = Boolean(isOrgAdmin?.() || user?.is_super_admin);
   const productMixturesEnabled = Boolean(
     capabilities?.module_settings?.sales?.enable_product_mixtures,
   );
@@ -1815,7 +1855,28 @@ export function PosScreen({ standalone = false }) {
   }, [mpesaStkPlatformEnabled, posSalesConfig.payment]);
   const enableMpesaOnPos =
     mpesaStkPlatformEnabled && Boolean(checkoutPaymentConfig?.enableMpesaAmount);
-  const allowEditUnitPrice = posSalesConfig.allowEditUnitPrice;
+  const sellingPriceAdjustmentPolicy = useMemo(
+    () => resolveSellingPriceAdjustmentPolicy(capabilities),
+    [capabilities],
+  );
+  const canUpdateSellingPrice = Boolean(
+    user?.is_admin ||
+      user?.is_super_admin ||
+      isOrgAdmin?.() ||
+      hasPermission?.("centrix_as_mobile.sales_price.update"),
+  );
+  const sellingPriceAdjustmentMode = Boolean(
+    !standalone &&
+      posSalesConfig.allowEditUnitPrice &&
+      sellingPriceAdjustmentPolicy.enabled &&
+      canUpdateSellingPrice,
+  );
+  const allowEditUnitPrice = Boolean(
+    posSalesConfig.allowEditUnitPrice &&
+      (standalone ||
+        !sellingPriceAdjustmentPolicy.enabled ||
+        canUpdateSellingPrice),
+  );
   const enableBarcodeScanner = posSalesConfig.enableBarcodeScanner;
   const allowNegativeStock = posSalesConfig.allowNegativeStock;
   const addRouteMarkupPrices = posSalesConfig.addRouteMarkupPrices;
@@ -2625,6 +2686,150 @@ export function PosScreen({ standalone = false }) {
   const [lineBusy, setLineBusy] = useState(false);
   const [cartLineSaveFailed, setCartLineSaveFailed] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
+  const [salesRepPosBalances, setSalesRepPosBalances] = useState(() => new Map());
+  const [salesRepPosBalancesReady, setSalesRepPosBalancesReady] = useState(false);
+  const [salesRepStockRefreshKey, setSalesRepStockRefreshKey] = useState(0);
+  const salesRepPosStockErrorRef = useRef("");
+  const salesRepPosStock = useMemo(
+    () => ({
+      enabled: salesRepStockEnabled,
+      isOrgAdmin: salesRepStockIsOrgAdmin,
+      ready: salesRepPosBalancesReady,
+      balances: salesRepPosBalances,
+    }),
+    [
+      salesRepStockEnabled,
+      salesRepStockIsOrgAdmin,
+      salesRepPosBalancesReady,
+      salesRepPosBalances,
+    ],
+  );
+
+  useEffect(() => {
+    if (!salesRepStockEnabled) {
+      setSalesRepPosBalances(new Map());
+      setSalesRepPosBalancesReady(true);
+      salesRepPosStockErrorRef.current = "";
+      return undefined;
+    }
+
+    const branchId = orderBranchIdValue ?? user?.branch_id ?? null;
+    if (!branchId) {
+      setSalesRepPosBalances(new Map());
+      setSalesRepPosBalancesReady(false);
+      setSearchResults([]);
+      setSelectedProduct(null);
+      salesRepPosStockErrorRef.current =
+        "Select a branch to verify distributed stock before selling.";
+      setStatusMessage(salesRepPosStockErrorRef.current);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    let active = true;
+    setSalesRepPosBalances(new Map());
+    setSalesRepPosBalancesReady(false);
+    setSearchResults([]);
+    setSelectedProduct(null);
+
+    async function loadSalesRepPosBalances() {
+      try {
+        const balances = new Map();
+        let page = 1;
+        let lastPage = 1;
+        do {
+          const response = await apiRequest("/sales/rep-stock-allocations/pos-balances", {
+            searchParams: { branch_id: branchId, page, per_page: 200 },
+            signal: controller.signal,
+            loading: false,
+            reportIssues: false,
+          });
+          if (!Array.isArray(response?.data)) {
+            throw new Error("The distributed stock response was invalid.");
+          }
+          for (const row of response.data) {
+            const code = String(row?.product_code ?? "").trim().toLowerCase();
+            const location = String(row?.stock_location ?? "").trim().toLowerCase();
+            const quantity = Number(row?.remaining_quantity);
+            if (
+              !code ||
+              !["shop", "store"].includes(location) ||
+              !Number.isFinite(quantity) ||
+              quantity < 0
+            ) {
+              throw new Error("The distributed stock response contained invalid balances.");
+            }
+            const key = `${code}|${location}`;
+            balances.set(key, (balances.get(key) ?? 0) + quantity);
+          }
+          const responseLastPage = Number(response.last_page ?? 1);
+          if (!Number.isInteger(responseLastPage) || responseLastPage < 1) {
+            throw new Error("The distributed stock pagination response was invalid.");
+          }
+          lastPage = responseLastPage;
+          page += 1;
+        } while (page <= lastPage && active);
+
+        if (!active) return;
+        setSalesRepPosBalances(balances);
+        setSalesRepPosBalancesReady(true);
+        const previousError = salesRepPosStockErrorRef.current;
+        salesRepPosStockErrorRef.current = "";
+        if (previousError) {
+          setStatusMessage((current) => current === previousError ? null : current);
+        }
+      } catch (error) {
+        if (!active || controller.signal.aborted) return;
+        const message = error instanceof Error
+          ? error.message
+          : "Could not verify distributed stock.";
+        salesRepPosStockErrorRef.current = message;
+        setStatusMessage(message);
+      }
+    }
+
+    void loadSalesRepPosBalances();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [
+    salesRepStockEnabled,
+    orderBranchIdValue,
+    user?.branch_id,
+    salesRepStockRefreshKey,
+  ]);
+
+  const scopeSalesRepPosProducts = useCallback(
+    (products) => {
+      if (!salesRepStockEnabled) return sellableSearchResults(products);
+      if (!salesRepPosBalancesReady) return [];
+      const configuredLocations = ["shop", "store"].filter((location) =>
+        location === "shop" ? posSalesConfig.allowShop : posSalesConfig.allowStore,
+      );
+      const locations = configuredLocations.length
+        ? configuredLocations
+        : [posLineStockLocation(sellFromShop, posSalesConfig, false)];
+      const sellable = sellableSearchResults(products).filter(
+        (product) =>
+          salesRepStockIsOrgAdmin ||
+          isSalesRepProductAllocated(product, salesRepPosBalances, locations),
+      );
+      return sellable.map((product) =>
+        applySalesRepPosBalances(product, salesRepPosBalances, {
+          isOrgAdmin: salesRepStockIsOrgAdmin,
+        }),
+      );
+    },
+    [
+      salesRepStockEnabled,
+      salesRepPosBalancesReady,
+      salesRepStockIsOrgAdmin,
+      salesRepPosBalances,
+      posSalesConfig,
+      sellFromShop,
+    ],
+  );
   /** Shown while copying cart between online server ↔ local offline storage. */
   const [cartBridgeStatus, setCartBridgeStatus] = useState(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
@@ -2654,6 +2859,11 @@ export function PosScreen({ standalone = false }) {
   const kraCheckoutRetryRef = useRef(null);
   const [completedSale, setCompletedSale] = useState(null);
   const completedSaleRef = useRef(null);
+  useEffect(() => {
+    if (salesRepStockEnabled && completedSale?.id) {
+      setSalesRepStockRefreshKey((current) => current + 1);
+    }
+  }, [salesRepStockEnabled, completedSale?.id]);
   /** Sale loaded for POS order edit — used for Reprint receipt while revising. */
   const [editSourceSale, setEditSourceSale] = useState(null);
   /** True only after the cashier intentionally opened a previous receipt for edit. */
@@ -6317,7 +6527,7 @@ export function PosScreen({ standalone = false }) {
       /** Offline/index search is already ranked — paint fast from memory; stock is background. */
       const paintFromOffline = async () => {
         const local = await searchOffline(trimmed, rankOpts.limit);
-        const stamped = sellableSearchResults(
+        const stamped = scopeSalesRepPosProducts(
           local.map((p) => {
             const enriched = enrichProductForLpo(p, uomMap, vatMap);
             const code = enriched?.product_code;
@@ -6354,7 +6564,7 @@ export function PosScreen({ standalone = false }) {
 
       const applyRemoteMerge = (remoteRaw) => {
         if (seq !== searchSeq.current || abort.signal.aborted) return;
-        const remote = sellableSearchResults(
+        const remote = scopeSalesRepPosProducts(
           (remoteRaw ?? []).map((p) => {
             const enriched = enrichProductForLpo(p, uomMap, vatMap);
             const code = enriched?.product_code;
@@ -6507,6 +6717,7 @@ export function PosScreen({ standalone = false }) {
       vatById,
       productBranchParams,
       ensureRetailPackages,
+      scopeSalesRepPosProducts,
       standalone,
       offlineMode,
       searchOffline,
@@ -7065,6 +7276,7 @@ export function PosScreen({ standalone = false }) {
     editingRef = null,
     discount = 0,
     override = null,
+    priceAdjustmentMultiplier = 1,
     successMessage,
     clearEntry = true,
     unlockUiEarly = false,
@@ -7091,6 +7303,12 @@ export function PosScreen({ standalone = false }) {
     }
     const retailPackage = getRetailPackage(product.product_code);
     let finalComputed = computed;
+    let finalPriceAdjustmentMultiplier =
+      sellingPriceAdjustmentMode &&
+      Number.isFinite(Number(priceAdjustmentMultiplier)) &&
+      Number(priceAdjustmentMultiplier) > 0
+        ? Number(priceAdjustmentMultiplier)
+        : 1;
     const intendedEdit = editingId != null || editingRef != null;
     const mergeEntryQuantity = (target, newBaseQty) => {
       if (
@@ -7221,6 +7439,7 @@ export function PosScreen({ standalone = false }) {
     }
 
     if (resolvedMergeTarget && !editingId) {
+      finalPriceAdjustmentMultiplier = 1;
       const newBaseQty =
         (mergeQtyBeforePaint != null && Number.isFinite(mergeQtyBeforePaint)
           ? mergeQtyBeforePaint
@@ -7293,6 +7512,7 @@ export function PosScreen({ standalone = false }) {
       stockAsRetail,
       productByCode: productByCodeRef.current,
       excludeLineId: editingId ?? resolvedMergeTarget?.id ?? resolvedMergeTarget?.update_code,
+      salesRepStock: salesRepPosStock,
     });
     if (!stockCheck.ok) {
       setStatusMessage(
@@ -7343,6 +7563,9 @@ export function PosScreen({ standalone = false }) {
         allowDiscounts || discountApprovalActive ? finalComputed.discountApplied : 0,
       product_vat: lineProductVat(product, finalComputed.lineAmount),
       amount: finalComputed.lineAmount,
+      ...(finalPriceAdjustmentMultiplier !== 1
+        ? { price_adjustment_multiplier: finalPriceAdjustmentMultiplier }
+        : {}),
       ...(selectedSerialUnit?.id != null
         ? { serial_unit_id: Number(selectedSerialUnit.id) }
         : {}),
@@ -7480,6 +7703,7 @@ export function PosScreen({ standalone = false }) {
             ) ?? resolvedMergeTarget
           : resolvedMergeTarget;
       if (offlineMerge && !editingId && offlineMerge !== resolvedMergeTarget) {
+        finalPriceAdjustmentMultiplier = 1;
         mergeQtyBeforePaint = Number(offlineMerge.quantity ?? 0);
         const newBaseQty = mergeQtyBeforePaint + incrementBaseQty;
         const mergedEntryQty = mergeEntryQuantity(offlineMerge, newBaseQty);
@@ -7554,6 +7778,9 @@ export function PosScreen({ standalone = false }) {
         display_unit_price: finalComputed.displayUnitPrice,
         // Persist priced amount (aggregate + RPS markup), not unit×qty alone.
         amount: finalComputed.lineAmount,
+        ...(finalPriceAdjustmentMultiplier !== 1
+          ? { price_adjustment_multiplier: finalPriceAdjustmentMultiplier }
+          : {}),
         uom: finalComputed.uomLabel || product.package_name,
         unit_id: product.unit_id ?? product.uom?.id ?? null,
         unit: snapshotUomForPrint(product.uom ?? product.unit),
@@ -7667,6 +7894,9 @@ export function PosScreen({ standalone = false }) {
       // Always send the workspace line amount so hold/restore/checkout never
       // recompute from unit_price × quantity (tier / pack pricing).
       amount: finalComputed.lineAmount,
+      ...(finalPriceAdjustmentMultiplier !== 1
+        ? { price_adjustment_multiplier: finalPriceAdjustmentMultiplier }
+        : {}),
       ...(selectedSerialUnit?.id != null
         ? { serial_unit_id: Number(selectedSerialUnit.id) }
         : {}),
@@ -7778,6 +8008,8 @@ export function PosScreen({ standalone = false }) {
           mergeQtyBeforePaint == null &&
           !isServerPersistedCartLine(serverMergeTarget);
         if (!mergingOwnOptimisticPaint) {
+          finalPriceAdjustmentMultiplier = 1;
+          delete lineBody.price_adjustment_multiplier;
           // Always merge from the pre-paint qty — painted rows already include incrementBaseQty.
           const baseBefore =
             mergeQtyBeforePaint != null && Number.isFinite(mergeQtyBeforePaint)
@@ -7897,6 +8129,7 @@ export function PosScreen({ standalone = false }) {
           discount_given: 0,
           unit_price: grossPerBase,
           display_unit_price: finalComputed.displayUnitPrice,
+          amount: finalComputed.lineAmountBeforeDiscount,
           product_vat: lineProductVat(product, finalComputed.lineAmountBeforeDiscount),
         };
 
@@ -9003,6 +9236,7 @@ export function PosScreen({ standalone = false }) {
     discount = 0,
     override = null,
     retailQuantityUnit = null,
+    priceAdjustmentMultiplier = 1,
   ) {
     const activeCart = cartRef.current ?? cart;
     if (!line || !product || !activeCart?.id) return false;
@@ -9035,7 +9269,7 @@ export function PosScreen({ standalone = false }) {
     // Kamande 2 bag). F12 session alone used to reprice bags as kg/pieces.
     const lineIsRetail = cartLineRetailStockFlag(liveLine);
     const selectedRetailQuantityUnit = lineIsRetail ? retailQuantityUnit : null;
-    const computed = applyComputedPrice(
+    let computed = applyComputedPrice(
       product,
       entryQty,
       discount,
@@ -9045,6 +9279,13 @@ export function PosScreen({ standalone = false }) {
       liveLine.retail_measure_level ?? "full",
       selectedRetailQuantityUnit,
     );
+    if (sellingPriceAdjustmentMode && priceAdjustmentMultiplier !== 1) {
+      computed = scaleComputedPosPrice(
+        computed,
+        priceAdjustmentMultiplier,
+        enablePosCashRounding,
+      );
+    }
     if (computed.baseQty <= 0) {
       setStatusMessage("Enter a valid quantity.");
       return false;
@@ -9065,6 +9306,7 @@ export function PosScreen({ standalone = false }) {
       productByCode: productByCodeRef.current,
       // Pass the full line so client_line_id / reminted ids still exclude this row.
       excludeLineId: liveLine,
+      salesRepStock: salesRepPosStock,
     });
     if (!stockCheck.ok) {
       setStatusMessage(
@@ -9119,6 +9361,9 @@ export function PosScreen({ standalone = false }) {
         allowDiscounts || discountApprovalActive ? computed.discountApplied : 0,
       vat_rate: vatRateFromProduct(product),
       product_vat: lineProductVat(product, computed.lineAmount),
+      ...(sellingPriceAdjustmentMode && priceAdjustmentMultiplier !== 1
+        ? { price_adjustment_multiplier: priceAdjustmentMultiplier }
+        : {}),
       ...(isPreviousOrderEditSession(activeCart) ? { _draftEdit: true } : {}),
     };
 
@@ -9242,6 +9487,7 @@ export function PosScreen({ standalone = false }) {
         editingRef: lineRef,
         discount,
         override,
+        priceAdjustmentMultiplier,
         clearEntry: false,
         successMessage: null,
         unlockUiEarly: false,
@@ -9520,6 +9766,38 @@ export function PosScreen({ standalone = false }) {
     activeRetailQuantityUnit,
   ]);
 
+  const priceAdjustmentBaseComputed =
+    selectedProduct && !productSellsByAmount(selectedProduct)
+      ? applyComputedPrice(
+          selectedProduct,
+          lineForm.quantity,
+          0,
+          null,
+          null,
+          null,
+          lineForm.retail_measure_level ?? "full",
+          activeRetailQuantityUnit,
+        )
+      : null;
+  const priceAdjustmentBase = Number(
+    priceAdjustmentBaseComputed?.displayUnitPrice ?? 0,
+  );
+  const priceAdjustmentRange = sellingPriceAdjustmentBounds(
+    priceAdjustmentBase,
+    sellingPriceAdjustmentPolicy,
+  );
+  const unitPriceAdjustmentError =
+    sellingPriceAdjustmentMode &&
+    unitPriceTouched &&
+    selectedProduct &&
+    !productSellsByAmount(selectedProduct)
+      ? sellingPriceAdjustmentError(
+          parseDecimalInput(lineForm.unit_price),
+          priceAdjustmentBase,
+          sellingPriceAdjustmentPolicy,
+        )
+      : null;
+
   const qtyFieldMeta = useMemo(() => {
     if (!selectedProduct) {
       return isPosRetailSession(sellWholesale)
@@ -9712,6 +9990,7 @@ export function PosScreen({ standalone = false }) {
       ),
       productByCode,
       excludeLineId: editingLineId ?? mergeTarget?.id ?? mergeTarget?.update_code,
+      salesRepStock: salesRepPosStock,
     });
   }, [
     selectedProduct,
@@ -9727,6 +10006,7 @@ export function PosScreen({ standalone = false }) {
     activeRetailQuantityUnit,
     editingLineId,
     productByCode,
+    salesRepPosStock,
   ]);
 
   const lineStockMessage = useMemo(() => {
@@ -9750,13 +10030,23 @@ export function PosScreen({ standalone = false }) {
         sellFromShop,
         posSalesConfig,
         allowNegativeStock,
+        salesRepPosStock,
       ),
-    [cart?.lines, productByCode, sellFromShop, posSalesConfig, allowNegativeStock],
+    [
+      cart?.lines,
+      productByCode,
+      sellFromShop,
+      posSalesConfig,
+      allowNegativeStock,
+      salesRepPosStock,
+    ],
   );
 
   // Previous-order drafts never wait on line API saves — only live carts do.
   const checkoutBlocked =
-    !isCartEditSession && (lineBusy || cartHasOptimisticLines(cart));
+    salesRepStockEnabled && !salesRepPosBalancesReady
+      ? true
+      : !isCartEditSession && (lineBusy || cartHasOptimisticLines(cart));
 
   const addLineBlocked =
     !selectedProduct ||
@@ -10116,8 +10406,44 @@ export function PosScreen({ standalone = false }) {
       productForAdd,
       retailPackage,
     );
+    const baseComputed = sellingPriceAdjustmentMode
+      ? applyComputedPrice(
+          productForAdd,
+          entryQtyRaw,
+          discount,
+          null,
+          null,
+          null,
+          lineForm.retail_measure_level ?? "full",
+          retailQuantityUnit,
+        )
+      : null;
+    const priceError =
+      sellingPriceAdjustmentMode && unitPriceTouched
+        ? sellingPriceAdjustmentError(
+            parseDecimalInput(lineForm.unit_price),
+            baseComputed.displayUnitPrice,
+            sellingPriceAdjustmentPolicy,
+          )
+        : null;
+    if (priceError) {
+      lastAddLineDedupeRef.current = { key: null, at: 0 };
+      releaseCartLineMutationGate();
+      setStatusMessage(priceError);
+      return;
+    }
+    const priceAdjustmentMultiplier =
+      sellingPriceAdjustmentMode && unitPriceTouched
+        ? sellingPriceAdjustmentMultiplier(
+            parseDecimalInput(lineForm.unit_price),
+            baseComputed.displayUnitPrice,
+          )
+        : 1;
     const override =
-      !productSellsByAmount(productForAdd) && unitPriceTouched && !retailPricing
+      !sellingPriceAdjustmentMode &&
+      !productSellsByAmount(productForAdd) &&
+      unitPriceTouched &&
+      !retailPricing
         ? parseDecimalInput(lineForm.unit_price)
         : null;
 
@@ -10152,6 +10478,7 @@ export function PosScreen({ standalone = false }) {
             discount,
             override,
             retailQuantityUnit,
+            priceAdjustmentMultiplier,
           );
           if (ok) {
             replaceTargetSnapshotRef.current = null;
@@ -10196,16 +10523,22 @@ export function PosScreen({ standalone = false }) {
       return;
     }
 
-    const computed = applyComputedPrice(
-      productForAdd,
-      entryQtyRaw,
-      discount,
-      override,
-      null,
-      null,
-      lineForm.retail_measure_level ?? "full",
-      retailQuantityUnit,
-    );
+    const computed = sellingPriceAdjustmentMode
+      ? scaleComputedPosPrice(
+          baseComputed,
+          priceAdjustmentMultiplier,
+          enablePosCashRounding,
+        )
+      : applyComputedPrice(
+          productForAdd,
+          entryQtyRaw,
+          discount,
+          override,
+          null,
+          null,
+          lineForm.retail_measure_level ?? "full",
+          retailQuantityUnit,
+        );
     if (computed.baseQty <= 0) {
       lastAddLineDedupeRef.current = { key: null, at: 0 };
       releaseCartLineMutationGate();
@@ -10252,6 +10585,7 @@ export function PosScreen({ standalone = false }) {
         editingRef: editingLineRef ?? cartLineRef(editingLine),
         discount,
         override,
+        priceAdjustmentMultiplier,
         successMessage: null,
         unlockUiEarly: true,
       });
@@ -11069,6 +11403,7 @@ export function PosScreen({ standalone = false }) {
           ),
           productByCode: productByCodeRef.current,
           excludeLineId: liveLine?.id ?? liveLine?.update_code,
+          salesRepStock: salesRepPosStock,
         });
         if (!stockCheck.ok) {
           const stockMsg = posStockInsufficientMessage(stockCheck, {
@@ -19343,11 +19678,12 @@ export function PosScreen({ standalone = false }) {
               <PosLabel>{unitPriceLabel}</PosLabel>
               <input
                 ref={unitPriceRef}
-                className={`${fieldInput} ${!allowEditUnitPrice ? "theme-input-readonly cursor-not-allowed" : ""}`}
+                className={`${fieldInput} ${!allowEditUnitPrice ? "theme-input-readonly cursor-not-allowed" : ""} ${unitPriceAdjustmentError ? "border-red-500" : ""}`}
                 type="number"
                 min="0"
                 step="any"
                 value={lineForm.unit_price}
+                aria-invalid={Boolean(unitPriceAdjustmentError)}
                 readOnly={!allowEditUnitPrice || productSellsByAmount(selectedProduct)}
                 disabled={!allowEditUnitPrice || productSellsByAmount(selectedProduct) || busy || !selectedProduct}
                 onChange={(e) => {
@@ -19357,6 +19693,27 @@ export function PosScreen({ standalone = false }) {
                 }}
                 onKeyDown={allowEditUnitPrice && !productSellsByAmount(selectedProduct) ? handleUnitPriceEnter : undefined}
               />
+              {sellingPriceAdjustmentMode && selectedProduct ? (
+                <p
+                  className={`text-[10px] ${unitPriceAdjustmentError ? "text-red-600" : "theme-subtext"}`}
+                  role={unitPriceAdjustmentError ? "alert" : undefined}
+                >
+                  {unitPriceAdjustmentError ??
+                    (priceAdjustmentRange?.max != null
+                      ? `Allowed: ${formatSaleKes(priceAdjustmentRange.min)} - ${formatSaleKes(priceAdjustmentRange.max)}.`
+                      : sellingPriceAdjustmentPolicy.decreaseAllowed
+                        ? "No percentage cap is configured."
+                        : `Price must be at least ${formatSaleKes(priceAdjustmentBase)}.`)}
+                </p>
+              ) : null}
+              {!standalone &&
+              posSalesConfig.allowEditUnitPrice &&
+              sellingPriceAdjustmentPolicy.enabled &&
+              !canUpdateSellingPrice ? (
+                <p className="theme-subtext text-[10px]">
+                  Your role needs the selling-price update permission to change this price.
+                </p>
+              ) : null}
             </div>
             <div className="col-span-2 flex flex-wrap gap-3 pt-1">
               {productMixturesEnabled && mixtureDraft.length > 0 ? (

@@ -278,6 +278,52 @@ export async function updateSpaQueueEntry(id, body) {
   return record(response, "queue entry");
 }
 
+export async function reorderSpaQueue(orderedIds) {
+  const order = orderedIds.map((id) => numericId(id, "queue entry"));
+  if (order.length === 0) throw new Error("The queue is empty.");
+  return record(
+    await apiRequest("/spa/queue/reorder", { method: "POST", body: { order } }),
+    "queue",
+  );
+}
+
+export async function fetchSpaStaffSchedule(staffId) {
+  const schedule = record(
+    await apiRequest(`/spa/staff/${numericId(staffId, "staff member")}/schedule`),
+    "staff schedule",
+  );
+  return {
+    configured: Boolean(schedule.configured),
+    days: Array.isArray(schedule.schedule) ? schedule.schedule : [],
+  };
+}
+
+export async function saveSpaStaffSchedule(staffId, days) {
+  const dayNumbers = days.map((day) => Number(day.day_of_week));
+  if (
+    dayNumbers.length !== 7
+    || new Set(dayNumbers).size !== 7
+    || dayNumbers.some((day) => !Number.isInteger(day) || day < 0 || day > 6)
+  ) {
+    throw new Error("Provide one working-hours entry for each day of the week.");
+  }
+  const schedule = days.map((day) => ({
+    day_of_week: Number(day.day_of_week),
+    is_working: Boolean(day.is_working),
+    start_time: day.is_working ? day.start_time || null : null,
+    end_time: day.is_working ? day.end_time || null : null,
+    break_start: day.is_working ? day.break_start || null : null,
+    break_end: day.is_working ? day.break_end || null : null,
+  }));
+  return record(
+    await apiRequest(`/spa/staff/${numericId(staffId, "staff member")}/schedule`, {
+      method: "PUT",
+      body: { schedule },
+    }),
+    "staff schedule",
+  );
+}
+
 export async function fetchSpaClients() {
   return records(await apiRequest("/spa/clients"), "spa clients").map((row) => ({
     id: String(row.id),
@@ -334,7 +380,7 @@ export async function saveSpaCare(clientId, care) {
 export async function fetchSpaPackages() {
   return records(await apiRequest("/spa/packages"), "spa packages").map((row) => ({
     id: String(row.id),
-    clientId: String(row.clientId),
+    clientId: String(row.clientId ?? row.customer_num ?? row.customer_id ?? ""),
     name: row.name,
     total: Number(row.total) || 0,
     remaining: Number(row.remaining) || 0,
@@ -354,7 +400,7 @@ export async function createSpaPackage(item) {
   }), "package");
   return {
     id: String(row.id),
-    clientId: String(row.clientId),
+    clientId: String(row.clientId ?? row.customer_num ?? row.customer_id ?? item.clientId),
     name: row.name,
     total: Number(row.total) || 0,
     remaining: Number(row.remaining) || 0,
@@ -382,6 +428,11 @@ export async function fetchSpaPayrollSheet(from, to) {
   return record(await apiRequest(`/spa/payroll-sheet?${query}`), "salary");
 }
 
+export async function fetchSpaPayroll(period) {
+  const query = new URLSearchParams({ period });
+  return record(await apiRequest(`/spa/payroll?${query}`), "staff pay");
+}
+
 export async function recordSpaDeduction(body) {
   return record(await apiRequest("/spa/payroll/deductions", { method: "POST", body }), "deduction");
 }
@@ -392,4 +443,31 @@ export async function recordSpaCashAdvance(body) {
 
 export async function processSpaPayroll(from, to) {
   return apiRequest("/spa/payroll/process", { method: "POST", body: { from, to } });
+}
+
+export async function fetchSpaPayrollHistory({ page = 1, perPage = 25 } = {}) {
+  return apiRequest(`/spa/payroll/history?page=${page}&per_page=${perPage}`);
+}
+
+export async function fetchSpaPayrollHistoryDetail(runId) {
+  return record(
+    await apiRequest(`/spa/payroll/history/${numericId(runId, "payroll run")}`),
+    "payroll run",
+  );
+}
+
+export async function recordSpaPayout({ staffId, period, kind, amount, note }) {
+  return record(
+    await apiRequest("/spa/payroll/payouts", {
+      method: "POST",
+      body: {
+        staff_id: numericId(staffId, "staff member"),
+        period,
+        kind,
+        amount: Number(amount),
+        ...(note ? { note } : {}),
+      },
+    }),
+    "payout",
+  );
 }
