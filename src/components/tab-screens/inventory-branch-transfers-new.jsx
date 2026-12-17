@@ -37,6 +37,7 @@ export function InventoryBranchTransfersNewScreen() {
   const [branches, setBranches] = useState([]);
   const [uoms, setUoms] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [lines, setLines] = useState([]);
   const [fromBranchId, setFromBranchId] = useState(() =>
     !orgWide && user?.branch_id != null ? String(user.branch_id) : "",
   );
@@ -90,9 +91,37 @@ export function InventoryBranchTransfersNewScreen() {
 
   const handleSelectProduct = useCallback((product) => {
     setSelected(product);
-    setPackageType(defaultUomMeasureLevel(product.uom));
+    setPackageType(defaultUomMeasureLevel(product.uom ?? uomById.get(product.unit_id)));
     setQty("1");
-  }, []);
+  }, [uomById]);
+
+  function addSelectedProduct() {
+    if (!selected) {
+      notifyError("Select a product to add.");
+      return;
+    }
+    if (lines.length >= 100) {
+      notifyError("A transfer can contain up to 100 products.");
+      return;
+    }
+    if (lines.some((line) => line.product.product_code === selected.product_code)) {
+      notifyError("This product is already in the transfer. Edit its quantity below.");
+      return;
+    }
+    const quantity = Number(qty);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      notifyError("Enter a quantity greater than zero.");
+      return;
+    }
+
+    setLines((current) => [...current, {
+      product: selected,
+      packageType,
+      quantity: String(quantity),
+    }]);
+    setSelected(null);
+    setQty("1");
+  }
 
   if (!multiBranch || !orgWide) {
     return (
@@ -108,8 +137,8 @@ export function InventoryBranchTransfersNewScreen() {
 
   async function submit(e) {
     e.preventDefault();
-    if (!selected) {
-      notifyError("Select a product to transfer.");
+    if (lines.length === 0) {
+      notifyError("Add at least one product to transfer.");
       return;
     }
     if (!fromBranchId) {
@@ -129,8 +158,13 @@ export function InventoryBranchTransfersNewScreen() {
         body: {
           from_branch_id: Number(fromBranchId),
           to_branch_id: Number(toBranchId),
-          product_code: selected.product_code,
-          quantity: damageQtyToBase(qty, packageType, uom),
+          items: lines.map((line) => {
+            const lineUom = line.product.uom ?? uomById.get(line.product.unit_id);
+            return {
+              product_code: line.product.product_code,
+              quantity: damageQtyToBase(line.quantity, line.packageType, lineUom),
+            };
+          }),
           from_location: fromLocation,
           to_location: toLocation,
           notes: notes.trim() || undefined,
@@ -144,7 +178,10 @@ export function InventoryBranchTransfersNewScreen() {
     }
   }
 
-  const measureLabel = uomMeasureLabel(selected?.uom, packageType);
+  const measureLabel = uomMeasureLabel(
+    selected?.uom ?? uomById.get(selected?.unit_id),
+    packageType,
+  );
 
   return (
     <InventoryPageShell
@@ -191,6 +228,8 @@ export function InventoryBranchTransfersNewScreen() {
                     setFromBranchId(value);
                     setToBranchId("");
                     setSelected(null);
+                    setLines([]);
+                    setQty("1");
                   }}
                   required
                   disabled={!orgWide && Boolean(user?.branch_id)}
@@ -267,13 +306,83 @@ export function InventoryBranchTransfersNewScreen() {
                 required
               />
             </Field>
+
+            <PrimaryButton
+              type="button"
+              showIcon={false}
+              disabled={!selected || saving}
+              onClick={addSelectedProduct}
+            >
+              Add item to transfer
+            </PrimaryButton>
+
+            {lines.length > 0 ? (
+              <section className="rounded-lg border border-slate-200">
+                <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2">
+                  <h3 className="text-sm font-medium text-slate-900">Items in this transfer</h3>
+                  <span className="text-xs text-slate-500">{lines.length} / 100</span>
+                </div>
+                <ul className="max-h-64 divide-y divide-slate-200 overflow-y-auto px-3">
+                  {lines.map((line) => {
+                    const lineUom = line.product.uom ?? uomById.get(line.product.unit_id);
+                    return (
+                      <li key={line.product.product_code} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-slate-900">{line.product.product_name}</p>
+                          <p className="font-mono text-xs text-slate-500">{line.product.product_code}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <label className="sr-only" htmlFor={`transfer-qty-${line.product.product_code}`}>
+                            Quantity for {line.product.product_name}
+                          </label>
+                          <input
+                            id={`transfer-qty-${line.product.product_code}`}
+                            type="number"
+                            min="0.001"
+                            step="any"
+                            required
+                            className={`${inputClassName()} w-24`}
+                            value={line.quantity}
+                            onChange={(event) => {
+                              const quantity = event.target.value;
+                              setLines((current) => current.map((item) =>
+                                item.product.product_code === line.product.product_code
+                                  ? { ...item, quantity }
+                                  : item,
+                              ));
+                            }}
+                          />
+                          <span className="whitespace-nowrap text-xs text-slate-600">
+                            {uomMeasureLabel(lineUom, line.packageType)}
+                          </span>
+                          <button
+                            type="button"
+                            className="text-sm font-medium text-red-600 hover:underline"
+                            aria-label={`Remove ${line.product.product_name}`}
+                            onClick={() => setLines((current) =>
+                              current.filter((item) => item.product.product_code !== line.product.product_code),
+                            )}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ) : null}
           </div>
         </div>
 
         <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
           <TabFormCancelButton href="/inventory/transfers" />
-          <PrimaryButton type="submit" showIcon={false} disabled={saving || !selected}>
-            {saving ? "Transferring…" : "Transfer between branches"}
+          <PrimaryButton type="submit" showIcon={false} disabled={saving || lines.length === 0}>
+            {saving
+              ? "Transferring…"
+              : lines.length > 1
+                ? `Transfer ${lines.length} items`
+                : "Transfer between branches"}
           </PrimaryButton>
         </div>
       </form>
