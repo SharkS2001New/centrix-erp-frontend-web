@@ -125,7 +125,7 @@ export function PlatformMarketingBlogsScreen() {
 
   return (
     <CatalogPageShell
-      title="Marketing blogs"
+      title="Platform blogs"
       subtitle="Posts for the CentrixERP Resources blog — compress on upload, publish, caches purge automatically."
       action={
         <div className="flex flex-wrap gap-2">
@@ -146,7 +146,7 @@ export function PlatformMarketingBlogsScreen() {
       <AdminBreadcrumb
         items={[
           { label: "Platform", href: "/platform" },
-          { label: "Marketing blogs" },
+          { label: "Platform blogs" },
         ]}
       />
 

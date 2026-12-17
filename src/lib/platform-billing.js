@@ -676,6 +676,24 @@ export function resolveAgreementPrices(source = {}) {
   };
 }
 
+/** Configured amount used by the platform admin's offline licence payment form. */
+export function manualLicencePaymentAmount(subscription) {
+  const amount = Number(
+    subscription?.renewal_price ??
+      subscription?.plan?.renewal_price ??
+      subscription?.plan?.installment_amount ??
+      subscription?.plan?.yearly_price ??
+      subscription?.amount ??
+      0,
+  );
+  return Number.isFinite(amount) ? amount : 0;
+}
+
+/** Trial subscriptions with a paid plan can receive their first offline payment. */
+export function isManualLicencePaymentEligible(subscription) {
+  return manualLicencePaymentAmount(subscription) > 0;
+}
+
 /** True when subscription should show as overdue in UI. */
 export function isSubscriptionOverdue(sub) {
   if (!sub) return false;

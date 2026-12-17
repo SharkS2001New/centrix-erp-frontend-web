@@ -1,7 +1,7 @@
 "use client";
 
 import { notifyError, notifySuccess, notifyWarning } from "@/lib/notify";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { apiRequest, ApiError } from "@/lib/api";
 import { buildPageParams, fetchAllPaginated, parsePaginator } from "@/lib/paginated-api";
@@ -60,6 +60,7 @@ import {
 import {
   exportStockTakeExcel,
   printStockTakeSheet,
+  stockTakeCurrentQty,
   stockTakeDisplayCurrentQty,
   stockTakePrintRowsFromLines,
   stockTakeVarianceBase,
@@ -118,6 +119,8 @@ export function InventoryStockTakeIdScreen() {
   const [resolvingSerials, setResolvingSerials] = useState(false);
   const [lineById, setLineById] = useState({});
   const [touchedIds, setTouchedIds] = useState(() => new Set());
+  const touchedIdsRef = useRef(touchedIds);
+  touchedIdsRef.current = touchedIds;
   const [loading, setLoading] = useState(true);
   const [listLoading, setListLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -236,7 +239,11 @@ export function InventoryStockTakeIdScreen() {
         const uom = uomFromLine(line, uomMap);
         if (!line.track_imei) {
           const levels = uomStockTakeLevels(uom);
-          Object.assign(pageCounts, initStockTakeCounts(line.id, line.counted_quantity, uom, levels));
+          // A saved count stays as entered. An open line starts from live
+          // on-hand, so a receipt after reset shows in the store box instead
+          // of the reset 0 that complete would otherwise ignore.
+          const seed = line.is_counted ? line.counted_quantity : stockTakeCurrentQty(line);
+          Object.assign(pageCounts, initStockTakeCounts(line.id, seed, uom, levels));
         }
       }
 
@@ -253,8 +260,11 @@ export function InventoryStockTakeIdScreen() {
       });
       setCounts((prev) => {
         const next = { ...prev };
+        const touched = touchedIdsRef.current;
         for (const [key, value] of Object.entries(pageCounts)) {
-          if (next[key] === undefined) next[key] = value;
+          const lineId = Number(String(key).split(":")[0]);
+          if (next[key] !== undefined && touched.has(lineId)) continue;
+          next[key] = value;
         }
         return next;
       });
@@ -492,7 +502,15 @@ export function InventoryStockTakeIdScreen() {
       if (!lineCountsInitialized(line)) continue;
       if (line.track_imei) continue;
       const currentBase = countedBaseForLine(line);
-      if (Math.abs(currentBase - Number(line.counted_quantity ?? 0)) >= 0.0001) {
+      const savedBase = Number(line.counted_quantity ?? 0);
+      const liveBase = stockTakeDisplayCurrentQty(line, { completed: false });
+      // Save the number in the box when it differs from the stored count, or
+      // from live on-hand. After a reset the stored count is 0, so a store
+      // receipt would otherwise stay in place and the store count would not run.
+      if (
+        Math.abs(currentBase - savedBase) >= 0.0001 ||
+        (!line.is_counted && Math.abs(currentBase - liveBase) >= 0.0001)
+      ) {
         candidateIds.add(line.id);
       }
     }
@@ -563,13 +581,12 @@ export function InventoryStockTakeIdScreen() {
           body: { lines: payloadLines },
         });
 
-      if (payloadLines.length > 25) {
-        await runQueuedTask(saveRequest, {
-          message: `Saving ${payloadLines.length} stock take lines…`,
-        });
-      } else {
-        await saveRequest();
-      }
+      await runQueuedTask(saveRequest, {
+        message:
+          payloadLines.length > 25
+            ? `Saving ${payloadLines.length} stock take lines…`
+            : "Saving stock take counts…",
+      });
 
       // Drop saved keys so reload re-inits from server values.
       const savedIds = new Set(payloadLines.map((line) => line.id));
@@ -672,14 +689,12 @@ export function InventoryStockTakeIdScreen() {
           searchParams: session?.branch_id != null ? { branch_id: session.branch_id } : undefined,
         });
 
-      let result;
-      if (totalLines > 50) {
-        result = await runQueuedTask(completeRequest, {
-          message: `Completing stock take (${totalLines} lines)…`,
-        });
-      } else {
-        result = await completeRequest();
-      }
+      const result = await runQueuedTask(completeRequest, {
+        message:
+          totalLines > 50
+            ? `Completing stock take (${totalLines} products)…`
+            : "Completing stock take…",
+      });
       if (result?.pending_approval) {
         setCompletionPendingApproval(true);
         setCompleteOpen(false);
@@ -739,13 +754,12 @@ export function InventoryStockTakeIdScreen() {
           searchParams: session?.branch_id != null ? { branch_id: session.branch_id } : undefined,
         });
 
-      if (totalLines > 50) {
-        await runQueuedTask(resetRequest, {
-          message: `Resetting stock for ${totalLines} lines…`,
-        });
-      } else {
-        await resetRequest();
-      }
+      await runQueuedTask(resetRequest, {
+        message:
+          totalLines > 50
+            ? `Resetting stock for ${totalLines} products…`
+            : "Resetting stock…",
+      });
 
       setCounts({});
       setTouchedIds(new Set());

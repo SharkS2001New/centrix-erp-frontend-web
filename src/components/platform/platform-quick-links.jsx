@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { PLATFORM_LINK_GROUPS } from "@/lib/platform-nav";
+import { useAuth } from "@/contexts/auth-context";
+import { platformLinkGroupsForCapabilities } from "@/lib/platform-nav";
 import { NavIcon } from "@/lib/nav-icons";
 
 export function PlatformQuickLinks() {
+  const { capabilities } = useAuth();
+  const linkGroups = platformLinkGroupsForCapabilities(capabilities);
+
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      {PLATFORM_LINK_GROUPS.map((section) => (
+      {linkGroups.map((section) => (
         <section
           key={section.id}
           className="theme-panel rounded-xl border p-4 shadow-sm"

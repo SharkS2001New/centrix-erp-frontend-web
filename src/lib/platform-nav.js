@@ -10,6 +10,7 @@ export const PLATFORM_PERMISSION_AREAS = [
   "integrations",
   "operations",
   "billing",
+  "blogs",
   "settings",
   "admins",
 ];
@@ -104,6 +105,13 @@ export const PLATFORM_LINK_GROUPS = [
         permission: "operations",
       },
       {
+        href: "/platform/health",
+        label: "Infrastructure health",
+        icon: "alert",
+        description: "Check application, realtime, scheduler, queue, and peer service health.",
+        permission: "operations",
+      },
+      {
         href: "/platform/system-issues",
         label: "System errors & reports",
         icon: "alert",
@@ -194,18 +202,24 @@ export const PLATFORM_LINK_GROUPS = [
         permission: "billing",
       },
       {
-        href: "/platform/blogs",
-        label: "Marketing blogs",
-        icon: "file",
-        description: "Publish posts to the CentrixERP website Resources blog.",
-        permission: "billing",
-      },
-      {
         href: "/platform/invoice-templates",
         label: "Templates",
         icon: "package",
         description: "Invoice design layouts and saved billing package templates.",
         permission: "billing",
+      },
+    ],
+  },
+  {
+    id: "content",
+    label: "Content",
+    links: [
+      {
+        href: "/platform/blogs",
+        label: "Platform blogs",
+        icon: "file",
+        description: "Publish posts to the CentrixERP website Resources blog.",
+        permission: "blogs",
       },
     ],
   },
@@ -244,7 +258,8 @@ export function hasPlatformAreaPermission(capabilities, area) {
     : [];
   // Legacy sessions before permission payload existed → treat as full access.
   if (!capabilities?.platform_admin && capabilities?.is_super_admin) return true;
-  return granted.includes(area);
+  if (granted.includes(area)) return true;
+  return area === "blogs" && granted.includes("billing");
 }
 
 /** Flat list for sidebar nav (preserves group labels). Visibility filters by permission at runtime. */

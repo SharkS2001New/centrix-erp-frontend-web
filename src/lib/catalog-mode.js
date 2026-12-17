@@ -267,8 +267,8 @@ export function retailCatalogueListCopy() {
 export function catalogueStockColumnLabels(hotelCatalogue = false) {
   if (hotelCatalogue) {
     return {
-      shop: "Outlet avail.",
-      store: "Storeroom avail.",
+      shop: "Outlet",
+      store: "Storeroom",
       shopLong: "Outlet",
       storeLong: "Storeroom",
       shopExport: "Outlet stock",
@@ -279,8 +279,8 @@ export function catalogueStockColumnLabels(hotelCatalogue = false) {
     };
   }
   return {
-    shop: "Shop avail.",
-    store: "Store avail.",
+    shop: "Shop",
+    store: "Store",
     shopLong: "Shop",
     storeLong: "Store / warehouse",
     shopExport: "Shop stock",

@@ -329,7 +329,7 @@ export function PlatformMarketingBlogFormScreen({ blogId = null }) {
         <AdminBreadcrumb
           items={[
             { label: "Platform", href: "/platform" },
-            { label: "Marketing blogs", href: "/platform/blogs" },
+            { label: "Platform blogs", href: "/platform/blogs" },
             { label: isEdit || savedId ? "Edit" : "New" },
           ]}
         />

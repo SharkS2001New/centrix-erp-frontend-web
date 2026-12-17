@@ -60,9 +60,8 @@ export default function PlatformAdminsPage() {
 
   const grantableAreas = useMemo(() => {
     if (actorIsOwner) return catalog;
-    const allowed = new Set(capabilities?.platform_permissions || []);
-    return catalog.filter((item) => allowed.has(item.code));
-  }, [actorIsOwner, capabilities?.platform_permissions, catalog]);
+    return catalog.filter((item) => hasPlatformAreaPermission(capabilities, item.code));
+  }, [actorIsOwner, capabilities, catalog]);
 
   function resetForm() {
     setEditingId(null);

@@ -12,7 +12,11 @@ import {
   PaginationBar,
   SearchInput,
 } from "@/components/catalog/catalog-shared";
-import { formatBillingMoney } from "@/lib/platform-billing";
+import {
+  formatBillingMoney,
+  isManualLicencePaymentEligible,
+  manualLicencePaymentAmount,
+} from "@/lib/platform-billing";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useListPageSize } from "@/lib/use-list-page-controls";
 
@@ -112,29 +116,12 @@ export default function PlatformLicencePaymentsPage() {
     }
   }
 
-  const manualChoices = subscriptions.filter((row) => {
-    const subscriptionPrice = Number(
-      row.renewal_price ??
-        row.plan?.renewal_price ??
-        row.plan?.installment_amount ??
-        row.plan?.yearly_price ??
-        row.amount ??
-        0,
-    );
-    return !row.is_trial && row.status !== "trialing" && subscriptionPrice > 0;
-  });
+  const manualChoices = subscriptions.filter(isManualLicencePaymentEligible);
   const selectedManualSubscription = manualChoices.find(
     (row) => String(row.organization_id) === manualOrganizationId,
   );
   const selectedManualAmount = selectedManualSubscription
-    ? Number(
-        selectedManualSubscription.renewal_price ??
-          selectedManualSubscription.plan?.renewal_price ??
-          selectedManualSubscription.plan?.installment_amount ??
-          selectedManualSubscription.plan?.yearly_price ??
-          selectedManualSubscription.amount ??
-          0,
-      )
+    ? manualLicencePaymentAmount(selectedManualSubscription)
     : null;
   const selectedManualInstallmentAmount = Number(
     selectedManualSubscription?.plan?.installment_amount ?? 0,
@@ -246,6 +233,14 @@ export default function PlatformLicencePaymentsPage() {
             {recordingManual ? "Recording…" : "Record payment"}
           </button>
         </div>
+        <p className="mt-2 text-xs text-slate-500">
+          Select an organisation and enter the receipt/reference to enable recording. Trial subscriptions with a configured paid plan are eligible.
+        </p>
+        {manualChoices.length === 0 ? (
+          <p className="mt-2 text-xs text-amber-700">
+            No organisations with a configured renewal amount are available.
+          </p>
+        ) : null}
         {selectedManualSubscription ? (
           <p className="mt-3 text-xs text-slate-600">
             Expected amount: {formatBillingMoney(selectedManualAmount, selectedManualSubscription.currency || "KES")}

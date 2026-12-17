@@ -103,8 +103,8 @@ const PRODUCT_COLUMNS = [
   { id: "cost_price", label: "Cost price (KES)", defaultVisible: true, align: "right", sortKey: "last_cost_price" },
   { id: "discount", label: "Discount", defaultVisible: true },
   { id: "weight", label: "Weight", defaultVisible: false, align: "right", sortKey: "product_weight" },
-  { id: "shop", label: "Shop avail.", defaultVisible: true, align: "center" },
-  { id: "store", label: "Store avail.", defaultVisible: true, align: "center" },
+  { id: "shop", label: "Shop", defaultVisible: true, align: "center" },
+  { id: "store", label: "Store", defaultVisible: true, align: "center" },
   { id: "reorder", label: "Reorder level", defaultVisible: false, align: "right", sortKey: "reorder_point" },
   { id: "supplier", label: "Supplier", defaultVisible: false },
   { id: "vat", label: "VAT", defaultVisible: true },
@@ -248,10 +248,22 @@ function enrichProduct(
   const retailPackage = retailByCode.get(product.product_code);
   const managesStock = product.manage_stock !== false && product.manage_stock !== 0;
   const shop = managesStock
-    ? Number(product.stock_available_shop ?? product.stock_in_shop ?? 0)
+    ? Number(
+        product.branch_stock?.shop_quantity ??
+          product.stock_on_hand_shop ??
+          product.stock_in_shop ??
+          product.stock_available_shop ??
+          0,
+      )
     : null;
   const store = managesStock
-    ? Number(product.stock_available_store ?? product.stock_in_store ?? 0)
+    ? Number(
+        product.branch_stock?.store_quantity ??
+          product.stock_on_hand_store ??
+          product.stock_in_store ??
+          product.stock_available_store ??
+          0,
+      )
     : null;
   const reorderPoint = effectiveReorderPoint(product, globalThreshold);
   const isActive = !product.deleted_at;

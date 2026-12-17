@@ -582,6 +582,36 @@ export default function PlatformSubscriptionsPage() {
     }
   }
 
+  async function markSubscriptionActive(sub) {
+    if (!sub.id || saving || (sub.status !== "trialing" && sub.is_trial !== true)) return;
+    const orgLabel = sub.organization?.org_name || "this organization";
+    const ok = await confirm({
+      title: "Mark subscription as active?",
+      message: `Confirm payment has been received for ${orgLabel}. The subscription status will change from trialing to active, and its existing billing period will remain unchanged.`,
+      confirmLabel: "Mark as active",
+    });
+    if (!ok) return;
+
+    setSaving(true);
+    try {
+      await apiRequest(`/admin/platform-subscriptions/${sub.id}`, {
+        method: "PATCH",
+        body: {
+          status: "active",
+          is_trial: false,
+          trial_ends_at: null,
+          trial_days: null,
+        },
+      });
+      notifySuccess("Subscription marked as active.");
+      await load();
+    } catch (err) {
+      notifyError(err instanceof ApiError ? err.message : "Could not activate the subscription.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function draftInvoice(sub) {
     try {
       const res = await apiRequest(`/admin/platform-subscriptions/${sub.id}/draft-invoice`, {
@@ -870,6 +900,13 @@ export default function PlatformSubscriptionsPage() {
                                   label: "Mark organization as live",
                                   disabled: saving,
                                   onClick: () => void markOrganizationLive(sub),
+                                }
+                              : null,
+                            sub.status === "trialing" || sub.is_trial === true
+                              ? {
+                                  label: "Mark subscription as active",
+                                  disabled: saving,
+                                  onClick: () => void markSubscriptionActive(sub),
                                 }
                               : null,
                             sub.status === "cancelled"

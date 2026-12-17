@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { isNavItemVisible } from "@/lib/nav-config";
-import { hasPlatformAreaPermission, platformNavItems } from "@/lib/platform-nav";
+import {
+  hasPlatformAreaPermission,
+  platformLinkGroupsForCapabilities,
+  platformNavItems,
+} from "@/lib/platform-nav";
 
 const platformOrg = { company_code: "PLATFORM", module_settings: { platform: true } };
 
@@ -59,5 +63,68 @@ describe("platform sidebar visibility", () => {
     const visible = platformNavItems().filter((item) => isNavItemVisible(item, ctx));
     expect(visible.every((item) => item.platformPermission === "tenants")).toBe(true);
     expect(visible.some((item) => item.platformPermission === "billing")).toBe(false);
+  });
+
+  it("shows infrastructure health to operations admins in the sidebar", () => {
+    const ctx = platformNavContext({
+      platform_full_access: false,
+      platform_admin: {
+        full_access: false,
+        areas: ["operations"],
+      },
+      platform_permissions: ["operations"],
+    });
+    const healthLink = platformNavItems().find((item) => item.href === "/platform/health");
+    const visible = platformNavItems().filter((item) => isNavItemVisible(item, ctx));
+
+    expect(healthLink?.platformPermission).toBe("operations");
+    expect(visible.some((item) => item.href === "/platform/health")).toBe(true);
+    expect(visible.some((item) => item.href === "/platform/settings")).toBe(false);
+  });
+
+  it("shows platform blogs to blogs admins independently from billing", () => {
+    const ctx = platformNavContext({
+      platform_full_access: false,
+      platform_admin: {
+        full_access: false,
+        areas: ["blogs"],
+      },
+      platform_permissions: ["blogs"],
+    });
+    const blogsLink = platformNavItems().find((item) => item.href === "/platform/blogs");
+    const visible = platformNavItems().filter((item) => isNavItemVisible(item, ctx));
+
+    expect(blogsLink?.label).toBe("Platform blogs");
+    expect(blogsLink?.platformPermission).toBe("blogs");
+    expect(visible.some((item) => item.href === "/platform/blogs")).toBe(true);
+    expect(visible.some((item) => item.href === "/platform/plans")).toBe(false);
+  });
+
+  it("preserves platform blog visibility for existing billing admins", () => {
+    const ctx = platformNavContext({
+      platform_full_access: false,
+      platform_admin: {
+        full_access: false,
+        areas: ["billing"],
+      },
+      platform_permissions: ["billing"],
+    });
+
+    expect(
+      platformNavItems()
+        .filter((item) => isNavItemVisible(item, ctx))
+        .some((item) => item.href === "/platform/blogs"),
+    ).toBe(true);
+  });
+
+  it("limits platform overview quick links to the admin's permitted areas", () => {
+    const groups = platformLinkGroupsForCapabilities({
+      platform_full_access: false,
+      platform_permissions: ["blogs"],
+      platform_admin: { full_access: false, areas: ["blogs"] },
+    });
+
+    expect(groups.map((group) => group.id)).toEqual(["content"]);
+    expect(groups[0].links.map((link) => link.href)).toEqual(["/platform/blogs"]);
   });
 });
