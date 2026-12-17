@@ -538,6 +538,7 @@ export function defaultSalesPlatformState(deploymentProfile = "wholesale_retail"
     as_mobile_ask_quantity_on_add: false,
     as_mobile_allow_price_update: false,
     as_mobile_price_adjustment_percent: 20,
+    as_mobile_allow_price_decrease: true,
     as_mobile_pos_mode: "modern",
     as_mobile_legacy_pos_mode: false,
     as_mobile_show_order_items_by_line: true,
@@ -668,6 +669,7 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
             apiPayload.as_mobile_price_adjustment_percent === ""
           ? 20
           : Number(apiPayload.as_mobile_price_adjustment_percent),
+    as_mobile_allow_price_decrease: apiPayload.as_mobile_allow_price_decrease !== false,
     as_mobile_pos_mode: ["modern", "legacy", "line_items"].includes(apiPayload.as_mobile_pos_mode)
       ? apiPayload.as_mobile_pos_mode
       : apiPayload.as_mobile_legacy_pos_mode
@@ -1146,35 +1148,46 @@ export function OrganizationPlatformSalesSettings({
               }
             />
             {salesPlatform?.as_mobile_allow_price_update ? (
-              <label className="block max-w-md pl-1">
-                <span className="mb-1 block text-sm font-medium text-slate-700">
-                  Maximum price change (%)
-                </span>
-                <input
-                  type="number"
-                  min="0"
-                  max="1000"
-                  step="1"
-                  className={inputClass}
-                  value={
-                    salesPlatform?.as_mobile_price_adjustment_percent ?? ""
-                  }
-                  placeholder="20"
+              <>
+                <Toggle
+                  label="Allow a price below the selling price"
+                  description="On by default. When on, the new price can be above or below the selling price. When off, the new price can only be the selling price or higher."
+                  checked={salesPlatform?.as_mobile_allow_price_decrease !== false}
                   disabled={salesPlatform?.enable_centrix_as_mobile === false}
-                  onChange={(event) => {
-                    const raw = event.target.value.trim();
-                    patch({
-                      as_mobile_price_adjustment_percent:
-                        raw === "" ? null : Number(raw),
-                    });
-                  }}
+                  onChange={(v) => patch({ as_mobile_allow_price_decrease: v })}
                 />
-                <span className="mt-1 block text-xs text-slate-500">
-                  Default is 20%. Clear this field to allow any selling price.
-                  When a percent is set, the new price must stay within that
-                  percent above or below the current price.
-                </span>
-              </label>
+                <label className="block max-w-md pl-1">
+                  <span className="mb-1 block text-sm font-medium text-slate-700">
+                    Maximum price change (%)
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="1000"
+                    step="1"
+                    className={inputClass}
+                    value={
+                      salesPlatform?.as_mobile_price_adjustment_percent ?? ""
+                    }
+                    placeholder="20"
+                    disabled={salesPlatform?.enable_centrix_as_mobile === false}
+                    onChange={(event) => {
+                      const raw = event.target.value.trim();
+                      patch({
+                        as_mobile_price_adjustment_percent:
+                          raw === "" ? null : Number(raw),
+                      });
+                    }}
+                  />
+                  <span className="mt-1 block text-xs text-slate-500">
+                    Default is 20%. Clear this field to remove the percent
+                    limit. When a percent is set, the new price must stay
+                    within it. With prices below allowed, that is above and
+                    below the selling price. With prices below turned off, that
+                    is only above the selling price.
+                  </span>
+                </label>
+              </>
             ) : null}
             <Toggle
               label="Enable modern POS mode in Centrix AS Mobile"
