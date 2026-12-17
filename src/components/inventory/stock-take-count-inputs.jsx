@@ -135,7 +135,7 @@ export function StockTakeCountInputs({
           className={`text-[10px] ${atMax ? "text-amber-600" : "text-slate-400"}`}
           title="Total in base units"
         >
-          = {preview.text}
+          Sets stock to {preview.text}
           {maxPreview ? ` · max ${maxPreview.text}` : ""}
         </span>
       ) : null}

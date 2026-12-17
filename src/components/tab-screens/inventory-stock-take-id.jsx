@@ -182,7 +182,9 @@ export function InventoryStockTakeIdScreen() {
       if (session?.branch_id != null) {
         filters.branch_id = session.branch_id;
       }
-      if (allowedLocations.length === 1) {
+      if (session?.stock_location === "shop" || session?.stock_location === "store") {
+        filters.stock_location = session.stock_location;
+      } else if (allowedLocations.length === 1) {
         filters.stock_location = allowedLocations[0];
       }
 
@@ -205,9 +207,14 @@ export function InventoryStockTakeIdScreen() {
         loading: false,
       });
       const parsed = parsePaginator(res);
-      const pageRows = parsed.items.filter((line) =>
-        allowedLocations.includes(line.stock_location),
-      );
+      const sessionLocation = session?.stock_location;
+      const pageRows = parsed.items.filter((line) => {
+        if (!allowedLocations.includes(line.stock_location)) return false;
+        if (sessionLocation === "shop" || sessionLocation === "store") {
+          return line.stock_location === sessionLocation;
+        }
+        return true;
+      });
 
       const uomMap = new Map((uoms ?? []).map((u) => [u.id, u]));
       const productMap = new Map();

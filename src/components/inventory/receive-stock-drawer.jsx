@@ -268,7 +268,10 @@ export function ReceiveStockDrawer({ open, onClose, onSaved }) {
     const receiptEntries = [];
     try {
       for (const line of toPost) {
-        const factor = Number(line.conversion_factor ?? 1);
+        const receiveUom = resolveReceiveLineUom(line, uomById);
+        const lineFactor = Number(line.conversion_factor ?? 0);
+        const catalogFactor = Number(receiveUom?.conversion_factor ?? 0);
+        const factor = lineFactor > 1 ? lineFactor : catalogFactor > 1 ? catalogFactor : 1;
         const serialUnits = line.track_imei
           ? parseImeiRows(serialRowsByLine[line.id] ?? "")
           : [];
