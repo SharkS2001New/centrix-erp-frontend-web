@@ -157,7 +157,7 @@ describe("OrganizationModuleToggles", () => {
     expect(markup).toContain("Ask for quantity when adding to cart");
     expect(markup).toContain("products are added at quantity 1");
     expect(markup).toContain("Allow selling price updates in the quantity popup");
-    expect(markup).toContain("up to 20% above or below");
+    expect(markup).toContain("change a line's selling price");
   });
 
   it("shows the Platform-controlled pending-order option", () => {
