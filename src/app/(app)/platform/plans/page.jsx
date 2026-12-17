@@ -36,20 +36,25 @@ export default function PlatformPlansPage() {
   const [editingId, setEditingId] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(() => emptyPlanForm());
+  const [formErrors, setFormErrors] = useState({});
   const trialProfilesForIndustry = setupProfiles.filter((profile) => profile.industry === (form.industry || "commerce"));
   const packageProfilesForIndustry = trialProfilesForIndustry;
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [plansRes, tplRes, profilesRes] = await Promise.all([
+      const [plansRes, tplRes] = await Promise.all([
         apiRequest("/admin/platform-plans"),
         apiRequest("/admin/platform-invoices/saved-templates").catch(() => ({ data: [] })),
-        apiRequest("/admin/setup-profiles"),
       ]);
       setPlans((plansRes.data ?? []).filter((plan) => !plan.self_serve));
       setTemplates(tplRes.data ?? []);
-      setSetupProfiles(profilesRes.data ?? []);
+      setSetupProfiles(
+        (Array.isArray(plansRes.setup_types) ? plansRes.setup_types : []).map((profile) => ({
+          ...profile,
+          key: profile.id,
+        })),
+      );
     } catch (e) {
       notifyError(e instanceof ApiError ? e.message : "Failed to load plans.");
       setPlans([]);
@@ -65,12 +70,14 @@ export default function PlatformPlansPage() {
   function openCreate() {
     setEditingId(null);
     setForm(emptyPlanForm());
+    setFormErrors({});
     setFormOpen(true);
   }
 
   function openEdit(plan) {
     setEditingId(plan.id);
     setForm(planRecordToForm(plan));
+    setFormErrors({});
     setFormOpen(true);
   }
 
@@ -101,12 +108,23 @@ export default function PlatformPlansPage() {
     });
   }
 
+  function clearFormError(field) {
+    setFormErrors((current) => {
+      if (!(field in current)) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  }
+
   async function handleSave(e) {
     e.preventDefault();
     if (!form.name.trim()) {
+      setFormErrors({ name: "Enter a plan name." });
       notifyError("Enter a plan name.");
       return;
     }
+    setFormErrors({});
     setSaving(true);
     try {
       const payload = { ...planFormToPayload(form), self_serve: false };
@@ -120,6 +138,16 @@ export default function PlatformPlansPage() {
       setFormOpen(false);
       await load();
     } catch (err) {
+      const validationErrors = err instanceof ApiError ? err.body?.errors : null;
+      if (validationErrors && typeof validationErrors === "object") {
+        setFormErrors(
+          Object.fromEntries(
+            Object.entries(validationErrors).flatMap(([field, messages]) =>
+              Array.isArray(messages) && messages[0] ? [[field, String(messages[0])]] : [],
+            ),
+          ),
+        );
+      }
       notifyError(err instanceof ApiError ? err.message : "Failed to save plan.");
     } finally {
       setSaving(false);
@@ -152,7 +180,7 @@ export default function PlatformPlansPage() {
           <button type="button" className={SECONDARY_BTN_CLASS} disabled={loading} onClick={() => void load()}>
             {loading ? "Refreshing…" : "Refresh"}
           </button>
-          <PrimaryButton type="button" onClick={openCreate}>
+          <PrimaryButton type="button" disabled={loading} onClick={openCreate}>
             New plan
           </PrimaryButton>
         </div>
@@ -280,7 +308,15 @@ export default function PlatformPlansPage() {
             <div className="mt-4 space-y-3">
               <label className="block text-sm">
                 <span className="mb-1 block text-xs font-medium text-slate-600">Name</span>
-                <input className={inputClass} value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+                <input
+                  className={inputClass}
+                  value={form.name}
+                  onChange={(e) => {
+                    clearFormError("name");
+                    setForm((f) => ({ ...f, name: e.target.value }));
+                  }}
+                />
+                {formErrors.name ? <span className="mt-1 block text-xs text-red-600" role="alert">{formErrors.name}</span> : null}
               </label>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block text-sm">
@@ -492,29 +528,17 @@ export default function PlatformPlansPage() {
                   onChange={(e) => {
                     const industry = e.target.value;
                     const allowed = new Set(licensableWorkspacesForIndustry(industry).map((ws) => ws.id));
+                    clearFormError("setup_profile_keys");
+                    clearFormError("trial_profile_keys");
                     setForm((f) => ({
                       ...f,
                       industry,
-                      setup_profile_keys: (() => {
-                        const selected = f.setup_profile_keys ?? [];
-                        if (selected.length === 0) return [];
-                        const matching = selected.filter((key) =>
-                          setupProfiles.some((profile) => profile.key === key && profile.industry === industry),
-                        );
-                        return matching.length > 0
-                          ? matching
-                          : setupProfiles.filter((profile) => profile.industry === industry).map((profile) => profile.key);
-                      })(),
-                      trial_profile_keys: (() => {
-                        const selected = f.trial_profile_keys ?? [];
-                        if (selected.length === 0) return [];
-                        const matching = selected.filter((key) =>
-                          setupProfiles.some((profile) => profile.key === key && profile.industry === industry),
-                        );
-                        return matching.length > 0
-                          ? matching
-                          : setupProfiles.filter((profile) => profile.industry === industry).map((profile) => profile.key);
-                      })(),
+                      setup_profile_keys: (f.setup_profile_keys ?? []).filter((key) =>
+                        setupProfiles.some((profile) => profile.key === key && profile.industry === industry),
+                      ),
+                      trial_profile_keys: (f.trial_profile_keys ?? []).filter((key) =>
+                        setupProfiles.some((profile) => profile.key === key && profile.industry === industry),
+                      ),
                       workspace_keys: (f.workspace_keys ?? []).filter((id) => allowed.has(id)),
                       section_keys: industry === "commerce" ? f.section_keys : [],
                     }));
@@ -530,12 +554,15 @@ export default function PlatformPlansPage() {
                     type="checkbox"
                     className="mt-0.5"
                     checked={(form.setup_profile_keys ?? []).length > 0}
-                    onChange={(event) => setForm((current) => ({
-                      ...current,
-                      setup_profile_keys: event.target.checked
-                        ? packageProfilesForIndustry.map((profile) => profile.key)
-                        : [],
-                    }))}
+                    onChange={(event) => {
+                      clearFormError("setup_profile_keys");
+                      setForm((current) => ({
+                        ...current,
+                        setup_profile_keys: event.target.checked
+                          ? packageProfilesForIndustry.map((profile) => profile.key)
+                          : [],
+                      }));
+                    }}
                   />
                   <span>
                     Restrict this package to selected setup types
@@ -552,18 +579,24 @@ export default function PlatformPlansPage() {
                           <input
                             type="checkbox"
                             checked={form.setup_profile_keys.includes(profile.key)}
-                            onChange={(event) => setForm((current) => ({
-                              ...current,
-                              setup_profile_keys: event.target.checked
-                                ? [...current.setup_profile_keys, profile.key]
-                                : current.setup_profile_keys.filter((key) => key !== profile.key),
-                            }))}
+                            onChange={(event) => {
+                              clearFormError("setup_profile_keys");
+                              setForm((current) => ({
+                                ...current,
+                                setup_profile_keys: event.target.checked
+                                  ? [...current.setup_profile_keys, profile.key]
+                                  : current.setup_profile_keys.filter((key) => key !== profile.key),
+                              }));
+                            }}
                           />
                           {profile.label}
                         </label>
                       </li>
                     ))}
                   </ul>
+                ) : null}
+                {formErrors.setup_profile_keys ? (
+                  <p className="text-xs text-red-600" role="alert">{formErrors.setup_profile_keys}</p>
                 ) : null}
               </fieldset>
               <fieldset className="space-y-2">
@@ -573,12 +606,15 @@ export default function PlatformPlansPage() {
                     type="checkbox"
                     className="mt-0.5"
                     checked={(form.trial_profile_keys ?? []).length > 0}
-                    onChange={(event) => setForm((current) => ({
-                      ...current,
-                      trial_profile_keys: event.target.checked
-                        ? trialProfilesForIndustry.map((profile) => profile.key)
-                        : [],
-                    }))}
+                    onChange={(event) => {
+                      clearFormError("trial_profile_keys");
+                      setForm((current) => ({
+                        ...current,
+                        trial_profile_keys: event.target.checked
+                          ? trialProfilesForIndustry.map((profile) => profile.key)
+                          : [],
+                      }));
+                    }}
                   />
                   <span>
                     Limit this plan’s free trial to selected setup types
@@ -596,18 +632,24 @@ export default function PlatformPlansPage() {
                             type="checkbox"
                             checked={form.trial_profile_keys.includes(profile.key)}
                             disabled={form.trial_profile_keys.length === 1 && form.trial_profile_keys.includes(profile.key)}
-                            onChange={(event) => setForm((current) => ({
-                              ...current,
-                              trial_profile_keys: event.target.checked
-                                ? [...current.trial_profile_keys, profile.key]
-                                : current.trial_profile_keys.filter((key) => key !== profile.key),
-                            }))}
+                            onChange={(event) => {
+                              clearFormError("trial_profile_keys");
+                              setForm((current) => ({
+                                ...current,
+                                trial_profile_keys: event.target.checked
+                                  ? [...current.trial_profile_keys, profile.key]
+                                  : current.trial_profile_keys.filter((key) => key !== profile.key),
+                              }));
+                            }}
                           />
                           {profile.label}
                         </label>
                       </li>
                     ))}
                   </ul>
+                ) : null}
+                {formErrors.trial_profile_keys ? (
+                  <p className="text-xs text-red-600" role="alert">{formErrors.trial_profile_keys}</p>
                 ) : null}
               </fieldset>
               <label className="block text-sm">
