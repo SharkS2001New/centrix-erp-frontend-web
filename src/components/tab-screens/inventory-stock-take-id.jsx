@@ -120,7 +120,6 @@ export function InventoryStockTakeIdScreen() {
   const [lineById, setLineById] = useState({});
   const [touchedIds, setTouchedIds] = useState(() => new Set());
   const touchedIdsRef = useRef(touchedIds);
-  touchedIdsRef.current = touchedIds;
   const [loading, setLoading] = useState(true);
   const [listLoading, setListLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -139,6 +138,13 @@ export function InventoryStockTakeIdScreen() {
   const [totalLines, setTotalLines] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const { runQueuedTask, overlayNode } = useQueuedTask("Saving stock take counts…");
+
+  function updateTouchedIds(updater) {
+    const next =
+      typeof updater === "function" ? updater(touchedIdsRef.current) : updater;
+    touchedIdsRef.current = next;
+    setTouchedIds(next);
+  }
 
   const loadMeta = useCallback(async () => {
     setLoading(true);
@@ -455,7 +461,7 @@ export function InventoryStockTakeIdScreen() {
   function setCount(key, value) {
     const lineId = Number(String(key).split(":")[0]);
     if (Number.isFinite(lineId) && lineId > 0) {
-      setTouchedIds((prev) => {
+      updateTouchedIds((prev) => {
         if (prev.has(lineId)) return prev;
         const next = new Set(prev);
         next.add(lineId);
@@ -478,7 +484,7 @@ export function InventoryStockTakeIdScreen() {
   }
 
   function setSerialCount(line, value) {
-    setTouchedIds((prev) => {
+    updateTouchedIds((prev) => {
       if (prev.has(line.id)) return prev;
       const next = new Set(prev);
       next.add(line.id);
@@ -599,7 +605,7 @@ export function InventoryStockTakeIdScreen() {
         }
         return next;
       });
-      setTouchedIds((prev) => {
+      updateTouchedIds((prev) => {
         const next = new Set(prev);
         for (const id of savedIds) next.delete(id);
         return next;
@@ -762,7 +768,7 @@ export function InventoryStockTakeIdScreen() {
       });
 
       setCounts({});
-      setTouchedIds(new Set());
+      updateTouchedIds(new Set());
       setLineById({});
       notifySuccess("Stocks reset to zero. Enter your physical counts, then save and close the stock take.");
       await loadLines();
