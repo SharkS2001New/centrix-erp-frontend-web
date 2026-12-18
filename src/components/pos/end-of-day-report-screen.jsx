@@ -243,6 +243,22 @@ function Panel({ title, children, className = "", action = null }) {
   );
 }
 
+function reportProfitMade(report) {
+  const candidates = [
+    report?.summary?.profit_made,
+    report?.summary?.gross_profit,
+    report?.summary?.total_profit,
+    report?.summary?.profit,
+    report?.profit_made,
+    report?.gross_profit,
+    report?.total_profit,
+    report?.profit,
+  ];
+  return candidates.find(
+    (value) => value != null && Number.isFinite(Number(value)),
+  ) ?? null;
+}
+
 function SummaryRow({ label, value, tone = "default", bold = false }) {
   const toneClass =
     tone === "danger"
@@ -820,6 +836,66 @@ ${closingHtml}
   });
 }
 
+async function printDistributedSalesEodReport(report, meta) {
+  const summary = report?.summary ?? {};
+  const totalSales =
+    summary.total_sales ?? summary.gross_sales ?? summary.net_sales ?? 0;
+  const profitMade = reportProfitMade(report);
+  const paymentRows = (meta.paymentLines ?? [])
+    .filter((row) => Number(row.total ?? 0) > 0)
+    .map(
+      (row) =>
+        `<div class="row"><span>${escapeHtml(row.label)}</span><strong>${escapeHtml(formatTillKes(row.total))}</strong></div>`,
+    )
+    .join("");
+  const totalExpenses =
+    report?.total_expenses ?? summary.session_expenses ?? 0;
+  const subtitle = [
+    meta.branchName,
+    meta.periodLabel,
+    meta.cashierName,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>End of Day Sales Report</title>
+    <style>
+      body{font:14px system-ui,sans-serif;color:#0f172a;margin:32px}
+      h1{font-size:20px;margin:0 0 6px}.muted{color:#64748b;font-size:12px}
+      .cards,.panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+      .cards{margin:20px 0}.card,.panel{border:1px solid #e2e8f0;border-radius:10px;padding:16px}
+      .label{color:#64748b}.value{font-size:22px;font-weight:700;margin:5px 0 0}
+      h2{font-size:16px;margin:0 0 12px}.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #e2e8f0}
+      .row:last-child{border-bottom:0}
+    </style></head><body>
+    <h1>End of Day Sales Report</h1>
+    <p class="muted">${escapeHtml(meta.organizationName || "")}${meta.organizationName ? " · " : ""}${escapeHtml(subtitle)}</p>
+    <div class="cards">
+      <section class="card"><div class="label">Total sales</div><p class="value">${escapeHtml(formatTillKes(totalSales))}</p></section>
+      <section class="card"><div class="label">Profit made</div><p class="value">${escapeHtml(profitMade == null ? "—" : formatTillKes(profitMade))}</p></section>
+    </div>
+    <div class="panels">
+      <section class="panel"><h2>Sales summary</h2>
+        ${printSummaryRow("Items sold", String(summary.items_sold ?? 0))}
+        ${printSummaryRow("Average sale", formatTillKesExact(summary.average_sale_value))}
+        ${printSummaryRow("Discounts", formatTillKes(summary.total_discounts))}
+        ${printSummaryRow("Refunds", formatTillKes(summary.total_refunds))}
+        ${printSummaryRow("Expected net sales", formatTillKes(meta.expectedNetSales))}
+        ${printSummaryRow("Total expenses", formatTillKes(totalExpenses))}
+      </section>
+      <section class="panel"><h2>Payments received</h2>
+        ${paymentRows || `<p class="muted">No payments received</p>`}
+      </section>
+    </div>
+    <p class="muted" style="margin-top:24px">Report generated ${escapeHtml(meta.printedAt)} by ${escapeHtml(meta.userName || "—")}</p>
+    </body></html>`;
+
+  return printHtmlDocument(html, {
+    jobType: "end_of_day",
+    documentId: report?.date ?? null,
+    windowFeatures: "width=860,height=1100",
+  });
+}
+
 async function printIntermediaryEodReport(settlement, meta) {
   const person = meta.person;
   const source = person ?? settlement?.totals ?? {};
@@ -834,19 +910,13 @@ async function printIntermediaryEodReport(settlement, meta) {
     .join(" – ");
   const detailRows = person
     ? [
-        ["Total sales", formatTillKes(source.retail_sales_total)],
-        ["Intermediary gain", formatTillKes(source.intermediary_earnings)],
-        ["Owed to shop", formatTillKes(source.amount_due)],
         ["Sales", person.sales_count],
         ["At intermediary price", formatTillKes(person.intermediary_wholesale_total)],
         ["Paid to the shop", formatTillKes(person.period_remittances)],
-        ...(!meta.isSelf
-          ? [["Wholesaler gross profit", formatTillKes(person.wholesaler_gross_profit)]]
-          : []),
+        ["Profit made", formatTillKes(person.wholesaler_gross_profit)],
         ["Paid to the shop in total", formatTillKes(person.lifetime_remittances)],
-        ["Amount due", formatTillKes(person.amount_due)],
-        ["Current stock held", formatTillKes(person.held_stock_value)],
-        ["Stock lines held", person.held_lines],
+        ["Stock lines still held", person.held_lines],
+        [meta.isSelf ? "Current stock you hold" : "Current stock they hold", formatTillKes(person.held_stock_value)],
       ]
     : [
         ["Retail sales", formatTillKes(source.retail_sales_total)],
@@ -880,6 +950,18 @@ async function printIntermediaryEodReport(settlement, meta) {
           </tr>`,
         )
         .join("");
+  const personKpis = person
+    ? [
+        ["Total Sales", formatTillKes(source.retail_sales_total)],
+        ["Intermediary Gain", formatTillKes(source.intermediary_earnings)],
+        ["Owed to Shop", formatTillKes(source.amount_due)],
+        ["Profit Made", formatTillKes(source.wholesaler_gross_profit)],
+      ]
+        .map(
+          ([label, value]) => `<section class="kpi"><p>${escapeHtml(label)}</p><strong>${escapeHtml(value)}</strong></section>`,
+        )
+        .join("")
+    : "";
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title>
     <style>
       body{font:14px system-ui,sans-serif;color:#0f172a;margin:32px}
@@ -887,10 +969,15 @@ async function printIntermediaryEodReport(settlement, meta) {
       table{border-collapse:collapse;width:100%;margin-top:20px}
       th,td{border-bottom:1px solid #e2e8f0;padding:9px;text-align:left}
       th{font-weight:600}td{text-align:right}
+      .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px}
+      .kpi{border:1px solid #e2e8f0;border-radius:10px;padding:14px}
+      .kpi p{margin:0 0 6px;color:#64748b}.kpi strong{font-size:20px}
     </style></head><body>
     <h1>${escapeHtml(title)}</h1>
     <p class="muted">${escapeHtml(meta.organizationName || "")}${meta.organizationName ? " · " : ""}${escapeHtml(meta.branchName || "All branches")} · ${escapeHtml(period)}${meta.personName ? ` · ${escapeHtml(meta.personName)}` : ""}</p>
+    ${personKpis ? `<div class="kpis">${personKpis}</div><h2 style="margin:22px 0 0">This period</h2>` : ""}
     <table><tbody>${rowsHtml}</tbody></table>
+    ${person ? `<p class="muted" style="margin-top:16px">Total sales and profit are for the selected period. The amount owed is the intermediary-price value of stock they sold, less payments made to the shop. Stock held is unsold stock with them, valued at intermediary prices.</p>` : ""}
     ${peopleRows ? `<h2>Intermediaries</h2><table>
       <thead><tr><th>Intermediary</th><th>Retail sales</th><th>Earnings</th><th>Amount due</th><th>Stock held</th></tr></thead>
       <tbody>${peopleRows}</tbody></table>` : ""}
@@ -924,22 +1011,25 @@ function IntermediaryEodView({ rows, totals, person, isSelf }) {
 
   return (
     <div className="space-y-5">
+      {person ? (
+        <h2 className="theme-heading text-lg font-semibold">
+          {person.full_name || person.username || "Intermediary"}
+        </h2>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total sales" value={formatTillKes(source.retail_sales_total)} />
         <StatCard label="Intermediary gain" value={formatTillKes(source.intermediary_earnings)} />
         <StatCard label="Owed to shop" value={formatTillKes(source.amount_due)} />
-        <StatCard label="Profit from intermediaries" value={formatTillKes(source.wholesaler_gross_profit)} />
+        <StatCard label="Profit made" value={formatTillKes(source.wholesaler_gross_profit)} />
       </div>
 
       {person ? (
-        <Panel title={person.full_name || person.username || "Intermediary"}>
+        <Panel title="This period">
           <div className="divide-y divide-[var(--theme-border)]">
             <SummaryRow label="Sales" value={person.sales_count ?? 0} />
             <SummaryRow label="At intermediary price" value={formatTillKes(person.intermediary_wholesale_total)} />
             <SummaryRow label="Paid to the shop" value={formatTillKes(person.period_remittances)} />
-            {!isSelf ? (
-              <SummaryRow label="Wholesaler gross profit" value={formatTillKes(person.wholesaler_gross_profit)} />
-            ) : null}
+            <SummaryRow label="Profit made" value={formatTillKes(person.wholesaler_gross_profit)} />
             <SummaryRow label="Paid to the shop in total" value={formatTillKes(person.lifetime_remittances)} />
             <SummaryRow label="Stock lines still held" value={person.held_lines ?? 0} />
             <SummaryRow label={isSelf ? "Current stock you hold" : "Current stock they hold"} value={formatTillKes(person.held_stock_value)} />
@@ -984,6 +1074,67 @@ function IntermediaryEodView({ rows, totals, person, isSelf }) {
           </div>
         </Panel>
       )}
+      {person ? (
+        <p className="theme-subtext text-sm">
+          Total sales and profit are for the selected period. The amount owed is the intermediary-price value of stock they sold, less payments made to the shop. Stock held is unsold stock with them, valued at intermediary prices.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function DistributedSalesEodView({
+  report,
+  summary,
+  paymentLines,
+  expectedNetSales,
+}) {
+  const profitMade = reportProfitMade(report);
+  const totalSales =
+    summary.total_sales ?? summary.gross_sales ?? summary.net_sales ?? 0;
+  const payments = paymentLines.filter((row) => Number(row.total ?? 0) > 0);
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <StatCard label="Total sales" value={formatTillKes(totalSales)} />
+        <StatCard
+          label="Profit made"
+          value={profitMade == null ? "—" : formatTillKes(profitMade)}
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Sales summary">
+          <div className="divide-y divide-[var(--theme-border)]">
+            <SummaryRow label="Items sold" value={summary.items_sold ?? 0} />
+            <SummaryRow label="Average sale" value={formatTillKesExact(summary.average_sale_value)} />
+            <SummaryRow label="Discounts" value={formatTillKes(summary.total_discounts)} />
+            <SummaryRow label="Refunds" value={formatTillKes(summary.total_refunds)} />
+            <SummaryRow label="Expected net sales" value={formatTillKes(expectedNetSales)} />
+            <SummaryRow
+              label="Total expenses"
+              value={formatTillKes(report?.total_expenses ?? summary.session_expenses ?? 0)}
+            />
+          </div>
+        </Panel>
+
+        <Panel title="Payments received">
+          {payments.length > 0 ? (
+            <div className="divide-y divide-[var(--theme-border)]">
+              {payments.map((row) => (
+                <SummaryRow
+                  key={row.key ?? row.label}
+                  label={row.label}
+                  value={formatTillKes(row.total)}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="theme-subtext text-sm">No payments received</p>
+          )}
+        </Panel>
+      </div>
     </div>
   );
 }
@@ -1061,6 +1212,8 @@ export function EndOfDayReportScreen({
     cashierId,
     isIntermediary: selectedCashier?.isIntermediary,
   });
+  const distributedSalesEodMode =
+    salesRepStockEnabled && !intermediaryEodMode;
   const settlementUserId = ownIntermediary
     ? user?.id
     : cashierId || (!organizationAdmin && !canManageAllocations ? user?.id : "");
@@ -1478,6 +1631,24 @@ export function EndOfDayReportScreen({
   const expensesHref = buildExpensesHref({ fromDate: periodStart, toDate: periodEnd });
 
   const handleEodPrint = useCallback(() => {
+    if (distributedSalesEodMode) {
+      if (!report) return;
+      const periodLabel =
+        isMonthly || isRange
+          ? `${formatReportDate(periodStart)} – ${formatReportDate(periodEnd)}`
+          : formatReportDate(appliedSaleDate);
+      void printDistributedSalesEodReport(report, {
+        organizationName: organization?.org_name ?? organization?.name ?? "",
+        branchName,
+        periodLabel,
+        cashierName: cashierName ?? terminology.allSalesPeople,
+        expectedNetSales,
+        paymentLines,
+        userName: user?.full_name ?? user?.username,
+        printedAt: formatAppDateTime(new Date()),
+      });
+      return;
+    }
     if (intermediaryEodMode) {
       if (!settlement) return;
       void printIntermediaryEodReport(settlement, {
@@ -1532,6 +1703,7 @@ export function EndOfDayReportScreen({
     cashReconciliation,
     cashierName,
     cashierSalesRows,
+    distributedSalesEodMode,
     terminology.allSalesPeople,
     terminology.noSalesByPerson,
     terminology.salesByPeople,
@@ -1713,7 +1885,7 @@ export function EndOfDayReportScreen({
             />
           </div>
           ) : null}
-        {showTillPanels && !intermediaryEodMode ? (
+        {showTillPanels && !intermediaryEodMode && !distributedSalesEodMode ? (
             <div>
               <label className="theme-subtext mb-1 block text-xs font-medium">Till session</label>
               <FilterSelect
@@ -1765,6 +1937,13 @@ export function EndOfDayReportScreen({
         <p className={`${EMPTY_STATE_CLASS} border-dashed`}>
           No report data for the selected date.
         </p>
+      ) : distributedSalesEodMode ? (
+        <DistributedSalesEodView
+          report={report}
+          summary={summary}
+          paymentLines={paymentLines}
+          expectedNetSales={expectedNetSales}
+        />
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
