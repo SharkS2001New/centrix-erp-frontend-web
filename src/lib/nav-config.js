@@ -74,7 +74,7 @@ function buildReportNavItems() {
   ];
 }
 
-/** @typedef {{ href: string, label: string, icon?: string, module?: string | null, moduleAny?: string[], permission?: string, permissionAny?: string[], exact?: boolean, excludePaths?: string[], ordersNav?: boolean, mobileOrdersNav?: boolean, requireTillFloat?: boolean, requireTillOperations?: boolean, requireRetailPricing?: boolean, requireRetailPackageSelling?: boolean, requireAdmin?: boolean, requireOperationalModule?: boolean, superAdminOnly?: boolean, orgAdminOnly?: boolean, requireNativeAccounting?: boolean, requireExternalAccounting?: boolean, requireHrCashAdvances?: boolean, requireHrPayroll?: boolean, requireSalesVouchers?: boolean, requireRedeemablePoints?: boolean, requireKraDevice?: boolean, requirePlatformKra?: boolean, requirePlatformMpesa?: boolean, requirePlatformInvestors?: boolean, requireShopDebtors?: boolean, hideWhenRouteOnlyCustomers?: boolean, hideWhenCentrixPayments?: boolean, group?: string, reportKey?: string, requireLoadingListNav?: boolean, requireMobilePickingListNav?: boolean, requireMobileTripChartNav?: boolean, requireMobileFleetNav?: boolean, requireHospitalityService?: string }} NavItem */
+/** @typedef {{ href: string, label: string, icon?: string, module?: string | null, moduleAny?: string[], permission?: string, permissionAny?: string[], exact?: boolean, excludePaths?: string[], ordersNav?: boolean, mobileOrdersNav?: boolean, requireTillFloat?: boolean, requireTillOperations?: boolean, requireIntermediaryStock?: boolean, requireIntermediaryManagement?: boolean, requireRetailPricing?: boolean, requireRetailPackageSelling?: boolean, requireAdmin?: boolean, requireOperationalModule?: boolean, superAdminOnly?: boolean, orgAdminOnly?: boolean, requireNativeAccounting?: boolean, requireExternalAccounting?: boolean, requireHrCashAdvances?: boolean, requireHrPayroll?: boolean, requireSalesVouchers?: boolean, requireRedeemablePoints?: boolean, requireKraDevice?: boolean, requirePlatformKra?: boolean, requirePlatformMpesa?: boolean, requirePlatformInvestors?: boolean, requireShopDebtors?: boolean, hideWhenRouteOnlyCustomers?: boolean, hideWhenCentrixPayments?: boolean, group?: string, reportKey?: string, requireLoadingListNav?: boolean, requireMobilePickingListNav?: boolean, requireMobileTripChartNav?: boolean, requireMobileFleetNav?: boolean, requireHospitalityService?: string }} NavItem */
 
 /** @typedef {{ id: string, label?: string, icon?: string, module?: string | null, collapsible?: boolean, superAdminOnly?: boolean, variant?: "link", requireUserMobileChannel?: boolean, requireOrgMobileSales?: boolean, requireHospitalityIndustry?: boolean, items: NavItem[] }} NavSection */
 
@@ -263,6 +263,13 @@ const NAV_SECTION_DEFINITIONS = [
         module: "sales.backend",
         permission: P.sales.order_queues.all.view,
         ordersNav: true,
+      },
+      {
+        href: "/sales/intermediaries",
+        label: "Intermediaries",
+        moduleAny: ["sales.backend", "sales.pos", "sales.mobile"],
+        requireIntermediaryStock: true,
+        requireIntermediaryManagement: true,
       },
       {
         href: "/sales/orders/queues/whatsapp",
@@ -1410,6 +1417,12 @@ const NAV_SECTION_DEFINITIONS = [
         requireSpaFeature: "pos",
       },
       {
+        href: "/spa/end-of-day",
+        label: "End of day",
+        module: "spa",
+        requireSpaFeature: "reports",
+      },
+      {
         href: "/spa/clients",
         label: "Clients",
         module: "spa",
@@ -1716,6 +1729,7 @@ export function isNavItemVisible(item, { isModuleEnabled, hasPermission, hasNavP
     capabilities,
     item.sidebarFeatureKey ?? item.href,
   );
+  const salesSettings = mergeSalesSettings(capabilities?.module_settings);
   if (
     item.href === "/inventory/stock-take" &&
     isSerializedInventoryEnabled(capabilities)
@@ -1724,13 +1738,16 @@ export function isNavItemVisible(item, { isModuleEnabled, hasPermission, hasNavP
   }
   if (
     item.requireRetailPricing &&
-    !mergeSalesSettings(capabilities?.module_settings).enable_retail_pricing
+    !salesSettings.enable_retail_pricing
   ) {
     return false;
   }
   if (
     item.requireRetailPackageSelling &&
-    !mergeSalesSettings(capabilities?.module_settings).enable_retail_package_selling
+    !(
+      salesSettings.enable_retail_pricing ||
+      salesSettings.enable_retail_package_selling
+    )
   ) {
     return false;
   }
@@ -1757,6 +1774,20 @@ export function isNavItemVisible(item, { isModuleEnabled, hasPermission, hasNavP
     return false;
   }
   if (item.requireTillFloat && !requireTillFloat) return false;
+  if (
+    item.requireIntermediaryStock &&
+    !capabilities?.module_settings?.sales?.sales_rep_stock_enabled
+  ) return false;
+  if (
+    item.requireIntermediaryManagement &&
+    !Boolean(user?.is_admin || capabilities?.is_admin) &&
+    !checkPermission(P.inventory.manage) &&
+    !(
+      checkPermission(P.intermediary_stock.intermediaries_card.view) &&
+      checkPermission(P.intermediary_stock.intermediaries_card.create) &&
+      checkPermission(P.intermediary_stock.intermediaries_card.edit)
+    )
+  ) return false;
   if (item.requireReceiveBatchTracking && !isReceiveBatchTrackingEnabled(capabilities)) return false;
   if (item.requireMobileLoadingSheets && !shouldShowMobileLoadingSheets(capabilities)) return false;
   if (item.requireLoadingListNav && !shouldShowLoadingListNav(capabilities)) return false;

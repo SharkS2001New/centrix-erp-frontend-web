@@ -38,6 +38,47 @@ describe("route-access", () => {
     ).toBe(false);
   });
 
+  it("limits intermediary management to enabled organizations and authorized users", () => {
+    const capabilities = {
+      ...baseCtx.capabilities,
+      module_settings: { sales: { sales_rep_stock_enabled: true } },
+    };
+    const context = (permissions) => ({
+      ...baseCtx,
+      capabilities,
+      hasPermission: (code) => permissions.includes(code),
+    });
+
+    expect(canAccessRoute("/sales/intermediaries", context(["inventory.manage"]))).toBe(true);
+    expect(
+      canAccessRoute("/sales/intermediaries", {
+        ...context([]),
+        user: { is_admin: true },
+      }),
+    ).toBe(true);
+    expect(
+      canAccessRoute("/sales/intermediaries", context([
+        "intermediary_stock.intermediaries_card.view",
+        "intermediary_stock.intermediaries_card.create",
+        "intermediary_stock.intermediaries_card.edit",
+      ])),
+    ).toBe(true);
+    expect(
+      canAccessRoute("/sales/intermediaries", context([
+        "intermediary_stock.intermediaries_card.view",
+      ])),
+    ).toBe(false);
+    expect(
+      canAccessRoute("/sales/intermediaries", {
+        ...context(["inventory.manage"]),
+        capabilities: {
+          ...capabilities,
+          module_settings: { sales: { sales_rep_stock_enabled: false } },
+        },
+      }),
+    ).toBe(false);
+  });
+
   it("allows profile", () => {
     expect(canAccessRoute("/profile", baseCtx)).toBe(true);
   });
@@ -157,7 +198,7 @@ describe("route-access", () => {
     ).toBe(false);
   });
 
-  it("blocks setup-type sidebar features unless the organization receives an override", () => {
+  it("allows granted permissions to override limited sidebar features without bypassing route permissions", () => {
     const limitedCapabilities = {
       ...baseCtx.capabilities,
       module_settings: {
@@ -170,10 +211,18 @@ describe("route-access", () => {
     };
     const context = { ...baseCtx, capabilities: limitedCapabilities };
 
-    expect(canAccessRoute("/products", context)).toBe(false);
+    expect(canAccessRoute("/products", context)).toBe(true);
     expect(
       canAccessRoute("/products", {
         ...context,
+        hasPermission: () => false,
+      }),
+    ).toBe(false);
+
+    expect(
+      canAccessRoute("/products", {
+        ...context,
+        hasPermission: () => false,
         capabilities: {
           ...limitedCapabilities,
           module_settings: {
@@ -184,7 +233,27 @@ describe("route-access", () => {
           },
         },
       }),
-    ).toBe(true);
+    ).toBe(false);
+  });
+
+  it("allows Company Profile when its permission is granted despite a limited sidebar feature", () => {
+    const context = {
+      ...baseCtx,
+      capabilities: {
+        ...baseCtx.capabilities,
+        modules: { ...baseCtx.capabilities.modules, admin: true },
+        module_settings: {
+          sales: {
+            limit_sidebar_features: true,
+            sidebar_features: { "/admin/company": false },
+          },
+        },
+      },
+      hasPermission: (code) => code === "admin.company.view",
+      isModuleEnabled: (key) => key === "admin",
+    };
+
+    expect(canAccessRoute("/admin/company", context, { workspaceId: "admin" })).toBe(true);
   });
 
   it("allows admin settings for an org administrator whose role grants access", () => {

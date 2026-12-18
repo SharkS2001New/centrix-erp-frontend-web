@@ -11,13 +11,16 @@ import {
   mapSpaAppointment,
   mapSpaQueueEntry,
   mapSpaService,
+  mapSpaStaff,
   saveSpaResource,
+  saveSpaStaff,
   saveSpaService,
   saveSpaAppointment,
   fetchSpaStaffSchedule,
   saveSpaStaffSchedule,
   reorderSpaQueue,
   createSpaPackage,
+  saveSpaCare,
   fetchSpaPayrollHistory,
   fetchSpaPayrollHistoryDetail,
   fetchSpaPayroll,
@@ -33,10 +36,19 @@ describe("Spa API adapters", () => {
       id: 12,
       name: "Haircut",
       category: "Barber",
+      description: "Classic cut and beard tidy",
       price: "500.00",
       duration_minutes: 30,
       active: true,
-    })).toMatchObject({ id: "12", name: "Haircut", price: 500, duration: 30, commission: 0, staffIds: [] });
+    })).toMatchObject({
+      id: "12",
+      name: "Haircut",
+      description: "Classic cut and beard tidy",
+      price: 500,
+      duration: 30,
+      commission: 0,
+      staffIds: [],
+    });
 
     expect(mapSpaAppointment({
       id: 4,
@@ -74,16 +86,19 @@ describe("Spa API adapters", () => {
     const service = await saveSpaService({
       name: "Nail art",
       category: "Nails",
+      description: "Hand-painted nail design",
       price: 2200,
       duration: 90,
       commission: 15,
       combo: true,
       staffIds: ["4"],
     });
+
     expect(apiRequest).toHaveBeenNthCalledWith(1, "/spa/services", {
       method: "POST",
       body: expect.objectContaining({
         duration_minutes: 90,
+        description: "Hand-painted nail design",
         commission_percent: 15,
         combo: true,
         staff_ids: [4],
@@ -99,6 +114,116 @@ describe("Spa API adapters", () => {
     await deactivateSpaResource("6");
     expect(apiRequest).toHaveBeenNthCalledWith(3, "/spa/resources/6", { method: "DELETE" });
     expect(apiRequestMultipart).not.toHaveBeenCalled();
+  });
+
+  it("persists client care notes alongside formula, allergies, and patch-test status", async () => {
+    apiRequest.mockResolvedValueOnce({
+      data: {
+        formula: "6/1",
+        allergies: "Fragrance",
+        notes: "Use a patch test before colouring.",
+        patch_tested_at: "2026-12-18",
+      },
+    });
+
+    await expect(saveSpaCare("24", {
+      formula: "6/1",
+      allergies: "Fragrance",
+      notes: "Use a patch test before colouring.",
+      patchTested: true,
+    })).resolves.toMatchObject({
+      notes: "Use a patch test before colouring.",
+      patch_tested_at: "2026-12-18",
+    });
+    expect(apiRequest).toHaveBeenCalledWith("/spa/clients/24/care", {
+      method: "PUT",
+      body: {
+        formula: "6/1",
+        allergies: "Fragrance",
+        notes: "Use a patch test before colouring.",
+        patch_tested: true,
+      },
+    });
+  });
+
+  it("persists Spa staff through the employee API and maps working weekdays", async () => {
+    apiRequest.mockResolvedValueOnce({
+      id: 25,
+      full_name: "Mina Wambui",
+      job_title: "Stylist",
+      phone: "0712345678",
+      is_active: true,
+      work_weekdays: [1, 2, 6],
+    });
+
+    await expect(saveSpaStaff({
+      name: "Mina Wambui",
+      role: "Stylist",
+      phone: "0712345678",
+      active: true,
+      days: ["Mon", "Tue", "Sat"],
+    })).resolves.toMatchObject({
+      id: "25",
+      name: "Mina Wambui",
+      role: "Stylist",
+      days: ["Mon", "Tue", "Sat"],
+    });
+    expect(apiRequest).toHaveBeenCalledWith("/employees", {
+      method: "POST",
+      body: {
+        first_name: "Mina",
+        last_name: "Wambui",
+        job_title: "Stylist",
+        phone: "0712345678",
+        employment_status: "active",
+        employment_type: "permanent",
+        is_active: true,
+        work_weekdays: [1, 2, 6],
+      },
+    });
+    expect(mapSpaStaff({
+      id: 26,
+      first_name: "Sam",
+      last_name: "Njoroge",
+      work_weekdays: [0],
+      is_active: false,
+    })).toMatchObject({
+      name: "Sam Njoroge",
+      active: false,
+      days: ["Sun"],
+    });
+  });
+
+  it("preserves existing employee name parts when saving other Spa staff fields", async () => {
+    apiRequest.mockResolvedValueOnce({
+      id: 25,
+      full_name: "Mina A Wambui",
+      first_name: "Mina",
+      middle_name: "A",
+      last_name: "Wambui",
+      job_title: "Stylist",
+      is_active: true,
+      work_weekdays: [1],
+    });
+
+    await saveSpaStaff({
+      id: "25",
+      name: "Mina A Wambui",
+      firstName: "Mina",
+      middleName: "A",
+      lastName: "Wambui",
+      role: "Stylist",
+      active: true,
+      days: ["Mon"],
+    });
+    expect(apiRequest).toHaveBeenCalledWith("/employees/25", {
+      method: "PUT",
+      body: {
+        job_title: "Stylist",
+        phone: null,
+        work_weekdays: [1],
+      },
+    });
   });
 
   it("sends a validated booking payload and uses the appointment status endpoint", async () => {

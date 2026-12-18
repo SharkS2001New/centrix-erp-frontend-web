@@ -16,12 +16,47 @@ describe("products navigation active state", () => {
     expect(isNavItemActive(catalogueItem, "/products/ABC123")).toBe(true);
   });
 
+  describe("intermediary management navigation", () => {
+    it("allows organization admins when the stock distribution feature is enabled", () => {
+      const section = navSections.find((row) => row.id === "sales_orders");
+      const item = section.items.find((row) => row.href === "/sales/intermediaries");
+
+      expect(
+        isNavItemVisible(item, {
+          user: { is_admin: true },
+          capabilities: {
+            modules: { "sales.backend": true },
+            module_settings: { sales: { sales_rep_stock_enabled: true } },
+          },
+          isModuleEnabled: (key) => key === "sales.backend",
+          hasPermission: () => false,
+        }),
+      ).toBe(true);
+    });
+  });
+
   describe("retail package settings navigation", () => {
     const item = navSections
       .find((section) => section.id === "products")
       .items.find((navItem) => navItem.href === "/retail-package-settings");
 
-    it("hides the link when retail package selling is disabled", () => {
+    it("hides the link when both retail pricing and package selling are disabled", () => {
+      expect(
+        isNavItemVisible(item, {
+          capabilities: {
+            module_settings: {
+              sales: {
+                enable_retail_pricing: false,
+                enable_retail_package_selling: false,
+              },
+            },
+          },
+          hasPermission: () => true,
+        }),
+      ).toBe(false);
+    });
+
+    it("shows the link when retail pricing is enabled and permission is granted", () => {
       expect(
         isNavItemVisible(item, {
           capabilities: {
@@ -34,10 +69,24 @@ describe("products navigation active state", () => {
           },
           hasPermission: () => true,
         }),
+      ).toBe(true);
+
+      expect(
+        isNavItemVisible(item, {
+          capabilities: {
+            module_settings: {
+              sales: {
+                enable_retail_pricing: true,
+                enable_retail_package_selling: false,
+              },
+            },
+          },
+          hasPermission: () => false,
+        }),
       ).toBe(false);
     });
 
-    it("shows the link only when package selling is enabled and permission is granted", () => {
+    it("also shows the link when package selling is enabled and permission is granted", () => {
       expect(
         isNavItemVisible(item, {
           capabilities: {

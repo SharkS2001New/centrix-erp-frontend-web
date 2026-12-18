@@ -753,6 +753,10 @@ function match_sales_end_of_day(pathname) {
   return pathname === "/sales/end-of-day";
 }
 
+function match_sales_intermediaries(pathname) {
+  return pathname === "/sales/intermediaries";
+}
+
 function match_sales_field_attendance(pathname) {
   return pathname === "/sales/field-attendance";
 }
@@ -1991,6 +1995,12 @@ export const SCREEN_REGISTRY = [
     title: "End Of Day",
     route: "/sales/end-of-day",
     match: match_sales_end_of_day,
+  },
+  {
+    id: "sales-intermediaries",
+    title: "Intermediaries",
+    route: "/sales/intermediaries",
+    match: match_sales_intermediaries,
   },
   {
     id: "sales-field-attendance",

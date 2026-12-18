@@ -3,7 +3,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DEFAULT_STYLE_SIZE_OPTIONS } from "@/lib/catalog-mode";
 import { previewStyleSizeSkuCode } from "@/lib/style-size-code";
-import { resolveStyleSizeChipOptions, StyleSizeFields } from "@/components/products/style-size-fields";
+import {
+  matchingStyleSizeLabel,
+  resolveStyleSizeChipOptions,
+  StyleSizeFields,
+} from "@/components/products/style-size-fields";
 import {
   formatStyleSizeStock,
   mergeStyleSizeProducts,
@@ -12,6 +16,13 @@ import {
 describe("resolveStyleSizeChipOptions", () => {
   it("uses provided org sizes when present", () => {
     expect(resolveStyleSizeChipOptions(["24", "26", "24", " 28 "])).toEqual(["24", "26", "28"]);
+  });
+
+  describe("matchingStyleSizeLabel", () => {
+    it("returns the catalogue spelling for a case-insensitive match", () => {
+      expect(matchingStyleSizeLabel("xl", ["S", "XL"])).toBe("XL");
+      expect(matchingStyleSizeLabel("XXL", ["S", "XL"])).toBeNull();
+    });
   });
 
   it("falls back to default style size options", () => {

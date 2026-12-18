@@ -14,6 +14,7 @@ describe("screen registry (full ERP)", () => {
   it("resolves first-slice and dynamic screens", () => {
     expect(resolveScreen("/dashboard")?.id).toBe("dashboard");
     expect(resolveScreen("/sales/pos")?.id).toBe("sales-pos");
+    expect(resolveScreen("/sales/intermediaries")?.id).toBe("sales-intermediaries");
     expect(resolveScreen("/customers")?.id).toBe("customers");
     expect(resolveScreen("/customers/42")?.id).toBe("customers-id");
     expect(resolveScreen("/customers/42/edit")?.id).toBe("customers-id-edit");

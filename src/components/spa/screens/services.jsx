@@ -10,12 +10,11 @@ import { useSpa } from "@/lib/spa/store";
 import { useAppRouter } from "@/lib/use-app-router";
 import { Badge, Button, Empty, Field, MobileFields, PageHeader, SpaFilters, SpaSelect, Table, inputClass, primaryLinkClass, toOptions } from "@/components/spa/ui";
 
-const CATEGORIES = ["Haircut", "Beard Trim", "Hair Coloring", "Facial Treatment", "Massage", "Manicure", "Pedicure"];
-
 export function ServicesScreen() {
   const spa = useSpa();
   const router = useAppRouter();
   const [category, setCategory] = useState("All");
+  const categories = [...new Set(spa.services.map((item) => item.category).filter(Boolean))];
   const rows = spa.services.filter((item) => category === "All" || item.category === category);
 
   return (
@@ -24,7 +23,7 @@ export function ServicesScreen() {
         <AppNavLink href="/spa/services/new" className={primaryLinkClass}>Add service</AppNavLink>
       </PageHeader>
       <SpaFilters>
-        <SpaSelect toolbar aria-label="Service category" value={category} onChange={(event) => setCategory(event.target.value)} options={toOptions(["All", ...CATEGORIES])} />
+        <SpaSelect toolbar aria-label="Service category" value={category} onChange={(event) => setCategory(event.target.value)} options={toOptions(["All", ...categories])} />
       </SpaFilters>
       <Table columns={["Service", "Category", "Price", "Duration", "Commission", "Status", ""]} rows={rows} rowKey={(service) => service.id} onCreate={() => router.push("/spa/services/new")} createLabel="Add service" card={(service) => (
         <>
@@ -62,7 +61,7 @@ export function ServicesScreen() {
 }
 
 function blankService() {
-  return { name: "", category: "Haircut", price: 500, duration: 30, processing: 0, staffIds: [], commission: 10, active: true, combo: false, image: "", imageUrl: "" };
+  return { name: "", category: "General", description: "", price: 500, duration: 30, processing: 0, staffIds: [], commission: 10, active: true, combo: false, image: "", imageUrl: "" };
 }
 
 function ServiceThumb({ src, large = false }) {
@@ -177,11 +176,12 @@ export function ServiceFormScreen({ id }) {
         <FormBlock title="Service details">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Name"><input className={inputClass} value={form.name} onChange={set("name")} required /></Field>
-            <Field label="Category"><SpaSelect value={form.category} onChange={set("category")} options={toOptions(CATEGORIES)} /></Field>
+            <Field label="Category"><input className={inputClass} value={form.category} onChange={set("category")} /></Field>
             <Field label="Price (KSh)"><input className={inputClass} type="number" min="0" value={form.price} onChange={set("price")} /></Field>
             <Field label="Duration (minutes)"><input className={inputClass} type="number" min="5" value={form.duration} onChange={set("duration")} /></Field>
             <Field label="Processing (minutes)"><input className={inputClass} type="number" min="0" value={form.processing || 0} onChange={set("processing")} /></Field>
             <Field label="Commission %"><input className={inputClass} type="number" min="0" max="100" value={form.commission} onChange={set("commission")} /></Field>
+            <Field label="Description"><textarea className={inputClass} rows={3} value={form.description || ""} onChange={set("description")} /></Field>
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <Choice checked={form.active !== false} onChange={set("active")} label="Active" detail="Offered on POS/SALE and in appointments." />

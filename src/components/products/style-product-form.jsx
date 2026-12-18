@@ -24,6 +24,7 @@ import { preferredVatIdForDisabledVat } from "@/components/products/product-form
 import { availableStockLocations } from "@/lib/inventory-settings";
 import { smallPackagingLabel } from "@/lib/uom-packaging";
 import { previewStyleSizeSkuCode } from "@/lib/style-size-code";
+import { parseOpeningStockQuantity } from "@/lib/style-size-validation";
 
 const emptyForm = {
   product_name: "",
@@ -163,22 +164,14 @@ export function StyleProductForm({ styleCode = null, addSizeOnly = false }) {
     const trimmed = String(label || "").trim();
     if (!trimmed) return;
     if (sizeOptions.includes(trimmed)) return;
-    try {
-      await apiRequest("/product-sizes", {
-        method: "POST",
-        body: { size_label: trimmed, is_active: true },
-      });
-      invalidateProductStyleOptionsCache(user?.organization_id);
-      setSizeOptions((current) =>
-        current.includes(trimmed) ? current : [...current, trimmed],
-      );
-    } catch (error) {
-      toast.error(
-        error instanceof ApiError
-          ? error.message
-          : "Could not save this size to the catalogue. It remains selected for this style.",
-      );
-    }
+    await apiRequest("/product-sizes", {
+      method: "POST",
+      body: { size_label: trimmed, is_active: true },
+    });
+    invalidateProductStyleOptionsCache(user?.organization_id);
+    setSizeOptions((current) =>
+      current.includes(trimmed) ? current : [...current, trimmed],
+    );
   }
 
   const branchOptions = useMemo(
@@ -253,6 +246,10 @@ export function StyleProductForm({ styleCode = null, addSizeOnly = false }) {
       toast.error("Enter or select a size.");
       return;
     }
+    if (trimmedSize.length > 40) {
+      toast.error("Size must be at most 40 characters.");
+      return;
+    }
     if (existingSizeLabels.has(trimmedSize)) {
       toast.error("This size already exists for the selected style.");
       return;
@@ -261,8 +258,12 @@ export function StyleProductForm({ styleCode = null, addSizeOnly = false }) {
       toast.error("Enter a size containing at least one letter or number.");
       return;
     }
-    const shopQuantity = Number(openingStock.shop_quantity) || 0;
-    const storeQuantity = Number(openingStock.store_quantity) || 0;
+    const shopQuantity = parseOpeningStockQuantity(openingStock.shop_quantity);
+    const storeQuantity = parseOpeningStockQuantity(openingStock.store_quantity);
+    if (shopQuantity == null || storeQuantity == null) {
+      toast.error("Enter valid non-negative opening stock quantities.");
+      return;
+    }
     const hasOpeningStock = shopQuantity > 0 || storeQuantity > 0;
     const branchId = Number(selectedBranchId);
     if (hasOpeningStock && (!Number.isInteger(branchId) || branchId <= 0)) {
@@ -364,6 +365,7 @@ export function StyleProductForm({ styleCode = null, addSizeOnly = false }) {
                     list="existing-style-size-options"
                     value={sizeLabel}
                     onChange={(event) => setSizeLabel(event.target.value)}
+                    maxLength={40}
                     placeholder="Select or enter a size"
                     required
                   />

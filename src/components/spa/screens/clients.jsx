@@ -216,10 +216,11 @@ function ClientCareForm({ client }) {
   const spa = useSpa();
   const [formula, setFormula] = useState(client.formula || "");
   const [allergies, setAllergies] = useState(client.allergies || "");
+  const [notes, setNotes] = useState(client.notes || "");
   const [patchTested, setPatchTested] = useState(Boolean(client.patchTestedAt));
   async function save(event) {
     event.preventDefault();
-    const error = await spa.saveClientCare(client.id, { formula, allergies, notes: client.notes || "", patchTested });
+    const error = await spa.saveClientCare(client.id, { formula, allergies, notes, patchTested });
     if (error) toast.error(error);
     else toast.success("Client card saved.");
   }
@@ -230,6 +231,9 @@ function ClientCareForm({ client }) {
       </Field>
       <Field label="Allergies">
         <input className={inputClass} value={allergies} onChange={(event) => setAllergies(event.target.value)} placeholder="None known" />
+      </Field>
+      <Field label="Care notes">
+        <textarea className={inputClass} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} />
       </Field>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={patchTested} onChange={(event) => setPatchTested(event.target.checked)} />

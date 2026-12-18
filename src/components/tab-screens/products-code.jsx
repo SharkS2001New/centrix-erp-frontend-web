@@ -50,10 +50,14 @@ import { resolveProductAudit } from "@/lib/product-audit";
 import { usePageNavigationReady } from "@/lib/use-page-navigation-ready";
 import { ProductPhotoThumb } from "@/components/products/product-name-cell";
 import { productSellByAmountPriceLabel } from "@/lib/sell-by-amount";
+import { fetchAllPages } from "@/lib/api-concurrency";
+import { getReportsDefaultDateRange } from "@/lib/sales-settings";
+import { summarizeProductPerformance } from "@/lib/product-performance";
 
 const MAIN_TABS = [
   { id: "info", label: "Product information" },
   { id: "activity", label: "Stock, sales & purchases" },
+  { id: "performance", label: "Sales performance" },
 ];
 
 const TAB_BTN = "rounded-md px-3 py-1 text-xs font-medium transition";
@@ -96,6 +100,9 @@ function parsePageTabs(searchParams) {
   const tab = searchParams.get("tab");
   const view = searchParams.get("view");
 
+  if (tab === "performance") {
+    return { mainTab: "performance", activityView: "stock" };
+  }
   if (!tab || tab === "info") {
     return { mainTab: "info", activityView: "stock" };
   }
@@ -485,6 +492,13 @@ export function ProductsCodeScreen() {
   const initialTabs = parsePageTabs(searchParams);
   const [mainTab, setMainTab] = useState(initialTabs.mainTab);
   const [activityView, setActivityView] = useState(initialTabs.activityView);
+  const initialPerformanceRange = getReportsDefaultDateRange(
+    capabilities?.module_settings,
+  );
+  const [performanceFrom, setPerformanceFrom] = useState(initialPerformanceRange.from);
+  const [performanceTo, setPerformanceTo] = useState(initialPerformanceRange.to);
+  const [performance, setPerformance] = useState(null);
+  const [performanceError, setPerformanceError] = useState(null);
 
   const [product, setProduct] = useState(null);
   const [users, setUsers] = useState([]);
@@ -679,6 +693,33 @@ export function ProductsCodeScreen() {
   }, [productCode, user?.branch_id]);
 
   const loadTabData = useCallback(async () => {
+    if (mainTab === "performance") {
+      setTabLoading(true);
+      setPerformanceError(null);
+      try {
+        const sales = await fetchAllPages(
+          "/sales",
+          {
+            from_date: performanceFrom,
+            to_date: performanceTo,
+            with_items: 1,
+          },
+          {
+            perPage: 200,
+            message: "Loading product sales for the selected period…",
+          },
+        );
+        setPerformance(summarizeProductPerformance(sales, enriched ?? product));
+      } catch (e) {
+        setPerformanceError(
+          e instanceof Error ? e.message : "Failed to load product performance",
+        );
+      } finally {
+        setTabLoading(false);
+      }
+      return;
+    }
+
     if (mainTab !== "activity" || activityView === "stock") return;
 
     setTabLoading(true);
@@ -714,7 +755,15 @@ export function ProductsCodeScreen() {
     } finally {
       setTabLoading(false);
     }
-  }, [mainTab, activityView, productCode, enriched?.product_uom]);
+  }, [
+    mainTab,
+    activityView,
+    productCode,
+    enriched,
+    product,
+    performanceFrom,
+    performanceTo,
+  ]);
 
   const loadAll = useCallback(async () => {
     if (!productCode) {
@@ -748,7 +797,9 @@ export function ProductsCodeScreen() {
 
   function syncUrl(nextMainTab, nextActivityView = activityView) {
     const params = new URLSearchParams();
-    if (nextMainTab === "activity") {
+    if (nextMainTab === "performance") {
+      params.set("tab", "performance");
+    } else if (nextMainTab === "activity") {
       params.set("tab", "activity");
       params.set("view", nextActivityView);
     }
@@ -1003,6 +1054,70 @@ export function ProductsCodeScreen() {
                   <DetailItem label="Minimum sale price and quantity">
                     {sellByAmountPriceLabel}
                   </DetailItem>
+                ) : mainTab === "performance" ? (
+                  <div className="space-y-5 p-5 md:p-6">
+                    <section className="theme-inset-panel flex flex-wrap items-end gap-3 rounded-xl border p-4">
+                      <label className="grid gap-1 text-xs font-medium">
+                        <span className="theme-subtext">From date</span>
+                        <input
+                          type="date"
+                          className="theme-input theme-input-focus rounded-lg border px-3 py-2 text-sm"
+                          value={performanceFrom}
+                          max={performanceTo}
+                          onChange={(event) => {
+                            if (event.target.value) setPerformanceFrom(event.target.value);
+                          }}
+                        />
+                      </label>
+                      <label className="grid gap-1 text-xs font-medium">
+                        <span className="theme-subtext">To date</span>
+                        <input
+                          type="date"
+                          className="theme-input theme-input-focus rounded-lg border px-3 py-2 text-sm"
+                          value={performanceTo}
+                          min={performanceFrom}
+                          onChange={(event) => {
+                            if (event.target.value) setPerformanceTo(event.target.value);
+                          }}
+                        />
+                      </label>
+                    </section>
+
+                    {tabLoading ? (
+                      <p className="theme-subtext py-8 text-center text-sm">
+                        Loading product performance…
+                      </p>
+                    ) : performanceError ? (
+                      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                        <span>{performanceError}</span>
+                        <button
+                          type="button"
+                          onClick={() => void loadTabData()}
+                          className="rounded-md border border-red-300 px-3 py-1.5 font-medium hover:bg-red-100"
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    ) : performance ? (
+                      <>
+                        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                          <MetricCard label="Quantity sold" value={formatQty(performance.quantitySold)} accent="primary" />
+                          <MetricCard label="Revenue" value={formatKes(performance.revenue)} accent="success" />
+                          <MetricCard label="Orders with this item" value={String(performance.orderCount)} />
+                          <MetricCard
+                            label="Average revenue per order"
+                            value={performance.orderCount > 0
+                              ? formatKes(performance.revenue / performance.orderCount)
+                              : "—"}
+                          />
+                        </div>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <MetricCard label="Current shop stock" value={enriched.stock_shop_text} />
+                          <MetricCard label="Current store stock" value={enriched.stock_store_text} />
+                        </div>
+                      </>
+                    ) : null}
+                  </div>
                 ) : (
                   <>
                     <DetailItem label={`Selling price / ${priceUnitLabel}`}>

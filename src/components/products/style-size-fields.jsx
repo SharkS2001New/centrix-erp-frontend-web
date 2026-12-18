@@ -26,6 +26,12 @@ export function resolveStyleSizeChipOptions(sizeOptions) {
   ];
 }
 
+export function matchingStyleSizeLabel(label, options) {
+  const normalized = String(label ?? "").trim().toLowerCase();
+  if (!normalized) return null;
+  return options.find((option) => String(option).trim().toLowerCase() === normalized) ?? null;
+}
+
 /**
  * Shared size chips + custom size entry for style & size catalogue create/edit.
  */
@@ -39,6 +45,8 @@ export function StyleSizeFields({
   onCustomSizeAdded = null,
 }) {
   const [customSize, setCustomSize] = useState("");
+  const [customSizeError, setCustomSizeError] = useState("");
+  const [addingCustom, setAddingCustom] = useState(false);
   const chipOptions = useMemo(() => resolveStyleSizeChipOptions(sizeOptions), [sizeOptions]);
   const selected = useMemo(() => new Set((sizes || []).map((s) => String(s))), [sizes]);
 
@@ -52,16 +60,36 @@ export function StyleSizeFields({
   async function addCustom() {
     const label = String(customSize || "").trim();
     if (!label) return;
-    if (!selected.has(label)) {
-      onChange?.([...selected, label].sort((a, b) => Number(a) - Number(b) || String(a).localeCompare(String(b))));
+    if (addingCustom) return;
+    if (label.length > 40) {
+      setCustomSizeError("Size must be at most 40 characters.");
+      return;
     }
-    setCustomSize("");
-    if (typeof onCustomSizeAdded === "function") {
-      try {
-        await onCustomSizeAdded(label);
-      } catch {
-        // Best-effort: style form still keeps the local chip.
+
+    const alreadySelected = matchingStyleSizeLabel(label, [...selected]);
+    const existingOption = matchingStyleSizeLabel(label, chipOptions);
+    const canonicalLabel = existingOption ?? alreadySelected;
+    if (canonicalLabel) {
+      if (!alreadySelected) {
+        onChange?.([...selected, canonicalLabel].sort((a, b) => Number(a) - Number(b) || String(a).localeCompare(String(b))));
       }
+      setCustomSize("");
+      setCustomSizeError("");
+      return;
+    }
+
+    setAddingCustom(true);
+    setCustomSizeError("");
+    try {
+      if (typeof onCustomSizeAdded === "function") {
+        await onCustomSizeAdded(label);
+      }
+      onChange?.([...selected, label].sort((a, b) => Number(a) - Number(b) || String(a).localeCompare(String(b))));
+      setCustomSize("");
+    } catch (error) {
+      setCustomSizeError(error instanceof Error ? error.message : "Could not add this size.");
+    } finally {
+      setAddingCustom(false);
     }
   }
 
@@ -119,7 +147,11 @@ export function StyleSizeFields({
         <input
           className={`${inputClassName()} max-w-[10rem]`}
           value={customSize}
-          onChange={(e) => setCustomSize(e.target.value)}
+          maxLength={40}
+          onChange={(e) => {
+            setCustomSize(e.target.value);
+            setCustomSizeError("");
+          }}
           placeholder="Custom size"
           aria-label="Custom size"
           onKeyDown={(event) => {
@@ -129,10 +161,11 @@ export function StyleSizeFields({
             }
           }}
         />
-        <button type="button" onClick={() => void addCustom()} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700">
-          Add size
+        <button type="button" onClick={() => void addCustom()} disabled={addingCustom} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 disabled:opacity-50">
+          {addingCustom ? "Adding…" : "Add size"}
         </button>
       </div>
+      {customSizeError ? <p role="alert" className="text-xs text-red-700">{customSizeError}</p> : null}
       <p className="text-xs text-slate-500">
         Selected: {sizes.length ? sizes.join(", ") : "none yet"}
       </p>

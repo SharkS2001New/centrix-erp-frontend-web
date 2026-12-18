@@ -178,6 +178,7 @@ export const P = {
   },
   inventory: {
     dashboard: { view: "dashboard.inventory.view" },
+    manage: "inventory.manage",
     stock: { view: "inventory.stock.view" },
     receipts: { view: "inventory.receipts.view", create: "inventory.receipts.create", approve: "inventory.receipts.approve" },
     movements: { view: "inventory.movements.view" },

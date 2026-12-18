@@ -14,6 +14,7 @@ import {
   Armchair,
   ChevronDown,
   ChevronUp,
+  ClipboardCheck,
 } from "lucide-react";
 import { datePart, formatLong, formatTime, ksh, todayISO } from "@/lib/spa/format";
 import { useAuth } from "@/contexts/auth-context";
@@ -80,6 +81,10 @@ export function DashboardScreen() {
   );
   const waitingQueue = useMemo(
     () => spa.walkIns.filter((item) => item.status === "waiting"),
+    [spa.walkIns],
+  );
+  const servingQueue = useMemo(
+    () => spa.walkIns.filter((item) => item.status === "serving"),
     [spa.walkIns],
   );
   const inProgress = useMemo(
@@ -305,6 +310,9 @@ export function DashboardScreen() {
             {isSpaFeatureEnabled(capabilities, "appointments") ? (
               <Action href="/spa/appointments/walk-in" icon={Footprints} label="Add walk-in" tint="bg-amber-50 text-amber-600" />
             ) : null}
+            {isSpaFeatureEnabled(capabilities, "reports") ? (
+              <Action href="/spa/end-of-day" icon={ClipboardCheck} label="End of day" tint="bg-sky-50 text-sky-600" />
+            ) : null}
           </div>
         </Card>
 
@@ -339,6 +347,29 @@ export function DashboardScreen() {
               ))}
             </ul>
           )}
+          {servingQueue.length > 0 ? (
+            <div className="border-t border-slate-100 pt-3">
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">In service</h3>
+              <ul className="space-y-2">
+                {servingQueue.map((guest) => (
+                  <li key={guest.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-white px-3 py-2">
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium text-[#0E2340]">{guest.name}</span>
+                      <span className="theme-subtext block truncate text-xs">
+                        {guest.phone || "No phone"} · {guest.serviceName || "Walk-in"}
+                      </span>
+                    </span>
+                    <Link
+                      href={`/spa/pos?queue=${encodeURIComponent(guest.id)}`}
+                      className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      POS/SALE
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </Card>
       </section>
 

@@ -28,6 +28,7 @@ import { LicenseExpiryBanner } from "@/components/shared/license-expiry-banner";
 import { NetworkStatusBanner } from "@/components/shared/network-status-banner";
 import { useSpa } from "@/lib/spa/store";
 import { P } from "@/lib/permission-codes";
+import { businessLabel } from "@/lib/spa/format";
 
 const SIDEBAR_COLLAPSED_KEY = "velzon-sidebar-collapsed";
 
@@ -48,6 +49,7 @@ const NAV = [
   { href: "/products", label: "Products", icon: Package },
   { href: "/spa/staff", label: "Staff", icon: UserRound, feature: "staff" },
   { href: "/spa/pos", label: "POS/SALE", icon: ShoppingBag, feature: "pos" },
+  { href: "/spa/end-of-day", label: "End of day", icon: Receipt, feature: "reports" },
   { href: "/spa/staff/payroll", label: "Salary", icon: Receipt, feature: "payroll" },
   { href: "/spa/rooms", label: "Rooms & chairs", icon: Armchair, feature: "rooms" },
   { href: "/spa/memberships", label: "Packages & loyalty", icon: Gift, feature: "packages" },
@@ -86,6 +88,9 @@ export function SpaFrame({ children }) {
   const [collapsed, setCollapsed] = useState(false);
   const iconOnly = collapsed && !open;
   const canSwitchBranches = Boolean(isOrgAdmin?.());
+  const industryLabel = businessLabel(
+    spa.businessTypes?.length ? spa.businessTypes : spa.businessType,
+  );
 
   const branches = useMemo(() => {
     const list = Array.isArray(spa.branches) ? spa.branches.filter(Boolean) : [];
@@ -151,7 +156,7 @@ export function SpaFrame({ children }) {
               </select>
             </div>
           ) : null}
-          <nav className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-4 pt-1" aria-label="SPA, Salon and Kinyozi">
+          <nav className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-4 pt-1" aria-label={industryLabel}>
             {nav.map((item) => {
               const active = item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
               const Icon = item.icon;
@@ -177,7 +182,7 @@ export function SpaFrame({ children }) {
         <NetworkStatusBanner />
         <LicenseExpiryBanner showAction={false} />
         <div className="app-main-bg flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-[calc(4.75rem+env(safe-area-inset-bottom))] pt-4 sm:px-4 md:p-6 lg:pb-6">{children}</div>
-        <nav className="app-topbar fixed inset-x-0 bottom-0 z-30 grid border-t pb-[env(safe-area-inset-bottom)] md:hidden" style={{ gridTemplateColumns: `repeat(${phoneNav.length + 1}, minmax(0, 1fr))` }} aria-label="SPA, Salon and Kinyozi">
+        <nav className="app-topbar fixed inset-x-0 bottom-0 z-30 grid border-t pb-[env(safe-area-inset-bottom)] md:hidden" style={{ gridTemplateColumns: `repeat(${phoneNav.length + 1}, minmax(0, 1fr))` }} aria-label={industryLabel}>
           {phoneNav.map((item) => {
             const active = item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;

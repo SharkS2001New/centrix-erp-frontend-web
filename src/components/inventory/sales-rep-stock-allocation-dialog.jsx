@@ -11,6 +11,7 @@ export function SalesRepStockAllocationDialog({
   organizationId,
   product,
   locations,
+  initialUserId = "",
   onClose,
   onChanged,
 }) {
@@ -22,6 +23,10 @@ export function SalesRepStockAllocationDialog({
   const [transferFromUserId, setTransferFromUserId] = useState("");
   const [transferToUserId, setTransferToUserId] = useState("");
   const [transferQuantity, setTransferQuantity] = useState("");
+  const [releaseAllocation, setReleaseAllocation] = useState(null);
+  const [releaseQuantity, setReleaseQuantity] = useState("");
+  const [releaseReason, setReleaseReason] = useState("");
+  const [releaseNote, setReleaseNote] = useState("");
   const [downloadingAllocationId, setDownloadingAllocationId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -61,10 +66,15 @@ export function SalesRepStockAllocationDialog({
           (user.branch_id == null || String(user.branch_id) === String(branchId)),
       );
       const firstRepId = String(eligibleUsers[0]?.id ?? "");
+      const preferredRepId = initialUserId
+        ? eligibleUsers.some((user) => String(user.id) === String(initialUserId))
+          ? String(initialUserId)
+          : ""
+        : firstRepId;
       const secondRepId = String(eligibleUsers[1]?.id ?? firstRepId);
       setAllocations(allocationResponse?.data ?? []);
       setUsers(userRows ?? []);
-      setUserId((current) => current || String(eligibleUsers[0]?.id ?? ""));
+      setUserId((current) => current || preferredRepId);
       setTransferFromUserId((current) =>
         eligibleUsers.some((user) => String(user.id) === current)
           ? current
@@ -80,7 +90,7 @@ export function SalesRepStockAllocationDialog({
     } finally {
       setLoading(false);
     }
-  }, [branchId, organizationId, product.product_code]);
+  }, [branchId, initialUserId, organizationId, product.product_code]);
 
   useEffect(() => {
     void load();
@@ -166,19 +176,44 @@ export function SalesRepStockAllocationDialog({
     }
   }
 
-  async function release(allocation) {
+  function release(allocation) {
     if (isTrackedProduct) return;
+    setReleaseAllocation(allocation);
+    setReleaseQuantity(String(allocation.remaining_quantity ?? ""));
+    setReleaseReason("");
+    setReleaseNote("");
+  }
+
+  async function submitRelease(event) {
+    event.preventDefault();
+    if (!releaseAllocation) return;
+    const amount = Number(releaseQuantity);
+    if (
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      amount > Number(releaseAllocation.remaining_quantity ?? 0) ||
+      !releaseReason ||
+      (releaseReason === "other" && !releaseNote.trim())
+    ) {
+      notifyError("Enter a valid quantity and return reason.");
+      return;
+    }
     setSaving(true);
     try {
       await apiRequest(
-        `/sales/rep-stock-allocations/${allocation.id}/release`,
+        `/sales/rep-stock-allocations/${releaseAllocation.id}/release`,
         {
           method: "POST",
-          body: { quantity: allocation.remaining_quantity },
+          body: {
+            quantity: amount,
+            reason: releaseReason,
+            note: releaseNote.trim() || null,
+          },
           loading: false,
         },
       );
-      notifySuccess("Remaining allocation returned to branch stock.");
+      notifySuccess("Stock returned to branch stock.");
+      setReleaseAllocation(null);
       await load();
       onChanged?.();
     } catch (error) {
@@ -415,6 +450,81 @@ export function SalesRepStockAllocationDialog({
           </table>
         </div>
       </div>
+      {releaseAllocation ? (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-4">
+          <form
+            onSubmit={submitRelease}
+            className="theme-panel w-full max-w-md rounded-xl border p-5 shadow-xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rep-stock-release-title"
+          >
+            <h3 id="rep-stock-release-title" className="text-lg font-semibold">
+              Return stock to branch
+            </h3>
+            <p className="mt-1 text-sm text-slate-500">
+              {releaseAllocation.product_name || productDisplayName(product)} · available {releaseAllocation.remaining_quantity}
+            </p>
+            <label className="mt-4 block text-sm font-medium">
+              Quantity to return
+              <input
+                type="number"
+                min="0.001"
+                max={releaseAllocation.remaining_quantity}
+                step="0.001"
+                value={releaseQuantity}
+                onChange={(event) => setReleaseQuantity(event.target.value)}
+                className="mt-1 w-full rounded-lg border bg-white px-3 py-2"
+                required
+              />
+            </label>
+            <label className="mt-3 block text-sm font-medium">
+              Reason
+              <select
+                value={releaseReason}
+                onChange={(event) => setReleaseReason(event.target.value)}
+                className="mt-1 w-full rounded-lg border bg-white px-3 py-2"
+                required
+              >
+                <option value="">Select a reason</option>
+                <option value="wrong_item">Wrong item</option>
+                <option value="excess_stock">Excess stock</option>
+                <option value="intermediary_request">Intermediary requested return</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            {releaseReason === "other" ? (
+              <label className="mt-3 block text-sm font-medium">
+                Note
+                <textarea
+                  value={releaseNote}
+                  onChange={(event) => setReleaseNote(event.target.value)}
+                  maxLength={500}
+                  className="mt-1 w-full rounded-lg border bg-white px-3 py-2"
+                  required
+                />
+              </label>
+            ) : null}
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReleaseAllocation(null)}
+                disabled={saving}
+                className="rounded-lg border px-3 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="rounded-lg bg-[#185FA5] px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+              >
+                {saving ? "Returning…" : "Return stock"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </div>
   );
 }

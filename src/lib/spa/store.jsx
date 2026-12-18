@@ -18,6 +18,7 @@ import {
   saveSpaAppointment,
   saveSpaProfile,
   saveSpaResource,
+  saveSpaStaff,
   saveSpaService,
   checkoutSpaSale,
   createSpaClient,
@@ -307,15 +308,20 @@ export function SpaProvider({ children }) {
           return error instanceof Error ? error.message : "Unable to save the service.";
         }
       },
-      saveStaff(person) {
+      async saveStaff(person) {
         if (!person.name?.trim()) return "Enter the staff name.";
-        const row = { ...person, commission: Number(person.commission) || 0, active: person.active !== false, days: person.days || [] };
-        patch({
-          staff: person.id
-            ? state.staff.map((item) => (item.id === person.id ? { ...item, ...row } : item))
-            : [...state.staff, { ...row, id: uid("s"), color: "#DBEAFE" }],
-        });
-        return null;
+        try {
+          const saved = await saveSpaStaff(person);
+          setState((current) => ({
+            ...current,
+            staff: person.id
+              ? current.staff.map((item) => (item.id === saved.id ? { ...item, ...saved } : item))
+              : [...current.staff, saved],
+          }));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to save the staff member.";
+        }
       },
       async saveRoom(room) {
         const name = String(room.name || "").trim();
@@ -582,9 +588,10 @@ export function SpaProvider({ children }) {
             tip: Number(sale.tip) || 0,
             staff_id: sale.staffId ? Number(sale.staffId) : null,
             customer_num: sale.clientId ? Number(sale.clientId) : null,
-            customer_name: client?.name || "",
-            customer_phone: client?.phone || "",
+            customer_name: client?.name || sale.customerName || "",
+            customer_phone: client?.phone || sale.customerPhone || "",
             appointment_id: sale.appointmentId ? Number(sale.appointmentId) : null,
+            queue_id: sale.queueId ? Number(sale.queueId) : null,
             package_id: sale.packageId ? Number(sale.packageId) : null,
             payments: (sale.payment?.parts || []).map((part) => ({
               method: part.method,
@@ -609,6 +616,9 @@ export function SpaProvider({ children }) {
             appointments: sale.appointmentId
               ? current.appointments.map((item) => item.id === sale.appointmentId ? { ...item, status: "completed" } : item)
               : current.appointments,
+            walkIns: sale.queueId
+              ? current.walkIns.map((item) => item.id === sale.queueId ? { ...item, status: "completed" } : item)
+              : current.walkIns,
           }));
           return recorded;
         } catch (error) {

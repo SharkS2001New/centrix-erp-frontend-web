@@ -27,6 +27,7 @@ export function mapSpaService(row) {
     id: String(row.id),
     name: row.name,
     category: row.category || "General",
+    description: row.description || "",
     price: Number(row.price) || 0,
     duration: Number(row.duration_minutes) || 30,
     processing: Number(row.processing_minutes) || 0,
@@ -91,6 +92,25 @@ export function mapSpaQueueEntry(row) {
   };
 }
 
+const STAFF_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export function mapSpaStaff(row) {
+  const weekdays = Array.isArray(row?.work_weekdays) ? row.work_weekdays : [];
+  return {
+    id: String(row?.id ?? ""),
+    name: row?.full_name || [row?.first_name, row?.middle_name, row?.last_name].filter(Boolean).join(" "),
+    firstName: row?.first_name || "",
+    middleName: row?.middle_name || "",
+    lastName: row?.last_name || "",
+    role: row?.job_title || "Staff",
+    phone: row?.phone || "",
+    active: row?.is_active !== false && row?.is_active !== 0,
+    days: weekdays
+      .map((day) => STAFF_WEEKDAYS[Number(day)])
+      .filter(Boolean),
+  };
+}
+
 export function mapSpaProfile(row) {
   const types = Array.isArray(row?.business_types) ? row.business_types : [];
   return {
@@ -142,11 +162,7 @@ export async function fetchSpaWorkspace(hasPermission = () => true) {
     chairs: activeResources.filter((resource) => resource.type === "chair" || resource.type === "station"),
     appointments: appointments.map((row) => mapSpaAppointment(row, resourceTypes)),
     walkIns: queue.map(mapSpaQueueEntry),
-    staff: staff.map((row) => ({
-      id: String(row.id),
-      name: row.full_name || row.name || "",
-      active: row.is_active !== false,
-    })),
+    staff: staff.map(mapSpaStaff),
     ...profile,
   };
 }
@@ -161,6 +177,7 @@ export async function saveSpaService(service) {
   const body = {
     name: String(service.name || "").trim(),
     category: String(service.category || "General"),
+    description: String(service.description || "").trim(),
     price: Number(service.price) || 0,
     duration_minutes: Number(service.duration) || 30,
     processing_minutes: Number(service.processing) || 0,
@@ -207,6 +224,45 @@ export async function saveSpaResource(resource) {
     body,
   });
   return mapSpaResource(record(response, "resource"));
+}
+
+export async function saveSpaStaff(staff) {
+  const names = String(staff.name || "").trim().split(/\s+/).filter(Boolean);
+  if (names.length === 0) throw new Error("Enter the staff name.");
+  const originalName = [staff.firstName, staff.middleName, staff.lastName].filter(Boolean).join(" ");
+  const nameChanged = !staff.id || originalName !== names.join(" ");
+  const firstName = names[0];
+  const nameFields = nameChanged
+    ? { first_name: names.shift(), last_name: names.join(" ") || firstName }
+    : {};
+  const active = staff.active !== false;
+  const weekdayNumbers = new Map(STAFF_WEEKDAYS.map((day, index) => [day, index]));
+  const response = await apiRequest(
+    staff.id ? `/employees/${numericId(staff.id, "staff member")}` : "/employees",
+    {
+      method: staff.id ? "PUT" : "POST",
+      body: {
+        ...nameFields,
+        job_title: String(staff.role || "").trim() || null,
+        phone: String(staff.phone || "").trim() || null,
+        ...(!staff.id ? {
+          employment_status: active ? "active" : "suspended",
+          employment_type: "permanent",
+          is_active: active,
+        } : {}),
+        work_weekdays: (staff.days || [])
+          .map((day) => weekdayNumbers.get(day))
+          .filter(Number.isInteger),
+      },
+    },
+  );
+  if (!response || response.id == null) {
+    throw new Error("Unexpected staff member response.");
+  }
+  return {
+    ...mapSpaStaff(response),
+    color: staff.color || "#DBEAFE",
+  };
 }
 
 export async function deactivateSpaResource(id) {

@@ -71,7 +71,7 @@ export function StaffScreen() {
 
   return (
     <div>
-      <PageHeader title="Staff & commissions" detail="Add a person and set their commission on the same form. Earnings below use that rate.">
+      <PageHeader title="Staff & commissions" detail="Manage staff, working hours, service earnings, and payouts.">
         <AppNavLink href="/spa/staff/new" className={primaryLinkClass}>Add staff</AppNavLink>
       </PageHeader>
       <div
@@ -97,7 +97,7 @@ export function StaffScreen() {
                   </div>
                   <Badge tone={person.active ? "green" : "slate"}>{person.active ? "Active" : "Inactive"}</Badge>
                 </div>
-                <p className="mt-3 text-xs text-slate-500">Works {person.days.join(", ") || "No days set"} · {person.commission}% commission</p>
+                <p className="mt-3 text-xs text-slate-500">Works {person.days.join(", ") || "No days set"}</p>
                 <div className="mt-3">
                   <Field label="Today">
                     <SpaSelect aria-label={`Attendance for ${person.name}`} value={attendance?.status || "present"} onChange={(event) => spa.setAttendance(person.id, event.target.value)} options={[{ value: "present", label: "Present" }, { value: "late", label: "Late" }, { value: "off", label: "Off" }]} />
@@ -251,15 +251,23 @@ export function StaffFormScreen({ id }) {
   const existing = id ? spa.staff.find((item) => item.id === id) : null;
   const title = id ? "Edit staff" : "Add staff";
   const { exitTo } = useRecordExit(title);
-  const [form, setForm] = useState(() => existing || { name: "", role: "Stylist", phone: "", commission: 10, active: true, days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] });
+  const [form, setForm] = useState(() => existing || { name: "", role: "Stylist", phone: "", active: true, days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] });
+  const [saving, setSaving] = useState(false);
   if (id && !existing) return <Empty title="Staff member not found" detail="They may have been removed from this browser's sample data." />;
-  function save(event) {
+  async function save(event) {
     event.preventDefault();
-    const error = spa.saveStaff(form);
-    if (error) toast.error(error);
-    else {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const error = await spa.saveStaff(form);
+      if (error) {
+        toast.error(error);
+        return;
+      }
       toast.success("Staff saved.");
       exitTo("/spa/staff");
+    } finally {
+      setSaving(false);
     }
   }
   return (
@@ -271,11 +279,8 @@ export function StaffFormScreen({ id }) {
         <Field label="Name"><input className={inputClass} required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></Field>
         <Field label="Role"><input className={inputClass} value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })} /></Field>
         <Field label="Phone"><input className={inputClass} value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></Field>
-        <Field label="Commission %">
-          <input className={inputClass} type="number" min="0" max="100" required value={form.commission} onChange={(event) => setForm({ ...form, commission: event.target.value })} />
-        </Field>
       </div>
-      <p className="theme-subtext mt-2 text-sm">Commission is part of this staff record. Service sales use this rate.</p>
+      <p className="theme-subtext mt-2 text-sm">Set each service’s commission rate in the Services catalogue.</p>
       <fieldset className="mt-3">
         <legend className="text-xs font-medium text-slate-500">Availability</legend>
         <div className="mt-2 flex flex-wrap gap-2">

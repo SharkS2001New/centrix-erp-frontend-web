@@ -495,6 +495,9 @@ export const SCREEN_COMPONENTS = {
   "sales-end-of-day": lazy(() =>
     import("@/components/tab-screens/sales-end-of-day").then((m) => ({ default: m.SalesEndOfDayScreen })),
   ),
+  "sales-intermediaries": lazy(() =>
+    import("@/components/sales/intermediaries-screen").then((m) => ({ default: m.IntermediariesScreen })),
+  ),
   "sales-field-attendance": lazy(() =>
     import("@/components/tab-screens/sales-field-attendance").then((m) => ({ default: m.SalesFieldAttendanceScreen })),
   ),

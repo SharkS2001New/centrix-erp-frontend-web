@@ -145,7 +145,7 @@ function workspacesOwningSection(sectionId) {
 }
 
 /** Hide a URL when it belongs only to a Backoffice sidebar section this organization turned off. */
-export function isBackofficePathDisabled(pathname, capabilities) {
+export function isBackofficePathDisabled(pathname, capabilities, hasPermission) {
   const path = String(pathname || "").split(/[?#]/)[0];
   if (!path) return false;
 
@@ -163,10 +163,20 @@ export function isBackofficePathDisabled(pathname, capabilities) {
         (workspaceId) => workspaceId !== "hospitality_backoffice" && workspaceId !== "hotel_bar_pos",
       );
       const onlyOwner = owners.length === 1 ? owners[0] : null;
-      const featureOff = !isSidebarFeatureEnabled(
+      const sidebarFeatureOff = !isSidebarFeatureEnabled(
         capabilities,
         item.sidebarFeatureKey ?? item.href,
       );
+      const itemPermissions = item.permissionAny?.length
+        ? item.permissionAny
+        : item.permission
+          ? [item.permission]
+          : [];
+      const permissionOverridesSidebarFeature =
+        itemPermissions.length > 0 &&
+        typeof hasPermission === "function" &&
+        itemPermissions.some((permission) => hasPermission(permission));
+      const featureOff = sidebarFeatureOff && !permissionOverridesSidebarFeature;
       const sectionOff = featureOff ||
         (onlyOwner === "backoffice" && !isBackofficeSectionEnabled(capabilities, section.id)) ||
         (onlyOwner === "hr" && !isHrSectionEnabled(capabilities, section.id)) ||
@@ -198,7 +208,7 @@ export function canAccessRoute(pathname, ctx, options = {}) {
     return false;
   }
 
-  if (isBackofficePathDisabled(pathname, ctx?.capabilities)) return false;
+  if (isBackofficePathDisabled(pathname, ctx?.capabilities, ctx?.hasPermission)) return false;
 
   if (pathname === "/admin/settings" || pathname.startsWith("/admin/settings/")) {
     return canAccessTenantOrganizationSettings({
@@ -323,6 +333,22 @@ export function canAccessRoute(pathname, ctx, options = {}) {
     const check =
       typeof ctx.hasNavPermission === "function" ? ctx.hasNavPermission : ctx.hasPermission;
     return canViewOrderQueue("all", check);
+  }
+
+  if (
+    pathname === "/sales/intermediaries" ||
+    pathname.startsWith("/sales/intermediaries/")
+  ) {
+    if (!ctx.capabilities?.module_settings?.sales?.sales_rep_stock_enabled) {
+      return false;
+    }
+    return (
+      Boolean(ctx.user?.is_admin || ctx.capabilities?.is_admin) ||
+      ctx.hasPermission(P.inventory.manage) ||
+      (ctx.hasPermission(P.intermediary_stock.intermediaries_card.view) &&
+        ctx.hasPermission(P.intermediary_stock.intermediaries_card.create) &&
+        ctx.hasPermission(P.intermediary_stock.intermediaries_card.edit))
+    );
   }
 
   if (/^\/sales\/orders\/[^/]+$/.test(pathname)) {

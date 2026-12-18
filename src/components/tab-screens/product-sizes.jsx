@@ -40,11 +40,22 @@ export function ProductSizesScreen() {
   const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
   const canCreate =
     isPlatformManaged ||
+    hasPermission?.("products.manage") ||
     hasPermission?.(P.catalogue.products.create) ||
     hasPermission?.(P.catalogue.products.edit);
+  const canEdit =
+    isPlatformManaged ||
+    hasPermission?.("products.manage") ||
+    hasPermission?.(P.catalogue.products.edit);
+  const canDelete =
+    isPlatformManaged ||
+    hasPermission?.("products.manage") ||
+    hasPermission?.(P.catalogue.products.delete);
+  const showActions = Boolean(canEdit || canDelete);
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState(null);
   const [formError, setFormError] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerMode, setDrawerMode] = useState("create");
@@ -54,18 +65,29 @@ export function ProductSizesScreen() {
   const loadData = useCallback(async () => {
     if (!styleSizeCatalogue) {
       setRows([]);
+      setLoadError(null);
       setLoading(false);
       return;
     }
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await apiRequest(adminPath("/product-sizes"), {
         searchParams: { per_page: 200 },
       });
-      const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+      const list = Array.isArray(res?.data)
+        ? res.data
+        : Array.isArray(res)
+          ? res
+          : null;
+      if (!list) throw new Error("Invalid product sizes response.");
       setRows(list);
+      return true;
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "Failed to load product sizes");
+      const message = error instanceof ApiError ? error.message : error instanceof Error ? error.message : "Failed to load product sizes";
+      setLoadError(message);
+      toast.error(message);
+      return false;
     } finally {
       setLoading(false);
     }
@@ -149,7 +171,7 @@ export function ProductSizesScreen() {
   async function deleteRow(row) {
     const ok = await confirm({
       title: "Delete product size",
-      message: `Delete size "${row.size_label}"? Styles that already use this label keep their stored size until edited.`,
+      message: `Delete size "${row.size_label}"? Products already using this label may prevent deletion.`,
       confirmLabel: "Delete",
       destructive: true,
     });
@@ -198,6 +220,14 @@ export function ProductSizesScreen() {
       }
     >
       <div className={`${TABLE_SHELL_CLASS} ${listRefresh.contentClassName}`}>
+        {loadError ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <span>{loadError}</span>
+            <button type="button" onClick={() => void loadData()} disabled={loading} className="font-medium underline disabled:opacity-50">
+              Retry
+            </button>
+          </div>
+        ) : null}
         {tableLoading ? (
           <p className="p-8 text-sm text-slate-500">Loading product sizes…</p>
         ) : (
@@ -208,14 +238,14 @@ export function ProductSizesScreen() {
                   <th className="px-4 py-2.5">Size</th>
                   <th className="px-4 py-2.5">Sort order</th>
                   <th className="px-4 py-2.5">Status</th>
-                  <th className="w-[90px] px-4 py-2.5">Actions</th>
+                  {showActions ? <th className="w-[90px] px-4 py-2.5">Actions</th> : null}
                 </tr>
               </thead>
               <tbody>
                 {sortedRows.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-12 text-center text-slate-500">
-                      No sizes yet. Defaults appear when Size setup is enabled.
+                    <td colSpan={showActions ? 4 : 3} className="px-4 py-12 text-center text-slate-500">
+                      {loadError ? "Product sizes could not be loaded." : "No sizes yet. Defaults appear when Size setup is enabled."}
                     </td>
                   </tr>
                 ) : (
@@ -226,16 +256,20 @@ export function ProductSizesScreen() {
                       <td className="px-4 py-3.5">
                         <ActiveBadge active={row.is_active !== false} />
                       </td>
-                      <td className="px-4 py-3.5">
+                      {showActions ? <td className="px-4 py-3.5">
                         <div className="flex gap-1">
-                          <IconButton label="Edit" onClick={() => openEditDrawer(row)}>
-                            <PencilIcon />
-                          </IconButton>
-                          <IconButton label="Delete" danger onClick={() => void deleteRow(row)}>
-                            <TrashIcon />
-                          </IconButton>
+                          {canEdit ? (
+                            <IconButton label="Edit" onClick={() => openEditDrawer(row)}>
+                              <PencilIcon />
+                            </IconButton>
+                          ) : null}
+                          {canDelete ? (
+                            <IconButton label="Delete" danger onClick={() => void deleteRow(row)}>
+                              <TrashIcon />
+                            </IconButton>
+                          ) : null}
                         </div>
-                      </td>
+                      </td> : null}
                     </tr>
                   ))
                 )}

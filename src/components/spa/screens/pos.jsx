@@ -16,9 +16,11 @@ export function PosScreen() {
   const { organization } = useAuth();
   const params = useSearchParams();
   const appointmentParam = params.get("appointment") || "";
+  const queueParam = params.get("queue") || "";
   const packageParam = params.get("package") || "";
   const clientParam = params.get("client") || "";
   const hydratedAppointment = useRef("");
+  const hydratedQueue = useRef("");
   const hydratedPackage = useRef("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
@@ -27,6 +29,9 @@ export function PosScreen() {
   const [packageId, setPackageId] = useState("");
   const [staffId, setStaffId] = useState(spa.staff[0]?.id || "");
   const [appointmentId, setAppointmentId] = useState("");
+  const [queueId, setQueueId] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
   const [discount, setDiscount] = useState(0);
   const [tip, setTip] = useState(0);
   const [method, setMethod] = useState("cash");
@@ -69,6 +74,8 @@ export function PosScreen() {
     const service = spa.services.find((item) => item.id === booking.serviceId);
     setAppointmentId(booking.id);
     setClientId(booking.clientId || "");
+    setCustomerName(booking.customerName || "");
+    setCustomerPhone(booking.customerPhone || "");
     setStaffId(booking.staffId || spa.staff[0]?.id || "");
     if (service) {
       setLines([
@@ -90,6 +97,32 @@ export function PosScreen() {
       });
     }
   }, [appointmentParam, spa]);
+
+  useEffect(() => {
+    if (!queueParam || hydratedQueue.current === queueParam) return;
+    const guest = spa.walkIns.find((item) => item.id === queueParam);
+    if (!guest) return;
+    hydratedQueue.current = queueParam;
+    setQueueId(guest.id);
+    setCustomerName(guest.name || "");
+    setCustomerPhone(guest.phone || "");
+    setStaffId(guest.staffId || spa.staff[0]?.id || "");
+    const matchingClient = spa.clients.find((item) => item.phone && item.phone === guest.phone);
+    if (matchingClient) setClientId(matchingClient.id);
+    const service = spa.services.find((item) => item.id === guest.serviceId);
+    if (service) {
+      setLines([{
+        name: service.name,
+        qty: 1,
+        price: service.price,
+        cost: 0,
+        kind: "service",
+        refId: service.id,
+        staffId: guest.staffId || "",
+      }]);
+      setCartOpen(true);
+    }
+  }, [queueParam, spa]);
 
   useEffect(() => {
     if (packageParam && hydratedPackage.current !== packageParam) {
@@ -164,6 +197,9 @@ export function PosScreen() {
       packageId: packageId || undefined,
       staffId,
       appointmentId: appointmentId || undefined,
+      queueId: queueId || undefined,
+      customerName,
+      customerPhone,
       lines,
       discount: discountAmount,
       tip: tipAmount,
@@ -185,6 +221,7 @@ export function PosScreen() {
     setMethod("cash");
     setParts({ cash: 0, mpesa: 0, card: 0 });
     setAppointmentId("");
+    setQueueId("");
     setPackageId("");
     return true;
   }
@@ -295,11 +332,33 @@ export function PosScreen() {
         <div className="hotel-pos-totals shrink-0 space-y-3 border-t border-[var(--theme-border)] px-4 py-3">
           <div className="grid grid-cols-2 gap-2">
             <Field label="Client">
-              <SpaSelect value={clientId} onChange={(event) => { setClientId(event.target.value); setPackageId(""); }} placeholder="No client" options={[{ value: "", label: "No client" }, ...spa.clients.map((item) => ({ value: item.id, label: item.name }))]} />
+              <SpaSelect
+                value={clientId}
+                onChange={(event) => {
+                  const nextId = event.target.value;
+                  const selectedClient = spa.clients.find((item) => item.id === nextId);
+                  setClientId(nextId);
+                  setCustomerName(selectedClient?.name || "");
+                  setCustomerPhone(selectedClient?.phone || "");
+                  setPackageId("");
+                }}
+                placeholder="No client"
+                options={[{ value: "", label: "No client" }, ...spa.clients.map((item) => ({ value: item.id, label: item.name }))]}
+              />
             </Field>
             <Field label="Staff">
               <SpaSelect value={staffId} onChange={(event) => setStaffId(event.target.value)} options={spa.staff.map((item) => ({ value: item.id, label: item.name }))} />
             </Field>
+            {!clientId ? (
+              <>
+                <Field label="Client name">
+                  <input className={inputClass} value={customerName} onChange={(event) => setCustomerName(event.target.value)} />
+                </Field>
+                <Field label="Client phone">
+                  <input className={inputClass} type="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} />
+                </Field>
+              </>
+            ) : null}
             {spa.features.packages ? (
               <Field label="Package session">
                 <SpaSelect

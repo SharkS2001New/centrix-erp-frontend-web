@@ -1042,9 +1042,13 @@ export function EndOfDayReportScreen({
   const debouncedFloatSessionId = useDebouncedValue(floatSessionId, 350);
   const [saleDate, setSaleDate] = useState(todayIsoDate());
   const [saleMonth, setSaleMonth] = useState(() => todayIsoDate().slice(0, 7));
+  const [saleFromDate, setSaleFromDate] = useState(todayIsoDate());
+  const [saleToDate, setSaleToDate] = useState(todayIsoDate());
   const [reportMode, setReportMode] = useState("daily");
   const [appliedSaleDate, setAppliedSaleDate] = useState(todayIsoDate());
   const [appliedSaleMonth, setAppliedSaleMonth] = useState(() => todayIsoDate().slice(0, 7));
+  const [appliedFromDate, setAppliedFromDate] = useState(todayIsoDate());
+  const [appliedToDate, setAppliedToDate] = useState(todayIsoDate());
   const [appliedReportMode, setAppliedReportMode] = useState("daily");
   const [report, setReport] = useState(null);
   const [settlement, setSettlement] = useState(null);
@@ -1191,11 +1195,15 @@ export function EndOfDayReportScreen({
         const fromDate =
           appliedReportMode === "monthly"
             ? `${appliedSaleMonth}-01`
-            : appliedSaleDate;
+            : appliedReportMode === "range"
+              ? appliedFromDate
+              : appliedSaleDate;
         let toDate = fromDate;
         if (appliedReportMode === "monthly") {
           const [year, month] = appliedSaleMonth.split("-").map(Number);
           toDate = `${appliedSaleMonth}-${String(new Date(year, month, 0).getDate()).padStart(2, "0")}`;
+        } else if (appliedReportMode === "range") {
+          toDate = appliedToDate;
         }
         const params = {
           from_date: fromDate,
@@ -1215,6 +1223,9 @@ export function EndOfDayReportScreen({
       const params = {};
       if (appliedReportMode === "monthly") {
         params.sale_month = appliedSaleMonth;
+      } else if (appliedReportMode === "range") {
+        params.from_date = appliedFromDate;
+        params.to_date = appliedToDate;
       } else {
         params.sale_date = appliedSaleDate;
       }
@@ -1237,6 +1248,8 @@ export function EndOfDayReportScreen({
     appliedReportMode,
     appliedSaleDate,
     appliedSaleMonth,
+    appliedFromDate,
+    appliedToDate,
     debouncedBranchId,
     debouncedCashierId,
     debouncedFloatSessionId,
@@ -1244,13 +1257,28 @@ export function EndOfDayReportScreen({
   ]);
 
   useEffect(() => {
-    if (appliedReportMode === "monthly" ? appliedSaleMonth : appliedSaleDate) load();
-  }, [load, appliedSaleDate, appliedSaleMonth, appliedReportMode]);
+    const hasAppliedPeriod =
+      appliedReportMode === "monthly"
+        ? Boolean(appliedSaleMonth)
+        : appliedReportMode === "range"
+          ? Boolean(appliedFromDate && appliedToDate && appliedFromDate <= appliedToDate)
+          : Boolean(appliedSaleDate);
+    if (hasAppliedPeriod) load();
+  }, [
+    load,
+    appliedSaleDate,
+    appliedSaleMonth,
+    appliedFromDate,
+    appliedToDate,
+    appliedReportMode,
+  ]);
 
   function applyDateFilters() {
     setAppliedReportMode(reportMode);
     setAppliedSaleDate(saleDate);
     setAppliedSaleMonth(saleMonth);
+    setAppliedFromDate(saleFromDate);
+    setAppliedToDate(saleToDate);
   }
 
   const summary = report?.summary ?? {};
@@ -1430,6 +1458,7 @@ export function EndOfDayReportScreen({
     report?.float_breakdown_total ?? summary.opening_float ?? 0;
 
   const isMonthly = appliedReportMode === "monthly" || report?.report_mode === "monthly";
+  const isRange = appliedReportMode === "range";
   const monthEnd = (() => {
     const [year, month] = appliedSaleMonth.split("-").map(Number);
     return `${appliedSaleMonth}-${String(new Date(year, month, 0).getDate()).padStart(2, "0")}`;
@@ -1437,11 +1466,15 @@ export function EndOfDayReportScreen({
   const periodStart =
     report?.period_start ??
     settlement?.period?.from_date ??
-    (isMonthly ? `${appliedSaleMonth}-01` : appliedSaleDate);
+    (isMonthly
+      ? `${appliedSaleMonth}-01`
+      : isRange
+        ? appliedFromDate
+        : appliedSaleDate);
   const periodEnd =
     report?.period_end ??
     settlement?.period?.to_date ??
-    (isMonthly ? monthEnd : appliedSaleDate);
+    (isMonthly ? monthEnd : isRange ? appliedToDate : appliedSaleDate);
   const expensesHref = buildExpensesHref({ fromDate: periodStart, toDate: periodEnd });
 
   const handleEodPrint = useCallback(() => {
@@ -1465,7 +1498,7 @@ export function EndOfDayReportScreen({
       return;
     }
     if (!report) return;
-    const periodLabel = isMonthly
+    const periodLabel = isMonthly || isRange
       ? `${formatReportDate(periodStart)} – ${formatReportDate(periodEnd)}`
       : formatReportDate(appliedSaleDate);
     void printEodReport(report, {
@@ -1479,6 +1512,7 @@ export function EndOfDayReportScreen({
       sessionLabel: selectedSessionLabel,
       periodLabel,
       isMonthly,
+      isRange,
       showFloat: showTillPanels,
       showDiscounts: discountsEnabled,
       showCashVariance,
@@ -1506,6 +1540,7 @@ export function EndOfDayReportScreen({
     expectedNetSales,
     grossSalesExVat,
     isMonthly,
+    isRange,
     intermediaryEodMode,
     settlement,
     focusedSettlementPerson,
@@ -1545,7 +1580,7 @@ export function EndOfDayReportScreen({
           </h1>
           <p className="theme-subtext mt-1 text-sm">
             {branchName} ·{" "}
-            {isMonthly
+            {isMonthly || isRange
               ? `${formatReportDate(periodStart)} – ${formatReportDate(periodEnd)}`
               : formatReportDate(appliedSaleDate)}
             {intermediaryEodMode
@@ -1586,6 +1621,27 @@ export function EndOfDayReportScreen({
                 onChange={(e) => setSaleMonth(e.target.value)}
               />
             </div>
+          ) : reportMode === "range" ? (
+            <>
+              <div>
+                <label className="theme-subtext mb-1 block text-xs font-medium">From date</label>
+                <input
+                  type="date"
+                  className={`${inputClassName()} w-40`}
+                  value={saleFromDate}
+                  onChange={(e) => setSaleFromDate(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="theme-subtext mb-1 block text-xs font-medium">To date</label>
+                <input
+                  type="date"
+                  className={`${inputClassName()} w-40`}
+                  value={saleToDate}
+                  onChange={(e) => setSaleToDate(e.target.value)}
+                />
+              </div>
+            </>
           ) : (
             <div>
               <label className="theme-subtext mb-1 block text-xs font-medium">Sale date</label>
@@ -1605,6 +1661,7 @@ export function EndOfDayReportScreen({
               options={[
                 { value: "daily", label: "Daily" },
                 { value: "monthly", label: "Monthly" },
+                { value: "range", label: "Custom range" },
               ]}
             />
           </div>
@@ -1669,7 +1726,12 @@ export function EndOfDayReportScreen({
               />
             </div>
           ) : null}
-          <button type="button" onClick={applyDateFilters} className={SECONDARY_BTN_CLASS}>
+          <button
+            type="button"
+            onClick={applyDateFilters}
+            disabled={reportMode === "range" && saleFromDate > saleToDate}
+            className={SECONDARY_BTN_CLASS}
+          >
             Filter
           </button>
       </FilterToolbar>
