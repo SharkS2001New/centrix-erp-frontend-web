@@ -503,6 +503,15 @@ export function AppointmentFormScreen({ id }) {
     start: params.get("start") || `${todayISO()}T09:00`,
     staffId: params.get("staff") || "",
   });
+  const [clientSearch, setClientSearch] = useState("");
+  useEffect(() => {
+    if (!id || !existing) return;
+    setForm((current) => current.id === existing.id ? current : existing);
+  }, [existing, id]);
+  useEffect(() => {
+    const client = spa.clients.find((item) => item.id === form.clientId);
+    if (client) setClientSearch(clientOptionLabel(client));
+  }, [form.clientId, spa.clients]);
   useEffect(() => {
     if (id || existing) return;
     const start = params.get("start");
@@ -517,7 +526,24 @@ export function AppointmentFormScreen({ id }) {
       };
     });
   }, [existing, id, params]);
-  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const set = (key) => (event) => {
+    const value = event.target.value;
+    if (key === "customerName" || key === "customerPhone") {
+      setClientSearch("");
+      setForm((current) => ({ ...current, [key]: value, clientId: "" }));
+      return;
+    }
+    setForm((current) => ({ ...current, [key]: value }));
+  };
+  function chooseClient(value) {
+    const client = spa.clients.find((item) => clientOptionLabel(item) === value);
+    setClientSearch(value);
+    setForm((current) => ({
+      ...current,
+      clientId: client?.id || "",
+      ...(client ? { customerName: client.name, customerPhone: client.phone } : {}),
+    }));
+  }
   if (!spa.ready) return <Empty title="Loading appointment" detail="Connecting to the Spa operations service…" />;
   if (spa.apiError) return <Empty title="Appointment unavailable" detail={spa.apiError} />;
   if (id && !existing) return <Empty title="Appointment not found" detail="It may have been removed or is unavailable to your account." />;
@@ -536,6 +562,20 @@ export function AppointmentFormScreen({ id }) {
     <RecordFormDialog title={title} backHref="/spa/appointments">
       <form onSubmit={save}>
       <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Find existing client by name or phone">
+          <input
+            className={inputClass}
+            list="spa-appointment-clients"
+            value={clientSearch}
+            onChange={(event) => chooseClient(event.target.value)}
+            placeholder="Search clients"
+          />
+          <datalist id="spa-appointment-clients">
+            {spa.clients.map((client) => (
+              <option key={client.id} value={clientOptionLabel(client)} />
+            ))}
+          </datalist>
+        </Field>
         <Field label="Client name"><input className={inputClass} required value={form.customerName || ""} onChange={set("customerName")} /></Field>
         <Field label="Client phone"><input className={inputClass} value={form.customerPhone || ""} onChange={set("customerPhone")} /></Field>
         <Field label="Service"><SpaSelect value={form.serviceId} placeholder="Select" onChange={(event) => {
@@ -570,7 +610,17 @@ export function AppointmentFormScreen({ id }) {
 export function WalkInFormScreen() {
   const spa = useSpa();
   const { exitTo } = useRecordExit("Walk-in");
-  const [form, setForm] = useState({ name: "", phone: "", serviceId: spa.services[0]?.id || "" });
+  const [form, setForm] = useState({ name: "", phone: "", serviceId: spa.services[0]?.id || "", clientId: "" });
+  const [clientSearch, setClientSearch] = useState("");
+  function chooseClient(value) {
+    const client = spa.clients.find((item) => clientOptionLabel(item) === value);
+    setClientSearch(value);
+    setForm((current) => ({
+      ...current,
+      clientId: client?.id || "",
+      ...(client ? { name: client.name, phone: client.phone } : {}),
+    }));
+  }
   async function save(event) {
     event.preventDefault();
     const error = await spa.addWalkIn(form);
@@ -588,8 +638,28 @@ export function WalkInFormScreen() {
     <RecordFormDialog title="Walk-in" backHref="/spa/appointments">
       <form onSubmit={save}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Name"><input className={inputClass} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></Field>
-        <Field label="Phone"><input className={inputClass} value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></Field>
+        <Field label="Find existing client by name or phone">
+          <input
+            className={inputClass}
+            list="spa-walk-in-clients"
+            value={clientSearch}
+            onChange={(event) => chooseClient(event.target.value)}
+            placeholder="Search clients"
+          />
+          <datalist id="spa-walk-in-clients">
+            {spa.clients.map((client) => (
+              <option key={client.id} value={clientOptionLabel(client)} />
+            ))}
+          </datalist>
+        </Field>
+        <Field label="Name"><input className={inputClass} value={form.name} onChange={(event) => {
+          setClientSearch("");
+          setForm((current) => ({ ...current, name: event.target.value, clientId: "" }));
+        }} /></Field>
+        <Field label="Phone"><input className={inputClass} value={form.phone} onChange={(event) => {
+          setClientSearch("");
+          setForm((current) => ({ ...current, phone: event.target.value, clientId: "" }));
+        }} /></Field>
         <Field label="Service"><SpaSelect value={form.serviceId} onChange={(event) => setForm({ ...form, serviceId: event.target.value })} options={spa.services.map((item) => ({ value: item.id, label: item.name }))} /></Field>
       </div>
       <RecordFormActions backHref="/spa/appointments" submitLabel="Add to queue" />
@@ -597,5 +667,9 @@ export function WalkInFormScreen() {
     </RecordFormDialog>
     </>
   );
+}
+
+function clientOptionLabel(client) {
+  return `${client.name} - ${client.phone}`;
 }
 

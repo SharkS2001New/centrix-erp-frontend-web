@@ -107,7 +107,12 @@ export function PosScreen() {
     setCustomerName(guest.name || "");
     setCustomerPhone(guest.phone || "");
     setStaffId(guest.staffId || spa.staff[0]?.id || "");
-    const matchingClient = spa.clients.find((item) => item.phone && item.phone === guest.phone);
+    const linkedClient = guest.clientId
+      ? spa.clients.find((item) => item.id === guest.clientId)
+      : null;
+    const matchingClient = linkedClient || spa.clients.find(
+      (item) => item.phone && item.phone === guest.phone,
+    );
     if (matchingClient) setClientId(matchingClient.id);
     const service = spa.services.find((item) => item.id === guest.serviceId);
     if (service) {

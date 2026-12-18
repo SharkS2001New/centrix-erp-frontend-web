@@ -20,6 +20,7 @@ import {
   saveSpaStaffSchedule,
   reorderSpaQueue,
   createSpaPackage,
+  createSpaWalkIn,
   saveSpaCare,
   fetchSpaPayrollHistory,
   fetchSpaPayrollHistoryDetail,
@@ -52,6 +53,7 @@ describe("Spa API adapters", () => {
 
     expect(mapSpaAppointment({
       id: 4,
+      customer_num: 29,
       customer_name: "Amina",
       service_id: 12,
       service_name: "Haircut",
@@ -61,6 +63,7 @@ describe("Spa API adapters", () => {
       status: "scheduled",
     }, { 9: "chair" })).toMatchObject({
       id: "4",
+      clientId: "29",
       customerName: "Amina",
       serviceId: "12",
       chairId: "9",
@@ -71,10 +74,11 @@ describe("Spa API adapters", () => {
 
     expect(mapSpaQueueEntry({
       id: 7,
+      customer_num: 29,
       queue_number: "W007",
       customer_name: "Walk-in",
       status: "waiting",
-    })).toMatchObject({ id: "7", queueNumber: "W007", name: "Walk-in", status: "waiting" });
+    })).toMatchObject({ id: "7", clientId: "29", queueNumber: "W007", name: "Walk-in", status: "waiting" });
   });
 
   it("persists service catalog fields and maps resources to the API contract", async () => {
@@ -234,6 +238,7 @@ describe("Spa API adapters", () => {
     await saveSpaAppointment({
       customerName: "Amina",
       customerPhone: "0712345678",
+      clientId: "29",
       serviceId: "12",
       staffId: "",
       chairId: "9",
@@ -244,6 +249,7 @@ describe("Spa API adapters", () => {
       method: "POST",
       body: expect.objectContaining({
         customer_name: "Amina",
+        customer_num: 29,
         service_id: 12,
         staff_id: null,
         resource_id: 9,
@@ -254,6 +260,27 @@ describe("Spa API adapters", () => {
     expect(apiRequest).toHaveBeenNthCalledWith(2, "/spa/appointments/5/status", {
       method: "PATCH",
       body: { status: "cancelled" },
+    });
+  });
+
+  it("sends the selected client number when adding a walk-in", async () => {
+    apiRequest.mockResolvedValueOnce({ data: { id: 8 } });
+
+    await createSpaWalkIn({
+      name: "Amina",
+      phone: "0712345678",
+      clientId: "29",
+      serviceId: "12",
+    });
+
+    expect(apiRequest).toHaveBeenCalledWith("/spa/queue", {
+      method: "POST",
+      body: expect.objectContaining({
+        customer_name: "Amina",
+        customer_phone: "0712345678",
+        customer_num: 29,
+        service_id: 12,
+      }),
     });
   });
 

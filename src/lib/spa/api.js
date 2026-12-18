@@ -56,7 +56,7 @@ export function mapSpaAppointment(row, resourceTypes = {}) {
   const resourceType = resourceTypes[resourceId];
   return {
     id: String(row.id),
-    clientId: "",
+    clientId: row.customer_num == null ? "" : String(row.customer_num),
     customerName: row.customer_name || "",
     customerPhone: row.customer_phone || "",
     staffId: row.staff_id == null ? "" : String(row.staff_id),
@@ -77,6 +77,7 @@ export function mapSpaAppointment(row, resourceTypes = {}) {
 export function mapSpaQueueEntry(row) {
   return {
     id: String(row.id),
+    clientId: row.customer_num == null ? "" : String(row.customer_num),
     name: row.customer_name || "",
     phone: row.customer_phone || "",
     serviceId: row.service_id == null ? "" : String(row.service_id),
@@ -276,6 +277,7 @@ export async function saveSpaAppointment(draft) {
   const body = {
     customer_name: String(draft.customerName || "").trim(),
     customer_phone: String(draft.customerPhone || "").trim() || null,
+    customer_num: draft.clientId ? numericId(draft.clientId, "client") : null,
     service_id: numericId(draft.serviceId, "service"),
     staff_id: draft.staffId ? numericId(draft.staffId, "staff member") : null,
     resource_id: (draft.resourceId || draft.roomId || draft.chairId)
@@ -309,6 +311,7 @@ export async function createSpaWalkIn(draft) {
   const body = {
     customer_name: String(draft.name || "").trim(),
     customer_phone: String(draft.phone || "").trim() || null,
+    customer_num: draft.clientId ? numericId(draft.clientId, "client") : null,
     service_id: draft.serviceId ? numericId(draft.serviceId, "service") : null,
     notes: String(draft.notes || ""),
   };
