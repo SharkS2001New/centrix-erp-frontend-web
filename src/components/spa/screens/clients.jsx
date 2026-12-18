@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/contexts/auth-context";
 import { AppNavLink } from "@/components/layout/app-nav-link";
 import { RecordFormActions, RecordFormDialog, useRecordExit } from "@/components/record-form-page";
@@ -10,6 +10,7 @@ import { toast } from "@/lib/toast";
 import { datePart, formatTime, ksh } from "@/lib/spa/format";
 import { useSpa } from "@/lib/spa/store";
 import { useAppRouter } from "@/lib/use-app-router";
+import { fetchSpaCare, fetchSpaConsents, recordSpaConsent, saveSpaCare } from "@/lib/spa/api";
 import { Badge, Button, Empty, Field, MobileFields, Modal, PageHeader, SpaFilters, SpaSearch, SpaSelect, Table, inputClass, primaryLinkClass, toOptions } from "@/components/spa/ui";
 
 export function ClientsScreen() {
@@ -109,7 +110,7 @@ export function ClientDetailScreen({ id }) {
 
 function ClientRecord({ id }) {
   const spa = useSpa();
-  const { organization } = useAuth();
+  const { organization, hasPermission } = useAuth();
   const client = spa.clients.find((item) => item.id === id);
   const [note, setNote] = useState("");
   const [receipt, setReceipt] = useState(null);
@@ -120,6 +121,10 @@ function ClientRecord({ id }) {
   const notes = spa.clientNotes.filter((item) => item.clientId === id);
   const memberships = spa.memberships.filter((item) => item.clientId === id);
   const packages = spa.packages.filter((item) => item.clientId === id);
+  const canViewCare = hasPermission("spa.client_care.view");
+  const canEditCare = hasPermission("spa.client_care.edit");
+  const canViewConsents = hasPermission("spa.client_consents.view");
+  const canRecordConsent = hasPermission("spa.client_consents.create");
 
   return (
     <div className="space-y-4">
@@ -158,21 +163,31 @@ function ClientRecord({ id }) {
             </p>
           ))}
         </RecordBlock>
-        <RecordBlock title="Formula and care">
-          <ClientCareForm client={client} />
-        </RecordBlock>
-        <RecordBlock title="Notes">
-          <form className="mb-3 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => {
-            event.preventDefault();
-            const error = spa.addClientNote(id, note);
-            if (error) toast.error(error);
-            else { setNote(""); toast.success("Note saved."); }
-          }}>
-            <input className={inputClass} value={note} aria-label="Client note" onChange={(event) => setNote(event.target.value)} placeholder="Add a note" />
-            <Button type="submit">Save</Button>
-          </form>
-          {notes.length === 0 ? <p className="theme-subtext text-sm">No notes yet.</p> : notes.map((item) => <p key={item.id} className="border-b border-[var(--theme-border)]/60 py-2 text-sm last:border-0">{item.text}</p>)}
-        </RecordBlock>
+        {canViewCare || canViewConsents ? (
+          <RecordBlock title="Care profile, history and consent">
+            <ClientCareForm
+              client={client}
+              canViewCare={canViewCare}
+              canEdit={canEditCare}
+              canViewConsents={canViewConsents}
+              canRecordConsent={canRecordConsent}
+            />
+          </RecordBlock>
+        ) : null}
+        {canViewCare ? (
+          <RecordBlock title="Notes">
+            <form className="mb-3 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => {
+              event.preventDefault();
+              const error = spa.addClientNote(id, note);
+              if (error) toast.error(error);
+              else { setNote(""); toast.success("Note saved."); }
+            }}>
+              <input className={inputClass} value={note} aria-label="Client note" onChange={(event) => setNote(event.target.value)} placeholder="Add a note" />
+              <Button type="submit">Save</Button>
+            </form>
+            {notes.length === 0 ? <p className="theme-subtext text-sm">No notes yet.</p> : notes.map((item) => <p key={item.id} className="border-b border-[var(--theme-border)]/60 py-2 text-sm last:border-0">{item.text}</p>)}
+          </RecordBlock>
+        ) : null}
         <div className="space-y-4">
           <RecordBlock title="Memberships" empty={memberships.length === 0} emptyText="No membership on this client.">
             {memberships.map((item) => <p key={item.id} className="py-2 text-sm"><span className="theme-heading font-medium">{item.name}</span> <span className="theme-subtext">· until {item.expires}</span></p>)}
@@ -212,35 +227,170 @@ function Avatar({ name }) {
   return <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--theme-primary)_14%,white)] text-xs font-semibold text-[var(--theme-accent-text)]">{letters}</span>;
 }
 
-function ClientCareForm({ client }) {
-  const spa = useSpa();
-  const [formula, setFormula] = useState(client.formula || "");
-  const [allergies, setAllergies] = useState(client.allergies || "");
-  const [notes, setNotes] = useState(client.notes || "");
-  const [patchTested, setPatchTested] = useState(Boolean(client.patchTestedAt));
+function ClientCareForm({ client, canViewCare, canEdit, canViewConsents, canRecordConsent }) {
+  const [care, setCare] = useState(null);
+  const [consents, setConsents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [formula, setFormula] = useState("");
+  const [allergies, setAllergies] = useState("");
+  const [notes, setNotes] = useState("");
+  const [patchTested, setPatchTested] = useState(false);
+  const [captureMethod, setCaptureMethod] = useState("written");
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [savedCare, savedConsents] = await Promise.all([
+        canViewCare ? fetchSpaCare(client.id) : Promise.resolve(null),
+        canViewConsents ? fetchSpaConsents(client.id) : Promise.resolve([]),
+      ]);
+      setCare(savedCare);
+      setConsents(savedConsents);
+      setFormula(savedCare?.formula || "");
+      setAllergies(savedCare?.allergies || "");
+      setNotes(savedCare?.notes || "");
+      setPatchTested(Boolean(savedCare?.patch_tested_at));
+    } catch (fetchError) {
+      setError(fetchError instanceof Error ? fetchError.message : "Unable to load client care records.");
+    } finally {
+      setLoading(false);
+    }
+  }, [canViewCare, canViewConsents, client.id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
   async function save(event) {
     event.preventDefault();
-    const error = await spa.saveClientCare(client.id, { formula, allergies, notes, patchTested });
-    if (error) toast.error(error);
-    else toast.success("Client card saved.");
+    setSaving(true);
+    try {
+      await saveSpaCare(client.id, { formula, allergies, notes, patchTested });
+      await load();
+      toast.success("Care profile saved.");
+    } catch (saveError) {
+      toast.error(saveError instanceof Error ? saveError.message : "Unable to save client care records.");
+    } finally {
+      setSaving(false);
+    }
   }
+
+  async function saveConsent(type, consented, disclosure) {
+    setSaving(true);
+    try {
+      await recordSpaConsent(client.id, {
+        type,
+        consented,
+        disclosure: consented ? disclosure : `Client withdrew consent. Previous disclosure: ${disclosure}`,
+        captureMethod,
+      });
+      await load();
+      toast.success(consented ? "Consent recorded." : "Consent withdrawal recorded.");
+    } catch (saveError) {
+      toast.error(saveError instanceof Error ? saveError.message : "Unable to save client consent.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) return <p className="theme-subtext text-sm">Loading protected care records…</p>;
+  if (error) return <div><p className="text-sm text-red-700">{error}</p><Button type="button" onClick={load}>Retry</Button></div>;
+  const history = Array.isArray(care?.history) ? care.history : [];
+  const consentTypes = [
+    { type: "marketing", label: "Marketing messages", disclosure: "I agree to receive promotional marketing messages from this business. I can withdraw this consent at any time." },
+    { type: "treatment_record", label: "Treatment records", disclosure: "I agree that this business may keep records of my treatments and care notes for service continuity." },
+    { type: "photos", label: "Before / after photos", disclosure: "I agree that before-and-after photos may be taken for the purpose discussed with me. I can withdraw this consent at any time." },
+  ];
   return (
-    <form className="space-y-3" onSubmit={save}>
-      <Field label="Colour formula">
-        <textarea className={inputClass} rows={3} value={formula} onChange={(event) => setFormula(event.target.value)} placeholder="6/1 + 7/1, 20 vol, 35 minutes" />
-      </Field>
-      <Field label="Allergies">
-        <input className={inputClass} value={allergies} onChange={(event) => setAllergies(event.target.value)} placeholder="None known" />
-      </Field>
-      <Field label="Care notes">
-        <textarea className={inputClass} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} />
-      </Field>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={patchTested} onChange={(event) => setPatchTested(event.target.checked)} />
-        Patch test done
-      </label>
-      <Button type="submit">Save card</Button>
-    </form>
+    <div className="space-y-4">
+      {canViewCare && canEdit ? (
+        <form className="space-y-3" onSubmit={save}>
+          <Field label="Colour formula">
+            <textarea className={inputClass} rows={3} value={formula} onChange={(event) => setFormula(event.target.value)} placeholder="6/1 + 7/1, 20 vol, 35 minutes" />
+          </Field>
+          <Field label="Allergies">
+            <input className={inputClass} value={allergies} onChange={(event) => setAllergies(event.target.value)} placeholder="None known" />
+          </Field>
+          <Field label="Care notes">
+            <textarea className={inputClass} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} />
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={patchTested} onChange={(event) => setPatchTested(event.target.checked)} />
+            Patch test done
+          </label>
+          <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save care profile"}</Button>
+        </form>
+      ) : canViewCare ? (
+        <div className="space-y-2 text-sm">
+          <p><strong>Formula:</strong> {care?.formula || "Not recorded"}</p>
+          <p><strong>Allergies:</strong> {care?.allergies || "Not recorded"}</p>
+          <p><strong>Care notes:</strong> {care?.notes || "Not recorded"}</p>
+          <p><strong>Patch tested:</strong> {care?.patch_tested_at || "Not recorded"}</p>
+        </div>
+      ) : null}
+      {canViewConsents && canRecordConsent ? (
+        <div className="space-y-3 border-t border-[var(--theme-border)] pt-3">
+          <Field label="Consent capture method">
+            <SpaSelect value={captureMethod} onChange={(event) => setCaptureMethod(event.target.value)} options={toOptions(["written", "verbal", "digital"])} />
+          </Field>
+          {consentTypes.map(({ type, label, disclosure }) => {
+            const current = consents.find((item) => item.type === type);
+            const active = Boolean(current?.consented);
+            return (
+              <div key={type} className="rounded-lg border border-[var(--theme-border)] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="theme-heading text-sm font-medium">{label}</p>
+                    <p className="theme-subtext text-xs">{active ? "Consent recorded" : "No active consent"}</p>
+                  </div>
+                  <Button type="button" disabled={saving} onClick={() => saveConsent(type, !active, disclosure)}>
+                    {active ? "Withdraw" : "Record consent"}
+                  </Button>
+                </div>
+                <p className="theme-subtext mt-2 text-xs">{disclosure}</p>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+      {canViewConsents && !canRecordConsent ? (
+        <div className="space-y-2 text-sm">
+          {consentTypes.map(({ type, label }) => {
+            const current = consents.find((item) => item.type === type);
+            return <p key={type}><strong>{label}:</strong> {current?.consented ? "Consent recorded" : "No active consent"}</p>;
+          })}
+        </div>
+      ) : null}
+      {history.length ? (
+        <div className="space-y-2 border-t border-[var(--theme-border)] pt-3">
+          <h4 className="theme-heading text-sm font-semibold">Care history</h4>
+          {history.map((item, index) => (
+            <div key={`${item.recorded_at}-${index}`} className="rounded-lg bg-[var(--theme-surface-muted)] p-3 text-xs">
+              <p className="font-medium">{item.recorded_at ? new Date(item.recorded_at).toLocaleString() : "Recorded"}</p>
+              {item.formula ? <p>Formula: {item.formula}</p> : null}
+              {item.allergies ? <p>Allergies: {item.allergies}</p> : null}
+              {item.notes ? <p>Notes: {item.notes}</p> : null}
+              {item.patch_tested_at ? <p>Patch tested: {item.patch_tested_at}</p> : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {consents.length ? (
+        <div className="space-y-2 border-t border-[var(--theme-border)] pt-3">
+          <h4 className="theme-heading text-sm font-semibold">Consent audit log</h4>
+          {consents.map((item, index) => (
+            <div key={`${item.recorded_at}-${index}`} className="rounded-lg bg-[var(--theme-surface-muted)] p-3 text-xs">
+              <p className="font-medium">{String(item.type).replaceAll("_", " ")} · {item.consented ? "granted" : "withdrawn"}</p>
+              <p>{item.recorded_at ? new Date(item.recorded_at).toLocaleString() : "Recorded"} · {item.capture_method}</p>
+              <p>{item.disclosure}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

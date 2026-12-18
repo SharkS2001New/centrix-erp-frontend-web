@@ -394,10 +394,6 @@ export async function fetchSpaClients() {
     visits: Number(row.visits) || 0,
     spent: Number(row.spent) || 0,
     loyalty: Number(row.loyalty) || 0,
-    formula: row.formula || "",
-    allergies: row.allergies || "",
-    notes: row.notes || "",
-    patchTestedAt: row.patch_tested_at || "",
   }));
 }
 
@@ -419,14 +415,19 @@ export async function createSpaClient(client) {
     visits: 0,
     spent: 0,
     loyalty: 0,
-    formula: "",
-    allergies: "",
-    notes: "",
   };
 }
 
+export async function fetchSpaCare(clientId) {
+  return record(await apiRequest(`/spa/clients/${numericId(clientId, "client")}/care`), "client care records");
+}
+
+export async function fetchSpaConsents(clientId) {
+  return records(await apiRequest(`/spa/clients/${numericId(clientId, "client")}/consents`), "client consent records");
+}
+
 export async function saveSpaCare(clientId, care) {
-  return record(await apiRequest(`/spa/clients/${clientId}/care`, {
+  return record(await apiRequest(`/spa/clients/${numericId(clientId, "client")}/care`, {
     method: "PUT",
     body: {
       formula: care.formula || "",
@@ -435,6 +436,18 @@ export async function saveSpaCare(clientId, care) {
       patch_tested: Boolean(care.patchTested),
     },
   }), "client card");
+}
+
+export async function recordSpaConsent(clientId, consent) {
+  return record(await apiRequest(`/spa/clients/${numericId(clientId, "client")}/consents`, {
+    method: "POST",
+    body: {
+      type: consent.type,
+      consented: Boolean(consent.consented),
+      disclosure: String(consent.disclosure || "").trim(),
+      capture_method: consent.captureMethod,
+    },
+  }), "client consent");
 }
 
 export async function fetchSpaPackages() {

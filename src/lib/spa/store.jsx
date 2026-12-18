@@ -23,7 +23,6 @@ import {
   checkoutSpaSale,
   createSpaClient,
   createSpaPackage,
-  saveSpaCare,
   updateSpaAppointmentStatus,
   updateSpaQueueEntry,
   reorderSpaQueue,
@@ -256,24 +255,6 @@ export function SpaProvider({ children }) {
           return null;
         } catch (error) {
           return error instanceof Error ? error.message : "Unable to save the client.";
-        }
-      },
-      async saveClientCare(clientId, care) {
-        try {
-          const saved = await saveSpaCare(clientId, care);
-          setState((current) => ({
-            ...current,
-            clients: current.clients.map((row) => row.id === String(clientId) ? {
-              ...row,
-              formula: saved.formula || "",
-              allergies: saved.allergies || "",
-              notes: saved.notes || "",
-              patchTestedAt: saved.patch_tested_at || "",
-            } : row),
-          }));
-          return null;
-        } catch (error) {
-          return error instanceof Error ? error.message : "Unable to save the client card.";
         }
       },
       addClientNote(clientId, text) {
