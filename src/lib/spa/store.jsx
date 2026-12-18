@@ -450,9 +450,17 @@ export function SpaProvider({ children }) {
             state.resources.map((resource) => [resource.id, resource.type]),
           );
           const row = mapSpaAppointment(saved, resourceTypes);
+          const queueEntry = saved.queue_entry ? mapSpaQueueEntry(saved.queue_entry) : null;
           setState((current) => ({
             ...current,
             appointments: current.appointments.map((item) => (item.id === row.id ? row : item)),
+            walkIns: queueEntry
+              ? ["waiting", "serving"].includes(queueEntry.status)
+                ? current.walkIns.some((item) => item.id === queueEntry.id)
+                  ? current.walkIns.map((item) => item.id === queueEntry.id ? queueEntry : item)
+                  : [...current.walkIns, queueEntry]
+                : current.walkIns.filter((item) => item.id !== queueEntry.id)
+              : current.walkIns,
           }));
           return null;
         } catch (error) {
@@ -483,6 +491,11 @@ export function SpaProvider({ children }) {
           setState((current) => ({
             ...current,
             walkIns: current.walkIns.map((item) => (item.id === row.id ? row : item)),
+            appointments: row.appointmentId && saved.appointment_status
+              ? current.appointments.map((item) => item.id === row.appointmentId
+                ? { ...item, status: saved.appointment_status }
+                : item)
+              : current.appointments,
           }));
           return null;
         } catch (error) {
@@ -616,8 +629,11 @@ export function SpaProvider({ children }) {
             appointments: sale.appointmentId
               ? current.appointments.map((item) => item.id === sale.appointmentId ? { ...item, status: "completed" } : item)
               : current.appointments,
-            walkIns: sale.queueId
-              ? current.walkIns.map((item) => item.id === sale.queueId ? { ...item, status: "completed" } : item)
+            walkIns: sale.queueId || sale.appointmentId
+              ? current.walkIns.map((item) => item.id === sale.queueId
+                || (sale.appointmentId && item.appointmentId === sale.appointmentId)
+                ? { ...item, status: "completed" }
+                : item)
               : current.walkIns,
           }));
           return recorded;

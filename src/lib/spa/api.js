@@ -69,7 +69,7 @@ export function mapSpaAppointment(row, resourceTypes = {}) {
     chairId: resourceType === "chair" || resourceType === "station" ? resourceId : "",
     start: toLocalDateTime(row.starts_at),
     duration: Number(row.duration_minutes) || 30,
-    status: row.status === "scheduled" || row.status === "checked_in" ? "booked" : row.status,
+    status: row.status === "scheduled" ? "booked" : row.status,
     notes: row.notes || "",
   };
 }
@@ -77,6 +77,7 @@ export function mapSpaAppointment(row, resourceTypes = {}) {
 export function mapSpaQueueEntry(row) {
   return {
     id: String(row.id),
+    appointmentId: row.appointment_id == null ? "" : String(row.appointment_id),
     clientId: row.customer_num == null ? "" : String(row.customer_num),
     name: row.customer_name || "",
     phone: row.customer_phone || "",

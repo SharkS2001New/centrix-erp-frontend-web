@@ -91,7 +91,7 @@ export function PosScreen() {
       ]);
       setCartOpen(true);
     }
-    if (booking.status === "booked") {
+    if (booking.status === "booked" || booking.status === "checked_in") {
       void spa.setAppointmentStatus(booking.id, "in_progress").then((error) => {
         if (error) toast.error(error);
       });

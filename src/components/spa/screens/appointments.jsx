@@ -83,6 +83,7 @@ export function AppointmentsScreen() {
   const periodItems = visible.filter((item) => period.includes(datePart(item.start)));
   const counts = {
     booked: periodItems.filter((item) => item.status === "booked").length,
+    checked_in: periodItems.filter((item) => item.status === "checked_in").length,
     in_progress: periodItems.filter((item) => item.status === "in_progress").length,
     completed: periodItems.filter((item) => item.status === "completed").length,
   };
@@ -151,6 +152,7 @@ export function AppointmentsScreen() {
       </div>
       <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
         <CountChip label="Booked" value={counts.booked} />
+        <CountChip label="Checked in" value={counts.checked_in} />
         <CountChip label="In service" value={counts.in_progress} />
         <CountChip label="Completed" value={counts.completed} />
         <span className="theme-subtext hidden self-center text-xs sm:inline">Double-click or right-click an open time to book.</span>
@@ -212,6 +214,11 @@ export function AppointmentsScreen() {
                   staff={spa.staff}
                   onBook={(draft) => router.push(bookingHref(draft))}
                   onEdit={(item) => router.push(bookingHref(item))}
+                  onCheckIn={async (item) => {
+                    const error = await spa.setAppointmentStatus(item.id, "checked_in");
+                    if (error) toast.error(error);
+                    else toast.success("Client checked in and added to the queue.");
+                  }}
                   onStart={async (item) => {
                     const error = await spa.setAppointmentStatus(item.id, "in_progress");
                     if (error) toast.error(error);
@@ -236,7 +243,7 @@ export function AppointmentsScreen() {
   );
 }
 
-function ScheduleColumn({ column, view, date, hour, items, nowTop, clients, services, staff, onBook, onEdit, onCancel, onStart, onCheckout, onMenu }) {
+function ScheduleColumn({ column, view, date, hour, items, nowTop, clients, services, staff, onBook, onEdit, onCancel, onCheckIn, onStart, onCheckout, onMenu }) {
   return (
     <div
       className="relative h-full min-h-0 overflow-hidden border-l border-[var(--theme-border)] bg-[var(--theme-surface)]"
@@ -252,9 +259,12 @@ function ScheduleColumn({ column, view, date, hour, items, nowTop, clients, serv
           if (!item) return;
           const actions = [{ label: "Edit appointment", onSelect: () => onEdit(item) }];
           if (item.status === "booked") {
+            actions.push({ label: "Check in", onSelect: () => onCheckIn?.(item) });
+            actions.push({ label: "Start service", onSelect: () => onStart?.(item) });
+          } else if (item.status === "checked_in") {
             actions.push({ label: "Start service", onSelect: () => onStart?.(item) });
           }
-          if (item.status === "booked" || item.status === "in_progress") {
+          if (["booked", "checked_in", "in_progress"].includes(item.status)) {
             actions.push({ label: "POS/SALE", onSelect: () => onCheckout?.(item) });
           }
           if (item.status !== "cancelled" && item.status !== "completed") {

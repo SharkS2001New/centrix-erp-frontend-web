@@ -72,13 +72,23 @@ describe("Spa API adapters", () => {
       duration: 30,
     });
 
+    expect(mapSpaAppointment({ id: 5, status: "checked_in" }).status).toBe("checked_in");
+
     expect(mapSpaQueueEntry({
       id: 7,
+      appointment_id: 4,
       customer_num: 29,
       queue_number: "W007",
       customer_name: "Walk-in",
       status: "waiting",
-    })).toMatchObject({ id: "7", clientId: "29", queueNumber: "W007", name: "Walk-in", status: "waiting" });
+    })).toMatchObject({
+      id: "7",
+      appointmentId: "4",
+      clientId: "29",
+      queueNumber: "W007",
+      name: "Walk-in",
+      status: "waiting",
+    });
   });
 
   it("persists service catalog fields and maps resources to the API contract", async () => {
