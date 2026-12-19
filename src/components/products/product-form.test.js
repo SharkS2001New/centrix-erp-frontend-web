@@ -30,6 +30,14 @@ const fullOnlyPieceUom = {
   ...pieceUom,
   uses_small_packaging: false,
 };
+const areaUom = {
+  id: 15,
+  conversion_factor: 1,
+  full_name: "Square centimetre",
+  small_packaging_label: "cm²",
+  measure_name: "Area",
+  uom_type: "area",
+};
 
 describe("intermediary wholesale product price", () => {
   it("round-trips an optional intermediary price without changing legacy product defaults", () => {
@@ -71,6 +79,49 @@ describe("intermediary wholesale product price", () => {
       productToForm({ product_code: "LEGACY-1", product_name: "Legacy item" }, null, pieceUom)
         .intermediary_wholesale_price,
     ).toBe("");
+  });
+});
+
+describe("organization product attributes", () => {
+  it("round-trips branch-specific custom values through the product form body", () => {
+    const form = productToForm({
+      product_code: "PV-001",
+      product_name: "Custom product",
+      extra_attributes: { pv: "120" },
+    });
+
+    expect(form.extra_attributes).toEqual({ pv: "120" });
+    expect(
+      buildProductBody(
+        {
+          ...EMPTY_PRODUCT_FORM,
+          ...form,
+          product_code: "PV-001",
+          product_name: "Custom product",
+          subcategory_id: "1",
+          unit_id: "1",
+          unit_price: "25",
+          vat_id: "1",
+        },
+        pieceUom,
+      ).extra_attributes,
+    ).toEqual({ pv: "120" });
+    expect(
+      buildProductBody(
+        {
+          ...EMPTY_PRODUCT_FORM,
+          ...form,
+          product_code: "PV-001",
+          product_name: "Custom product",
+          subcategory_id: "1",
+          unit_id: "1",
+          unit_price: "25",
+          vat_id: "1",
+        },
+        pieceUom,
+        { includeExtraAttributes: false },
+      ),
+    ).not.toHaveProperty("extra_attributes");
   });
 });
 
@@ -153,23 +204,23 @@ describe("retail package-only configuration", () => {
 });
 
 describe("product UOM options", () => {
-  it("keeps liquid and full-package UOMs available when retail is off", () => {
+  it("allows non-liquid measurement UOMs for amount-based products when retail is off", () => {
     expect(
-      availableProductUoms([pieceUom, fullOnlyPieceUom, liquidUom], {
+      availableProductUoms([pieceUom, fullOnlyPieceUom, liquidUom, areaUom], {
         retailPricingEnabled: false,
         hotelCatalogue: false,
       }),
-    ).toEqual([fullOnlyPieceUom, liquidUom]);
+    ).toEqual([pieceUom, fullOnlyPieceUom, liquidUom, areaUom]);
   });
 
-  it("preserves the current legacy UOM while hiding other non-full-package UOMs", () => {
+  it("keeps every UOM selectable for existing products", () => {
     expect(
       availableProductUoms([pieceUom, fullOnlyPieceUom, liquidUom], {
         retailPricingEnabled: false,
         hotelCatalogue: false,
         existingUomId: liquidUom.id,
       }),
-    ).toEqual([fullOnlyPieceUom, liquidUom]);
+    ).toEqual([pieceUom, fullOnlyPieceUom, liquidUom]);
   });
 
   it("does not apply the retail UOM restriction to hotel catalogues", () => {
@@ -192,6 +243,30 @@ describe("product UOM options", () => {
 });
 
 describe("product sell-by-amount configuration", () => {
+  it("submits non-liquid amount-sale quantities in their selected UOM", () => {
+    const body = buildProductBody(
+      {
+        ...EMPTY_PRODUCT_FORM,
+        product_code: "STICKER-AREA",
+        product_name: "Printed sticker",
+        subcategory_id: "1",
+        unit_id: String(areaUom.id),
+        unit_price: "",
+        vat_id: "1",
+        sell_by_amount: true,
+        sell_by_amount_quantity: "200",
+        sell_by_amount_price: "500",
+        manage_stock: false,
+      },
+      areaUom,
+    );
+
+    expect(body.sell_by_amount).toBe(true);
+    expect(body.sell_by_amount_quantity).toBe(200);
+    expect(body.sell_by_amount_price).toBe(500);
+    expect(body.unit_price).toBeNull();
+  });
+
   it("derives shop and store opening quantities from their IMEI lists", () => {
     const imeis = "356789012345678\n356789012345679";
     const shopFields = serializedOpeningStockFields(imeis, "shop", pieceUom);
@@ -338,6 +413,43 @@ describe("product sell-by-amount configuration", () => {
     expect(body.sell_by_amount).toBe(true);
     expect(body.manage_stock).toBe(false);
     expect(editForm.manage_stock).toBe(false);
+  });
+
+  it("round-trips service materials and keeps services out of inventory", () => {
+    const form = {
+      ...EMPTY_PRODUCT_FORM,
+      product_code: "CAR-WRAP",
+      product_name: "Car wrap",
+      subcategory_id: "1",
+      unit_id: "1",
+      unit_price: "12000",
+      vat_id: "1",
+      is_service: true,
+      service_components: [
+        { product_code: "GLUE-1", quantity: "0.5" },
+        { product_code: "SCREW-2", quantity: "8" },
+      ],
+    };
+    const body = buildProductBody(form, pieceUom);
+    const editForm = productToForm({
+      product_code: "CAR-WRAP",
+      product_name: "Car wrap",
+      is_service: true,
+      service_components: [
+        { product_code: "GLUE-1", quantity: "0.5000" },
+      ],
+    });
+
+    expect(body.is_service).toBe(true);
+    expect(body.manage_stock).toBe(false);
+    expect(body.service_components).toEqual([
+      { product_code: "GLUE-1", quantity: 0.5 },
+      { product_code: "SCREW-2", quantity: 8 },
+    ]);
+    expect(editForm.is_service).toBe(true);
+    expect(editForm.service_components).toEqual([
+      { product_code: "GLUE-1", quantity: "0.5000" },
+    ]);
   });
 
   it("persists the mode and keeps reorder points in liquid base units", () => {

@@ -85,7 +85,10 @@ export const SUPPLIER_LIST_EXPORT_COLUMN_DEFS = {
   is_active: { key: "is_active", label: "Status" },
 };
 
-export function productExportColumnsFromVisibleIds(visibleColumnIds, { hotelCatalogue = false } = {}) {
+export function productExportColumnsFromVisibleIds(
+  visibleColumnIds,
+  { hotelCatalogue = false, extraAttributeDefinitions = [] } = {},
+) {
   const labels = hotelCatalogue
     ? {
         shop: { key: "shop_qty", label: "Outlet stock", align: "right" },
@@ -93,9 +96,19 @@ export function productExportColumnsFromVisibleIds(visibleColumnIds, { hotelCata
         pricing: { key: "menu_channels_label", label: "Menu channels" },
       }
     : {};
+  const extraAttributes = Object.fromEntries(
+    extraAttributeDefinitions.map((attribute) => [
+      `extra:${attribute.attribute_key}`,
+      {
+        key: `extra:${attribute.attribute_key}`,
+        label: attribute.label,
+        align: "right",
+      },
+    ]),
+  );
   return exportColumnsFromVisibleIds(
     visibleColumnIds,
-    { ...PRODUCT_LIST_EXPORT_COLUMN_DEFS, ...labels },
+    { ...PRODUCT_LIST_EXPORT_COLUMN_DEFS, ...labels, ...extraAttributes },
     {
       fallback: PRODUCT_CATALOG_EXPORT_COLUMNS,
     },

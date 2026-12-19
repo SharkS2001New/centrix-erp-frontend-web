@@ -59,6 +59,12 @@ export function ProductsNewScreen() {
     uoms,
     vats,
     branches,
+    serviceComponentProducts,
+    serviceComponentError,
+    productAttributeDefinitions,
+    productAttributeLoadError,
+    productAttributesLoading,
+    loadProductAttributes,
     globalReorderLevel,
     loading,
     error: loadError,
@@ -112,6 +118,10 @@ export function ProductsNewScreen() {
   }, [branches, capabilities, user]);
 
   useEffect(() => {
+    void loadProductAttributes(form.branch_id);
+  }, [form.branch_id, loadProductAttributes]);
+
+  useEffect(() => {
     return () => {
       if (imagePreview?.startsWith("blob:")) {
         URL.revokeObjectURL(imagePreview);
@@ -122,7 +132,11 @@ export function ProductsNewScreen() {
   const updateField = useCallback((key, value) => {
     setIsDirty(true);
     setFormError(null);
-    setForm((prev) => ({ ...prev, [key]: value }));
+    setForm((prev) => ({
+      ...prev,
+      [key]: value,
+      ...(key === "branch_id" ? { extra_attributes: {} } : {}),
+    }));
   }, []);
 
   const onImageSelect = useCallback((file) => {
@@ -194,6 +208,10 @@ export function ProductsNewScreen() {
 
   async function saveProduct(e) {
     e.preventDefault();
+    if (productAttributesLoading || productAttributeLoadError) {
+      setFormError(productAttributeLoadError || "Wait for branch product fields to finish loading.");
+      return;
+    }
     if (!form.product_name.trim()) {
       setFormError("Product name is required.");
       return;
@@ -361,6 +379,11 @@ export function ProductsNewScreen() {
               onGenerateSku={onGenerateSku}
               allowDiscounts={allowDiscounts}
               branches={branches}
+              serviceComponentProducts={serviceComponentProducts}
+              serviceComponentError={serviceComponentError}
+              productAttributeDefinitions={productAttributeDefinitions}
+              productAttributeLoadError={productAttributeLoadError}
+              onRetryProductAttributes={() => loadProductAttributes(form.branch_id)}
               refsLoading={loading}
             />
           </ProductFormCard>

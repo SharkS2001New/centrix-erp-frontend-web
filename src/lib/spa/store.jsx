@@ -23,6 +23,9 @@ import {
   checkoutSpaSale,
   createSpaClient,
   createSpaPackage,
+  fetchSpaAppointmentDeposits,
+  receiveSpaAppointmentDeposit,
+  disposeSpaAppointmentDeposit,
   updateSpaAppointmentStatus,
   updateSpaQueueEntry,
   reorderSpaQueue,
@@ -446,6 +449,54 @@ export function SpaProvider({ children }) {
           return null;
         } catch (error) {
           return error instanceof Error ? error.message : "Unable to update the appointment.";
+        }
+      },
+      async fetchAppointmentDeposits(id) {
+        try {
+          return await fetchSpaAppointmentDeposits(id);
+        } catch (error) {
+          return { error: error instanceof Error ? error.message : "Unable to load deposit details." };
+        }
+      },
+      async receiveAppointmentDeposit(id, payment) {
+        try {
+          const summary = await receiveSpaAppointmentDeposit(id, payment);
+          setState((current) => ({
+            ...current,
+            appointments: current.appointments.map((item) => item.id === String(id)
+              ? {
+                  ...item,
+                  depositRequiredAmount: Number(summary.required_amount) || 0,
+                  depositReceivedAmount: Number(summary.received_amount) || 0,
+                  depositAppliedAmount: Number(summary.applied_amount) || 0,
+                  depositAvailableAmount: Number(summary.available_amount) || 0,
+                  depositStatus: summary.status || "unpaid",
+                  status: item.status === "booked" ? "confirmed" : item.status,
+                }
+              : item),
+          }));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to record the deposit.";
+        }
+      },
+      async disposeAppointmentDeposit(id, disposition) {
+        try {
+          const summary = await disposeSpaAppointmentDeposit(id, disposition);
+          setState((current) => ({
+            ...current,
+            appointments: current.appointments.map((item) => item.id === String(id)
+              ? {
+                  ...item,
+                  depositAppliedAmount: Number(summary.applied_amount) || 0,
+                  depositAvailableAmount: Number(summary.available_amount) || 0,
+                  depositStatus: summary.status || "unpaid",
+                }
+              : item),
+          }));
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Unable to record the deposit decision.";
         }
       },
       async addWalkIn(draft) {

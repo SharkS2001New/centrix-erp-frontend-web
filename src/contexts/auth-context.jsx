@@ -158,7 +158,7 @@ export function AuthProvider({ children }) {
         setCapabilities(caps);
         setStoredCapabilities(caps);
         syncLocalPrintingFromCapabilities(caps);
-        syncStoredWorkspace(caps?.workspaces ?? []);
+        syncStoredWorkspace(workspacesFromCapabilities(caps));
         capabilitiesRefreshAt.current = Date.now();
         if (versionBumped) {
           invalidateReferenceDataCache();
@@ -358,10 +358,10 @@ export function AuthProvider({ children }) {
     // org settings in the background so toggles like KRA take effect without hard reload.
     if (isPosSession && cachedCaps && !isReload) {
       capabilitiesRefreshAt.current = Date.now();
-      syncStoredWorkspace(cachedCaps?.workspaces ?? []);
+      syncStoredWorkspace(workspacesFromCapabilities(cachedCaps));
       refreshCapabilities({ maxAgeMs: POS_CAPABILITIES_REFRESH_MS })
         .then((caps) => {
-          syncStoredWorkspace(caps?.workspaces ?? []);
+          syncStoredWorkspace(workspacesFromCapabilities(caps));
         })
         .catch(() => {});
       return;
@@ -371,7 +371,7 @@ export function AuthProvider({ children }) {
     // after F5 (not only on external POS). Soft navigations still use the TTL cache.
     refreshCapabilities({ force: isReload })
       .then((caps) => {
-        syncStoredWorkspace(caps?.workspaces ?? []);
+        syncStoredWorkspace(workspacesFromCapabilities(caps));
       })
       .catch(async (err) => {
         if (isScreenLocked()) return;

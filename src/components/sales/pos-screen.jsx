@@ -508,6 +508,8 @@ const EMPTY_LINE = {
   unit_price: "",
   retail_measure_level: "full",
   retail_quantity_unit: null,
+  service_laborer_employee_id: "",
+  service_components_used: null,
 };
 
 function isEmptyPosLineForm(lineForm) {
@@ -520,6 +522,57 @@ function isEmptyPosLineForm(lineForm) {
     String(lineForm.discount ?? "0") === "0" &&
     !lineForm.unit_price
   );
+}
+
+function productIsService(product) {
+  return product?.is_service === true || product?.is_service === 1 || product?.is_service === "1";
+}
+
+function serviceComponentRecipe(product) {
+  return Array.isArray(product?.service_components)
+    ? product.service_components.filter((component) => component?.product_code)
+    : [];
+}
+
+function serviceUsageForForm(product, usage = null) {
+  const recipe = serviceComponentRecipe(product);
+  if (!recipe.length) return [];
+  const usageByCode = new Map(
+    (Array.isArray(usage) ? usage : recipe).map((component) => [
+      String(component.product_code).toLowerCase(),
+      component.quantity,
+    ]),
+  );
+  return recipe.map((component) => {
+    const code = String(component.product_code);
+    const value = usageByCode.get(code.toLowerCase());
+    return {
+      product_code: code,
+      quantity:
+        value == null && !Array.isArray(usage)
+          ? String(component.quantity ?? 0)
+          : String(value ?? 0),
+    };
+  });
+}
+
+function serializeServiceUsage(product, usage) {
+  if (!serviceComponentRecipe(product).length) return null;
+  const usageByCode = new Map(
+    (Array.isArray(usage) ? usage : []).map((component) => [
+      String(component.product_code).toLowerCase(),
+      component.quantity,
+    ]),
+  );
+  return serviceComponentRecipe(product)
+    .map((component) => {
+      const code = String(component.product_code);
+      const quantity = Number(usageByCode.get(code.toLowerCase()) ?? 0);
+      return Number.isFinite(quantity) && quantity > 0
+        ? { product_code: code, quantity }
+        : null;
+    })
+    .filter(Boolean);
 }
 
 function scaleComputedPosPrice(computed, multiplier, cashRound = false) {
@@ -1529,6 +1582,11 @@ export function PosScreen({ standalone = false }) {
   const router = useRouter();
   const confirm = useConfirm();
   const { user, capabilities, organization, organizationLicense, hasPermission, isOrgAdmin, logout, refreshCapabilities } = useAuth();
+  const serviceSalesEnabled =
+    capabilities?.modules && Object.prototype.hasOwnProperty.call(capabilities.modules, "service_sales")
+      ? Boolean(capabilities.modules.service_sales)
+      : capabilities?.service_sales_enabled !== false;
+  const isConfiguredService = (product) => serviceSalesEnabled && productIsService(product);
   const vatEnabled = isVatEnabled(capabilities?.module_settings);
   useEffect(() => {
     configureSalesVat({ enabled: vatEnabled });
@@ -2536,6 +2594,9 @@ export function PosScreen({ standalone = false }) {
   const lastHitsQueryRef = useRef("");
 
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [serviceLaborers, setServiceLaborers] = useState([]);
+  const [serviceLaborersLoading, setServiceLaborersLoading] = useState(false);
+  const [serviceLaborersError, setServiceLaborersError] = useState("");
   const [mixtureDraft, setMixtureDraft] = useState([]);
   const [mixtureDraftId, setMixtureDraftId] = useState(null);
   const [mixtureBusy, setMixtureBusy] = useState(false);
@@ -2563,6 +2624,37 @@ export function PosScreen({ standalone = false }) {
   }, [selectedProduct]);
   const [lineForm, setLineForm] = useState(EMPTY_LINE);
   const [unitPriceTouched, setUnitPriceTouched] = useState(false);
+
+  useEffect(() => {
+    if (!serviceSalesEnabled || !productIsService(selectedProduct)) return undefined;
+    let active = true;
+    setServiceLaborersLoading(true);
+    setServiceLaborersError("");
+    apiRequest("/sales/service-laborers", {
+      searchParams: orderBranchIdValue ? { branch_id: orderBranchIdValue } : {},
+      loading: false,
+      reportIssues: false,
+    })
+      .then((payload) => {
+        if (!active) return;
+        const rows = Array.isArray(payload?.data) ? payload.data : [];
+        setServiceLaborers(rows);
+      })
+      .catch((error) => {
+        if (!active) return;
+        setServiceLaborers([]);
+        setServiceLaborersError(
+          error instanceof Error ? error.message : "Could not load active labourers.",
+        );
+      })
+      .finally(() => {
+        if (active) setServiceLaborersLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [orderBranchIdValue, selectedProduct, serviceSalesEnabled]);
 
   const posUiDraftValue = useMemo(
     () => ({
@@ -7282,6 +7374,7 @@ export function PosScreen({ standalone = false }) {
     unlockUiEarly = false,
     lineRetailStockFlagOverride = null,
     serialUnit = null,
+    serviceComponentsUsed,
     /** When true, a failed TemporaryCart PATCH keeps the painted edit (classic qty). */
     keepOptimisticOnFailure = false,
     /** Frozen cart from an in-place swap — used to keep the new SKU if the server lags. */
@@ -7289,6 +7382,10 @@ export function PosScreen({ standalone = false }) {
     /** Persist before setCart — classic qty Enter waits on IndexedDB / TemporaryCart. */
     skipOptimisticPaint = false,
   }) {
+    if (productIsService(product) && !serviceSalesEnabled) {
+      setStatusMessage("Services & Labour is not enabled for this organization.");
+      return false;
+    }
     if (Boolean(product?.track_imei) && (!standalone || !serialUnit)) {
       setStatusMessage(
         standalone
@@ -7408,7 +7505,7 @@ export function PosScreen({ standalone = false }) {
           sellWholesaleRef.current,
           null,
           product,
-          { combineIdenticalLines: true },
+          { combineIdenticalLines: true, serviceComponentsUsed },
         ) ?? (mergeTarget && combineIdentical ? mergeTarget : null);
     }
     /** Qty on the merge target before this commit paints — avoids double-adding after paint. */
@@ -7545,6 +7642,29 @@ export function PosScreen({ standalone = false }) {
           Math.abs(Number(line.quantity ?? 0) - Number(finalComputed.baseQty)) < 0.0001 &&
           Number(line.on_wholesale_retail ?? 0) === Number(onWholesaleRetailFlag ? 1 : 0),
       );
+    const sourceServiceLine = targetLineRef != null
+      ? (liveCart?.lines ?? []).find((line) => cartLineMatchesRef(line, targetLineRef))
+      : null;
+    const effectiveServiceComponentsUsed = Array.isArray(serviceComponentsUsed)
+      ? serviceComponentsUsed
+      : sourceServiceLine &&
+          String(sourceServiceLine.product_code) === String(product.product_code) &&
+          Array.isArray(sourceServiceLine.service_components_used)
+        ? sourceServiceLine.service_components_used
+        : isConfiguredService(product)
+          ? serializeServiceUsage(product, serviceUsageForForm(product))
+          : null;
+    const serviceLaborerId = isConfiguredService(product)
+      ? Number(
+          lineForm.service_laborer_employee_id ||
+            sourceServiceLine?.service_laborer_employee_id ||
+            0,
+        ) || null
+      : null;
+    if (isConfiguredService(product) && serviceLaborerId === null) {
+      setStatusMessage("Select a labourer before adding this service.");
+      return false;
+    }
     let lineBody = {
       product_code: product.product_code,
       quantity: finalComputed.baseQty,
@@ -7563,6 +7683,10 @@ export function PosScreen({ standalone = false }) {
         allowDiscounts || discountApprovalActive ? finalComputed.discountApplied : 0,
       product_vat: lineProductVat(product, finalComputed.lineAmount),
       amount: finalComputed.lineAmount,
+      service_laborer_employee_id: serviceLaborerId,
+      ...(effectiveServiceComponentsUsed !== null
+        ? { service_components_used: effectiveServiceComponentsUsed }
+        : {}),
       ...(finalPriceAdjustmentMultiplier !== 1
         ? { price_adjustment_multiplier: finalPriceAdjustmentMultiplier }
         : {}),
@@ -7794,6 +7918,10 @@ export function PosScreen({ standalone = false }) {
               : null,
         discount_given:
           allowDiscounts || discountApprovalActive ? finalComputed.discountApplied : 0,
+        service_laborer_employee_id: serviceLaborerId,
+        ...(effectiveServiceComponentsUsed !== null
+          ? { service_components_used: effectiveServiceComponentsUsed }
+          : {}),
         vat_rate: vatRateFromProduct(product),
         product_vat: lineProductVat(product, finalComputed.lineAmount),
       };
@@ -7894,6 +8022,10 @@ export function PosScreen({ standalone = false }) {
       // Always send the workspace line amount so hold/restore/checkout never
       // recompute from unit_price × quantity (tier / pack pricing).
       amount: finalComputed.lineAmount,
+      service_laborer_employee_id: serviceLaborerId,
+      ...(effectiveServiceComponentsUsed !== null
+        ? { service_components_used: effectiveServiceComponentsUsed }
+        : {}),
       ...(finalPriceAdjustmentMultiplier !== 1
         ? { price_adjustment_multiplier: finalPriceAdjustmentMultiplier }
         : {}),
@@ -8755,6 +8887,28 @@ export function PosScreen({ standalone = false }) {
       setStatusMessage("Enter a quantity greater than zero to complete the swap.");
       return false;
     }
+    let serviceComponentsUsed = null;
+    if (isConfiguredService(draft.product) && serviceComponentRecipe(draft.product).length) {
+      const usage = serviceUsageForForm(
+        draft.product,
+        lineForm.service_components_used,
+      );
+      if (
+        usage.some((component) => {
+          const quantity = Number(component.quantity);
+          return (
+            String(component.quantity ?? "").trim() === "" ||
+            !Number.isFinite(quantity) ||
+            quantity < 0 ||
+            quantity > 1_000_000_000
+          );
+        })
+      ) {
+        setStatusMessage("Enter a valid non-negative quantity for each material used.");
+        return false;
+      }
+      serviceComponentsUsed = serializeServiceUsage(draft.product, usage);
+    }
 
     swapCommitInFlightRef.current = true;
     setStatusMessage("Changing item…");
@@ -8767,6 +8921,9 @@ export function PosScreen({ standalone = false }) {
           String(entryQtyRaw ?? entryQty),
           0,
           null,
+          null,
+          1,
+          serviceComponentsUsed,
         );
         if (ok) {
           clearSwapChrome();
@@ -8837,6 +8994,10 @@ export function PosScreen({ standalone = false }) {
 
   async function pickProduct(product, opts = {}) {
     if (!product) return;
+    if (isConfiguredService(product) && (replacingLineIdRef.current || replaceTargetSnapshotRef.current)) {
+      setStatusMessage("Remove the existing line and add this service separately.");
+      return;
+    }
     if (Boolean(product?.track_imei) && !opts.serialUnit && !opts.sizeResolved) {
       setStatusMessage("Search by IMEI to add this device to the sale.");
       return;
@@ -9085,6 +9246,8 @@ export function PosScreen({ standalone = false }) {
       retail_quantity_unit: shellRetailQuantityUnit,
       discount: String(shellPriced.discountAmount ?? 0),
       unit_price: String(shellPriced.displayUnitPrice),
+      service_laborer_employee_id: "",
+      service_components_used: serviceUsageForForm(product),
     });
     updateSearchQuery(parkCode ?? "");
     productSearchRef.current?.setDraftValue?.(parkCode ?? "");
@@ -9237,6 +9400,7 @@ export function PosScreen({ standalone = false }) {
     override = null,
     retailQuantityUnit = null,
     priceAdjustmentMultiplier = 1,
+    serviceComponentsUsed = null,
   ) {
     const activeCart = cartRef.current ?? cart;
     if (!line || !product || !activeCart?.id) return false;
@@ -9488,6 +9652,7 @@ export function PosScreen({ standalone = false }) {
         discount,
         override,
         priceAdjustmentMultiplier,
+        serviceComponentsUsed,
         clearEntry: false,
         successMessage: null,
         unlockUiEarly: false,
@@ -10326,6 +10491,42 @@ export function PosScreen({ standalone = false }) {
       setStatusMessage("Select a product first.");
       return;
     }
+    if (
+      isConfiguredService(productForAdd) &&
+      (!lineForm.service_laborer_employee_id ||
+        !serviceLaborers.some(
+          (employee) => String(employee.id) === String(lineForm.service_laborer_employee_id),
+        ))
+    ) {
+      releaseCartLineMutationGate();
+      setStatusMessage(
+        serviceLaborersError || "Select a registered labourer before adding this service.",
+      );
+      return;
+    }
+    let serviceComponentsUsed = null;
+    if (isConfiguredService(productForAdd) && serviceComponentRecipe(productForAdd).length) {
+      const serviceUsageForm = serviceUsageForForm(
+        productForAdd,
+        lineForm.service_components_used,
+      );
+      if (
+        serviceUsageForm.some((component) => {
+          const quantity = Number(component.quantity);
+          return (
+            String(component.quantity ?? "").trim() === "" ||
+            !Number.isFinite(quantity) ||
+            quantity < 0 ||
+            quantity > 1_000_000_000
+          );
+        })
+      ) {
+        releaseCartLineMutationGate();
+        setStatusMessage("Enter a valid non-negative quantity for each material used.");
+        return;
+      }
+      serviceComponentsUsed = serializeServiceUsage(productForAdd, serviceUsageForm);
+    }
     if (!assertRouteReadyForAdd()) {
       releaseCartLineMutationGate();
       return;
@@ -10479,6 +10680,7 @@ export function PosScreen({ standalone = false }) {
             override,
             retailQuantityUnit,
             priceAdjustmentMultiplier,
+            serviceComponentsUsed,
           );
           if (ok) {
             replaceTargetSnapshotRef.current = null;
@@ -10567,7 +10769,10 @@ export function PosScreen({ standalone = false }) {
             sellWholesale,
             null,
             productForAdd,
-            { combineIdenticalLines: posSalesConfig.combineIdenticalLines !== false },
+            {
+              combineIdenticalLines: posSalesConfig.combineIdenticalLines !== false,
+              serviceComponentsUsed,
+            },
           );
       const mergeTarget =
         mergeCandidate &&
@@ -10586,6 +10791,7 @@ export function PosScreen({ standalone = false }) {
         discount,
         override,
         priceAdjustmentMultiplier,
+        serviceComponentsUsed,
         successMessage: null,
         unlockUiEarly: true,
       });
@@ -10928,6 +11134,7 @@ export function PosScreen({ standalone = false }) {
           on_wholesale_retail: row.on_wholesale_retail,
           discount_given: Number(row.discount_given ?? 0),
           product_vat: row.product_vat != null ? Number(row.product_vat) : undefined,
+          service_laborer_employee_id: row.service_laborer_employee_id ?? null,
         }));
       const updated = await apiRequest(`/sales/carts/${cart.id}/lines`, {
         method: "PUT",
@@ -10961,6 +11168,7 @@ export function PosScreen({ standalone = false }) {
         on_wholesale_retail: row.on_wholesale_retail,
         discount_given: Number(row.discount_given ?? 0),
         product_vat: row.product_vat != null ? Number(row.product_vat) : undefined,
+        service_laborer_employee_id: row.service_laborer_employee_id ?? null,
       }));
     await apiRequest(`/sales/carts/${cart.id}/lines`, {
       method: "PUT",
@@ -12742,6 +12950,13 @@ export function PosScreen({ standalone = false }) {
             : cartLineDisplayUnitPrice(line, product.uom, isRetailLine, {
                 cashRound: enablePosCashRounding,
               }),
+        ),
+        service_laborer_employee_id: line.service_laborer_employee_id
+          ? String(line.service_laborer_employee_id)
+          : "",
+        service_components_used: serviceUsageForForm(
+          product,
+          line.service_components_used,
         ),
       });
       setStatusMessage(`Editing line #${line.line_no ?? line.id} (${posCartLineTypeLabel(line)}).`);
@@ -19547,6 +19762,102 @@ export function PosScreen({ standalone = false }) {
                 ) : null}
               </div>
             </div>
+            {isConfiguredService(selectedProduct) ? (
+              <div className="col-span-2 space-y-1">
+                <PosLabel>Labourer</PosLabel>
+                <select
+                  className={fieldInput}
+                  value={lineForm.service_laborer_employee_id ?? ""}
+                  disabled={busy || serviceLaborersLoading}
+                  required
+                  onChange={(event) =>
+                    setLineForm((previous) => ({
+                      ...previous,
+                      service_laborer_employee_id: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="">
+                    {serviceLaborersLoading ? "Loading labourers…" : "Select labourer"}
+                  </option>
+                  {serviceLaborers.map((employee) => (
+                    <option key={employee.id} value={String(employee.id)}>
+                      {employee.full_name}
+                      {employee.employee_code ? ` (${employee.employee_code})` : ""}
+                    </option>
+                  ))}
+                </select>
+                {serviceLaborersError ? (
+                  <p className="text-[10px] text-red-700">{serviceLaborersError}</p>
+                ) : null}
+                {!serviceLaborersLoading && !serviceLaborersError && serviceLaborers.length === 0 ? (
+                  <p className="theme-subtext text-[10px]">
+                    Register an active employee before selling a service.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            {isConfiguredService(selectedProduct) &&
+            serviceComponentRecipe(selectedProduct).length ? (
+              <div className="col-span-2 space-y-1">
+                <PosLabel>Actual materials used</PosLabel>
+                <div className="max-h-40 space-y-2 overflow-y-auto rounded-lg border border-[var(--theme-border)] p-2">
+                  {serviceComponentRecipe(selectedProduct).map((component) => {
+                    const code = String(component.product_code);
+                    const usage = Array.isArray(lineForm.service_components_used)
+                      ? lineForm.service_components_used
+                      : serviceUsageForForm(selectedProduct);
+                    const current = usage.find(
+                      (row) =>
+                        String(row.product_code).toLowerCase() === code.toLowerCase(),
+                    );
+                    const material = productByCode[code];
+                    return (
+                      <div
+                        key={code}
+                        className="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold">
+                            {material?.product_name ?? component.product_name ?? code}
+                          </p>
+                          {material?.product_name || component.product_name ? (
+                            <p className="theme-subtext truncate text-[10px]">{code}</p>
+                          ) : null}
+                        </div>
+                        <input
+                          className={`${fieldInput} px-2 py-1.5 text-right`}
+                          type="number"
+                          min="0"
+                          step="any"
+                          inputMode="decimal"
+                          aria-label={`Actual quantity used for ${code}`}
+                          value={current?.quantity ?? "0"}
+                          disabled={busy}
+                          onChange={(event) =>
+                            setLineForm((previous) => ({
+                              ...previous,
+                              service_components_used: serviceUsageForForm(
+                                selectedProduct,
+                                previous.service_components_used,
+                              ).map((row) =>
+                                String(row.product_code).toLowerCase() ===
+                                code.toLowerCase()
+                                  ? { ...row, quantity: event.target.value }
+                                  : row,
+                              ),
+                            }))
+                          }
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="theme-subtext text-[10px]">
+                  Quantities are per service; enter zero for materials not used.
+                </p>
+              </div>
+            ) : null}
             <div className="col-span-2 space-y-1">
               <PosLabel>Package</PosLabel>
               <input

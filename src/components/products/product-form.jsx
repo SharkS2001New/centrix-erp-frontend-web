@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest, ApiError } from "@/lib/api";
 import { isProductCodeInCatalogCached } from "@/lib/catalog-cache";
 import { getStoredOrganization } from "@/lib/auth-storage";
@@ -14,8 +14,6 @@ import {
   normalizePricingTiers,
   pricingTiersToApi,
   smallPackagingLabel,
-  uomIsFullPackageOnly,
-  uomIsLiquidMeasure,
   uomHasFullPack,
   uomHasMiddlePack,
 } from "@/lib/uom-packaging";
@@ -84,6 +82,9 @@ export const EMPTY_PRODUCT_FORM = {
   sell_by_amount: false,
   sell_by_amount_quantity: "",
   sell_by_amount_price: "",
+  is_service: false,
+  service_components: [],
+  extra_attributes: {},
   manage_stock: false,
   track_imei: false,
   opening_shop_imeis: "",
@@ -142,21 +143,10 @@ export function formatUomOption(uom) {
 
 export function availableProductUoms(
   uoms,
-  { retailPricingEnabled, hotelCatalogue, existingUomId } = {},
+  { retailPricingEnabled, hotelCatalogue } = {},
 ) {
   if (retailPricingEnabled || hotelCatalogue) return uoms;
-
-  const allowedUoms = uoms.filter(
-    (uom) => uomIsFullPackageOnly(uom) || uomIsLiquidMeasure(uom),
-  );
-  const existingUom = uoms.find((uom) => String(uom.id) === String(existingUomId));
-  if (
-    existingUom &&
-    !allowedUoms.some((uom) => String(uom.id) === String(existingUom.id))
-  ) {
-    allowedUoms.push(existingUom);
-  }
-  return allowedUoms;
+  return uoms;
 }
 
 export function subcategoryLabel(sub, categoryById) {
@@ -250,6 +240,17 @@ export function productToForm(product, retailPackage = null, uom = null) {
       product.sell_by_amount_quantity != null ? String(product.sell_by_amount_quantity) : "",
     sell_by_amount_price:
       product.sell_by_amount_price != null ? String(product.sell_by_amount_price) : "",
+    is_service: product.is_service === true || product.is_service === 1,
+    service_components: Array.isArray(product.service_components)
+      ? product.service_components.map((component) => ({
+          product_code: String(component.product_code ?? ""),
+          quantity: component.quantity != null ? String(component.quantity) : "1",
+        }))
+      : [],
+    extra_attributes:
+      product.extra_attributes && typeof product.extra_attributes === "object" && !Array.isArray(product.extra_attributes)
+        ? { ...product.extra_attributes }
+        : {},
     track_imei: product.track_imei === true || product.track_imei === 1,
     manage_stock:
       product.manage_stock == null
@@ -265,9 +266,10 @@ export function productToForm(product, retailPackage = null, uom = null) {
   };
 }
 
-export function buildProductBody(form, uom = null, { allowDiscounts = true, openingStockBranchId = null, includeShelfLocation = false, hotelCatalogue = false, intermediaryPriceEnabled = false } = {}) {
+export function buildProductBody(form, uom = null, { allowDiscounts = true, openingStockBranchId = null, includeShelfLocation = false, hotelCatalogue = false, intermediaryPriceEnabled = false, includeExtraAttributes = true } = {}) {
   const amountMode = !hotelCatalogue && Boolean(form.sell_by_amount);
-  const manageStock = amountMode ? Boolean(form.manage_stock) : true;
+  const isService = !hotelCatalogue && Boolean(form.is_service);
+  const manageStock = isService ? false : amountMode ? Boolean(form.manage_stock) : true;
   const unitPrice = amountMode ? null : parseDecimalInput(form.unit_price);
   const body = {
     product_code: form.product_code.trim(),
@@ -297,12 +299,20 @@ export function buildProductBody(form, uom = null, { allowDiscounts = true, open
     sell_by_amount_price: form.sell_by_amount
       ? parseDecimalInput(form.sell_by_amount_price)
       : null,
+    is_service: isService,
+    service_components: (form.service_components ?? [])
+      .filter((component) => component?.product_code && Number(component.quantity) > 0)
+      .map((component) => ({
+        product_code: String(component.product_code),
+        quantity: Number(component.quantity),
+      })),
+    ...(includeExtraAttributes ? { extra_attributes: form.extra_attributes ?? {} } : {}),
     manage_stock: manageStock,
-    track_imei: !hotelCatalogue && !amountMode && Boolean(form.track_imei),
+    track_imei: !hotelCatalogue && !amountMode && !isService && Boolean(form.track_imei),
     sell_on_bar: Boolean(form.sell_on_bar),
     sell_on_hotel: Boolean(form.sell_on_hotel),
     vat_id: Number(form.vat_id),
-    ...(!amountMode || manageStock
+    ...(!isService && (!amountMode || manageStock)
       ? {
           reorder_point: amountMode
             ? parseDecimalInput(form.reorder_packs) || 0
@@ -458,6 +468,12 @@ export function useProductFormResources() {
   const [uoms, setUoms] = useState([]);
   const [vats, setVats] = useState([]);
   const [branches, setBranches] = useState([]);
+  const [serviceComponentProducts, setServiceComponentProducts] = useState([]);
+  const [serviceComponentError, setServiceComponentError] = useState(null);
+  const [productAttributeDefinitions, setProductAttributeDefinitions] = useState([]);
+  const [productAttributeLoadError, setProductAttributeLoadError] = useState(null);
+  const [productAttributesLoading, setProductAttributesLoading] = useState(false);
+  const productAttributeRequestId = useRef(0);
   const [systemSettings, setSystemSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -486,10 +502,22 @@ export function useProductFormResources() {
       void Promise.all([
         fetchSuppliersCached(orgId).catch(() => []),
         fetchBranchesCached(orgId).catch(() => []),
-      ]).then(([suppliers, branches]) => {
+        apiRequest("/products", {
+          searchParams: { per_page: 200, fields: "lean" },
+          loading: false,
+          reportIssues: false,
+        }).then((payload) => payload?.data ?? payload ?? []),
+      ]).then(([suppliers, branches, products]) => {
         if (abortSignal?.aborted) return;
         setSuppliers(suppliers ?? []);
         setBranches(branches ?? []);
+        setServiceComponentProducts(Array.isArray(products) ? products : []);
+        setServiceComponentError(null);
+      }).catch((loadError) => {
+        if (abortSignal?.aborted) return;
+        setServiceComponentError(
+          loadError instanceof Error ? loadError.message : "Could not load material products.",
+        );
       });
     } catch (e) {
       if (e?.name === "AbortError" || abortSignal?.aborted) return;
@@ -515,6 +543,37 @@ export function useProductFormResources() {
 
   useTabAwareInitialLoad(load);
 
+  const organizationId = user?.organization_id;
+  const loadProductAttributes = useCallback(async (branchId) => {
+    const requestId = ++productAttributeRequestId.current;
+    if (!organizationId || !branchId) {
+      setProductAttributeDefinitions([]);
+      setProductAttributeLoadError(null);
+      setProductAttributesLoading(false);
+      return;
+    }
+    setProductAttributeLoadError(null);
+    setProductAttributesLoading(true);
+    try {
+      const response = await apiRequest("/product-attributes", {
+        searchParams: { branch_id: branchId },
+        loading: false,
+        reportIssues: false,
+      });
+      if (requestId !== productAttributeRequestId.current) return;
+      const rows = response?.data ?? response ?? [];
+      setProductAttributeDefinitions(Array.isArray(rows) ? rows : []);
+      setProductAttributesLoading(false);
+    } catch (loadError) {
+      if (requestId !== productAttributeRequestId.current) return;
+      setProductAttributeDefinitions([]);
+      setProductAttributeLoadError(
+        loadError instanceof Error ? loadError.message : "Could not load branch product fields.",
+      );
+      setProductAttributesLoading(false);
+    }
+  }, [organizationId]);
+
   const globalReorderLevel = useMemo(() => {
     const threshold = systemSettings?.global_low_stock_threshold;
     return threshold != null && threshold !== "" ? Number(threshold) : null;
@@ -528,6 +587,12 @@ export function useProductFormResources() {
     uoms,
     vats,
     branches,
+    serviceComponentProducts,
+    serviceComponentError,
+    productAttributeDefinitions,
+    productAttributeLoadError,
+    productAttributesLoading,
+    loadProductAttributes,
     systemSettings,
     globalReorderLevel,
     loading,
@@ -617,6 +682,11 @@ export const ProductFormFields = memo(function ProductFormFields({
   allowDiscounts = true,
   branches = [],
   refsLoading = false,
+  serviceComponentProducts = [],
+  serviceComponentError = null,
+  productAttributeDefinitions = [],
+  productAttributeLoadError = null,
+  onRetryProductAttributes,
   imageSource = "upload",
   imageUrl = "",
   imagePreview = null,
@@ -640,6 +710,10 @@ export const ProductFormFields = memo(function ProductFormFields({
     Boolean(user?.is_super_admin) ||
     Boolean(capabilities?.permissions?.["products.manage"]);
   const salesRepStockEnabled = Boolean(salesSettings.sales_rep_stock_enabled);
+  const serviceSalesEnabled =
+    capabilities?.modules && Object.prototype.hasOwnProperty.call(capabilities.modules, "service_sales")
+      ? Boolean(capabilities.modules.service_sales)
+      : capabilities?.service_sales_enabled !== false;
   const retailControlVisibility = productRetailControlVisibility({
     retailPricingEnabled,
     retailPackageSellingEnabled,
@@ -691,8 +765,7 @@ export const ProductFormFields = memo(function ProductFormFields({
           : "unit";
   const smallLabel = selectedUom ? smallPackagingLabel(selectedUom) : hotelCatalogue ? "serving" : "unit";
   const amountSalesAvailable = Boolean(
-    selectedUom &&
-    uomIsLiquidMeasure(selectedUom),
+    selectedUom,
   );
 
   const suggestedUom = useMemo(() => {
@@ -809,6 +882,43 @@ export const ProductFormFields = memo(function ProductFormFields({
         />
       </Field>
 
+      {productAttributeDefinitions.length > 0 ? (
+        <div className="md:col-span-2 xl:col-span-3 grid gap-3 border-t border-slate-100 pt-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Additional product information
+          </p>
+          <div className="grid gap-x-4 gap-y-3.5 md:grid-cols-2 xl:grid-cols-3">
+            {productAttributeDefinitions.map((attribute) => (
+              <Field key={attribute.attribute_key} label={attribute.label}>
+                <input
+                  type={attribute.value_type === "number" ? "number" : "text"}
+                  step={attribute.value_type === "number" ? "any" : undefined}
+                  value={form.extra_attributes?.[attribute.attribute_key] ?? ""}
+                  onChange={(event) =>
+                    onChange("extra_attributes", {
+                      ...(form.extra_attributes ?? {}),
+                      [attribute.attribute_key]: event.target.value,
+                    })
+                  }
+                  className={inputClassName()}
+                  maxLength={attribute.value_type === "text" ? 255 : undefined}
+                />
+              </Field>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {productAttributeLoadError ? (
+        <div className="md:col-span-2 xl:col-span-3 flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          <span>{productAttributeLoadError}</span>
+          {onRetryProductAttributes ? (
+            <button type="button" className="font-semibold underline" onClick={onRetryProductAttributes}>
+              Retry
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {showProductImages ? (
         <ProductImageField
           label={hotelCatalogue ? "Menu photo" : "Product photo"}
@@ -871,7 +981,7 @@ export const ProductFormFields = memo(function ProductFormFields({
           onChange={(value) => {
             onChange("unit_id", value);
             const nextUom = activeUoms.find((u) => String(u.id) === String(value)) ?? null;
-            if (!nextUom || !uomIsLiquidMeasure(nextUom)) {
+            if (!nextUom) {
               onChange("sell_by_amount", false);
             }
             if (!uomHasFullPack(nextUom) && !uomHasMiddlePack(nextUom)) {
@@ -1288,7 +1398,127 @@ export const ProductFormFields = memo(function ProductFormFields({
         </div>
       )}
 
-      {!form.sell_by_amount || form.manage_stock ? (
+      {!hotelCatalogue && serviceSalesEnabled ? (
+        <div className="md:col-span-2 xl:col-span-3 grid gap-3 rounded-lg border border-slate-200 bg-white p-4">
+          <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={Boolean(form.is_service)}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                onChange("is_service", enabled);
+                if (enabled) {
+                  onChange("manage_stock", false);
+                  onChange("sell_by_amount", false);
+                  onChange("track_imei", false);
+                  onChange("sell_on_retail", false);
+                }
+              }}
+              className="mt-0.5 rounded border-slate-300"
+            />
+            <span>
+              <span className="block font-medium">This is a service</span>
+              <span className="mt-0.5 block text-xs text-slate-500">
+                Services do not hold their own stock. Assign the labourer in POS; configured materials are deducted internally.
+              </span>
+            </span>
+          </label>
+
+          {form.is_service ? (
+            <div className="grid gap-3 border-t border-slate-100 pt-3">
+              <div>
+                <p className="text-sm font-medium text-slate-800">Materials used per service</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  These quantities are deducted from inventory when the service is sold and are not shown as customer invoice lines.
+                </p>
+              </div>
+              {serviceComponentError ? (
+                <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
+                  Could not load material products: {serviceComponentError}
+                </p>
+              ) : null}
+              {(form.service_components ?? []).map((component, index) => {
+                const branchId = form.branch_id ? Number(form.branch_id) : null;
+                const choices = serviceComponentProducts.filter((product) => {
+                  const sameBranch = branchId
+                    ? product.branch_id == null || Number(product.branch_id) === branchId
+                    : product.branch_id == null;
+                  return product.manage_stock && !product.is_service && sameBranch;
+                });
+                const currentCode = String(component.product_code ?? "");
+                if (currentCode && !choices.some((product) => String(product.product_code) === currentCode)) {
+                  const current = serviceComponentProducts.find(
+                    (product) => String(product.product_code) === currentCode,
+                  );
+                  if (current) choices.push(current);
+                }
+                return (
+                  <div key={`${index}-${currentCode}`} className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_150px_auto]">
+                    <Field label={`Material ${index + 1}`}>
+                      <PosSearchableSelect
+                        value={currentCode}
+                        onChange={(product_code) => {
+                          const next = [...(form.service_components ?? [])];
+                          next[index] = { ...next[index], product_code };
+                          onChange("service_components", next);
+                        }}
+                        options={[
+                          { value: "", label: "Select a stock product" },
+                          ...choices.map((product) => ({
+                            value: String(product.product_code),
+                            label: `${product.product_name} (${product.product_code})`,
+                          })),
+                        ]}
+                        placeholder="Select material"
+                        searchPlaceholder="Search stock products…"
+                        inputClassName={inputClassName()}
+                      />
+                    </Field>
+                    <Field label="Quantity per service">
+                      <input
+                        type="number"
+                        min="0.0001"
+                        step="any"
+                        value={component.quantity ?? ""}
+                        onChange={(event) => {
+                          const next = [...(form.service_components ?? [])];
+                          next[index] = { ...next[index], quantity: event.target.value };
+                          onChange("service_components", next);
+                        }}
+                        className={inputClassName()}
+                        placeholder="e.g. 2"
+                      />
+                    </Field>
+                    <button
+                      type="button"
+                      onClick={() => onChange(
+                        "service_components",
+                        (form.service_components ?? []).filter((_, rowIndex) => rowIndex !== index),
+                      )}
+                      className="h-[38px] rounded-md border border-slate-200 px-3 text-sm text-slate-600 hover:bg-slate-50"
+                      aria-label={`Remove material ${index + 1}`}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => onChange("service_components", [
+                  ...(form.service_components ?? []),
+                  { product_code: "", quantity: "1" },
+                ])}
+                className="w-fit rounded-md border border-[#185FA5] px-3 py-2 text-sm font-medium text-[#185FA5] hover:bg-blue-50"
+              >
+                Add material
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {!form.is_service && (!form.sell_by_amount || form.manage_stock) ? (
         <>
           <div className="md:col-span-2 xl:col-span-3 border-t border-slate-100 pt-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Inventory</p>

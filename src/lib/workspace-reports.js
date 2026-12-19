@@ -1,4 +1,4 @@
-import { reportModuleForSlug } from "@/lib/module-registry";
+import { isModuleEnabledForNav, reportModuleForSlug } from "@/lib/module-registry";
 import {
   BACKOFFICE_FINANCE_REPORT_MODULES,
   isBackofficeFinanceReport,
@@ -299,7 +299,8 @@ export function reportNavItemBelongsToWorkspace(item, workspaceId) {
 
 /** @param {string} workspaceId @param {Record<string, boolean> | undefined} enabledModules */
 export function workspaceHasEnabledReports(workspaceId, enabledModules) {
-  const isEnabled = (key) => Boolean(enabledModules?.[key]);
+  const isEnabled = (key) =>
+    isModuleEnabledForNav(key, (moduleKey) => Boolean(enabledModules?.[moduleKey]));
   const base = (WORKSPACE_REPORT_MODULES[workspaceId] ?? []).some(isEnabled);
   if (workspaceId === "backoffice") {
     return (

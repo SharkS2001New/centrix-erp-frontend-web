@@ -538,6 +538,75 @@ describe("collapseCombineableCartLines", () => {
       ),
     ).toBeNull();
   });
+
+  it("does not merge service lines assigned to different labourers", () => {
+    const lines = [
+      {
+        product_code: "CAR-WRAP",
+        quantity: 1,
+        amount: 100,
+        on_wholesale_retail: 0,
+        service_laborer_employee_id: 11,
+      },
+      {
+        product_code: "CAR-WRAP",
+        quantity: 1,
+        amount: 100,
+        on_wholesale_retail: 0,
+        service_laborer_employee_id: 22,
+      },
+      {
+        product_code: "CAR-WRAP",
+        quantity: 1,
+        amount: 100,
+        on_wholesale_retail: 0,
+        service_laborer_employee_id: 11,
+      },
+    ];
+
+    const collapsed = collapseCombineableCartLines(lines);
+    expect(collapsed).toHaveLength(2);
+    expect(
+      collapsed.find((line) => line.service_laborer_employee_id === 11).quantity,
+    ).toBe(2);
+  });
+
+  it("keeps service lines with different material usage separate", () => {
+    const lines = [
+      {
+        product_code: "HAIR-WASH",
+        quantity: 1,
+        amount: 100,
+        on_wholesale_retail: 0,
+        service_components_used: [{ product_code: "SHAMPOO", quantity: 0.1 }],
+      },
+      {
+        product_code: "HAIR-WASH",
+        quantity: 1,
+        amount: 100,
+        on_wholesale_retail: 0,
+        service_components_used: [{ product_code: "SHAMPOO", quantity: 0.2 }],
+      },
+    ];
+
+    expect(collapseCombineableCartLines(lines)).toHaveLength(2);
+    expect(
+      findMergeableCartLine(
+        lines,
+        "HAIR-WASH",
+        { isRetail: false },
+        {},
+        false,
+        null,
+        { is_service: true },
+        {
+          serviceComponentsUsed: [
+            { product_code: "SHAMPOO", quantity: 0.3 },
+          ],
+        },
+      ),
+    ).toBeNull();
+  });
 });
 
 describe("applyCartMutationResponse", () => {

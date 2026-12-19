@@ -113,33 +113,33 @@ const PRODUCT_COLUMNS = [
   { id: "actions", label: "Actions", defaultVisible: true, required: true, align: "center" },
 ];
 
-function defaultVisibleColumnIds() {
-  return PRODUCT_COLUMNS.filter((c) => c.defaultVisible).map((c) => c.id);
+function defaultVisibleColumnIds(columns = PRODUCT_COLUMNS) {
+  return columns.filter((c) => c.defaultVisible).map((c) => c.id);
 }
 
-function normalizeColumnIds(ids) {
+function normalizeColumnIds(ids, columns = PRODUCT_COLUMNS) {
   if (!Array.isArray(ids)) {
-    return defaultVisibleColumnIds();
+    return defaultVisibleColumnIds(columns);
   }
-  const valid = new Set(PRODUCT_COLUMNS.map((c) => c.id));
+  const valid = new Set(columns.map((c) => c.id));
   const selected = new Set(ids.filter((id) => valid.has(id)));
-  for (const col of PRODUCT_COLUMNS) {
+  for (const col of columns) {
     if (col.required) selected.add(col.id);
   }
-  const normalized = PRODUCT_COLUMNS
+  const normalized = columns
     .filter((col) => selected.has(col.id))
     .map((col) => col.id);
-  return normalized.length ? normalized : defaultVisibleColumnIds();
+  return normalized.length ? normalized : defaultVisibleColumnIds(columns);
 }
 
-function readStoredColumnIds() {
-  if (typeof window === "undefined") return defaultVisibleColumnIds();
+function readStoredColumnIds(columns = PRODUCT_COLUMNS) {
+  if (typeof window === "undefined") return defaultVisibleColumnIds(columns);
   try {
     const raw = localStorage.getItem(COLUMN_STORAGE_KEY);
-    if (!raw) return defaultVisibleColumnIds();
-    return normalizeColumnIds(JSON.parse(raw));
+    if (!raw) return defaultVisibleColumnIds(columns);
+    return normalizeColumnIds(JSON.parse(raw), columns);
   } catch {
-    return defaultVisibleColumnIds();
+    return defaultVisibleColumnIds(columns);
   }
 }
 
@@ -380,6 +380,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [error, setError] = useState(null);
   const [referenceWarning, setReferenceWarning] = useState(null);
+  const [productAttributeDefinitions, setProductAttributeDefinitions] = useState([]);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletingProduct, setDeletingProduct] = useState(null);
@@ -423,8 +424,23 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     "Please wait while products are registered on the KRA device…",
   );
   const [collapsed, setCollapsed] = useState(new Set());
-  const [visibleColumnIds, setVisibleColumnIds] = useState(() => defaultVisibleColumnIds());
+  const [visibleColumnIds, setVisibleColumnIds] = useState(() => readStoredColumnIds());
   const [columnsOpen, setColumnsOpen] = useState(false);
+  const productColumns = useMemo(
+    () => [
+      ...PRODUCT_COLUMNS.slice(0, -1),
+      ...productAttributeDefinitions.map((attribute) => ({
+        id: `extra:${attribute.attribute_key}`,
+        label: attribute.label,
+        defaultVisible: true,
+        required: true,
+        align: "right",
+        attributeKey: attribute.attribute_key,
+      })),
+      PRODUCT_COLUMNS[PRODUCT_COLUMNS.length - 1],
+    ],
+    [productAttributeDefinitions],
+  );
 
   const effectiveStockBranchId = useMemo(() => {
     if (globalBranchId) return Number(globalBranchId);
@@ -514,12 +530,39 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   ]);
 
   useEffect(() => {
-    setVisibleColumnIds(readStoredColumnIds());
-  }, []);
+    setVisibleColumnIds((previous) => normalizeColumnIds(previous, productColumns));
+  }, [productColumns]);
 
   useEffect(() => {
     localStorage.setItem(COLUMN_STORAGE_KEY, JSON.stringify(visibleColumnIds));
   }, [visibleColumnIds]);
+
+  useEffect(() => {
+    if (deletedMode || !user?.organization_id) return undefined;
+    let cancelled = false;
+    void apiRequest("/product-attributes", {
+      searchParams: effectiveStockBranchId ? { branch_id: effectiveStockBranchId } : {},
+      loading: false,
+      reportIssues: false,
+    })
+      .then((response) => {
+        if (cancelled) return;
+        const rows = response?.data ?? response ?? [];
+        setProductAttributeDefinitions(Array.isArray(rows) ? rows : []);
+      })
+      .catch((loadError) => {
+        if (cancelled) return;
+        setProductAttributeDefinitions([]);
+        notifyWarning(
+          loadError instanceof Error
+            ? `Custom product columns could not be loaded: ${loadError.message}`
+            : "Custom product columns could not be loaded.",
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [deletedMode, effectiveStockBranchId, user?.organization_id]);
 
   const stockLabels = useMemo(() => catalogueStockColumnLabels(hotelCatalogue), [hotelCatalogue]);
   const hasMultipleBranches = activeProductBranches(branches).length > 1;
@@ -535,7 +578,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
           return true;
         })
         .map((id) => {
-          const col = PRODUCT_COLUMNS.find((c) => c.id === id);
+          const col = productColumns.find((c) => c.id === id);
           if (!col) return null;
           if (hotelCatalogue && col.id === "pricing") {
             return { ...col, label: "Menu channels" };
@@ -552,6 +595,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     [
       availableLocations,
       visibleColumnIds,
+      productColumns,
       hotelCatalogue,
       retailPricingEnabled,
       intermediaryPriceEnabled,
@@ -573,7 +617,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
               ? false
               : true,
         ),
-        { hotelCatalogue },
+        { hotelCatalogue, extraAttributeDefinitions: productAttributeDefinitions },
       ),
     [
       availableLocations,
@@ -582,11 +626,12 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       retailPricingEnabled,
       intermediaryPriceEnabled,
       hasMultipleBranches,
+      productAttributeDefinitions,
     ],
   );
   const pickerColumns = useMemo(
     () =>
-      PRODUCT_COLUMNS.map((col) => {
+      productColumns.map((col) => {
         if (col.id === "branch" && !hasMultipleBranches) return null;
         if (col.id === "intermediary_price" && !intermediaryPriceEnabled) return null;
         if (col.id === "shop" && !availableLocations.includes("shop")) return null;
@@ -605,6 +650,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       retailPricingEnabled,
       stockLabels,
       hasMultipleBranches,
+      productColumns,
     ],
   );
 
@@ -1020,13 +1066,13 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
 
   const activeSortLabel = useMemo(() => {
     if (!sort) return null;
-    const col = PRODUCT_COLUMNS.find((c) => c.sortKey === sort);
+    const col = productColumns.find((c) => c.sortKey === sort);
     const dir = sortDir === "desc" ? "high to low" : "low to high";
     return col ? `${col.label} (${dir})` : null;
-  }, [sort, sortDir]);
+  }, [productColumns, sort, sortDir]);
 
   function handleSort(columnId) {
-    const col = PRODUCT_COLUMNS.find((c) => c.id === columnId);
+    const col = productColumns.find((c) => c.id === columnId);
     if (!col?.sortKey) return;
     toggleSort(col.sortKey);
     setPage(1);
@@ -1051,7 +1097,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   }
 
   function toggleColumn(id) {
-    const col = PRODUCT_COLUMNS.find((c) => c.id === id);
+    const col = productColumns.find((c) => c.id === id);
     if (!col || col.required) return;
     setVisibleColumnIds((prev) => {
       if (prev.includes(id)) {
@@ -1059,12 +1105,12 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
         return prev.filter((x) => x !== id);
       }
       const next = [...prev, id];
-      return PRODUCT_COLUMNS.filter((c) => next.includes(c.id)).map((c) => c.id);
+      return productColumns.filter((c) => next.includes(c.id)).map((c) => c.id);
     });
   }
 
   function resetColumns() {
-    setVisibleColumnIds(defaultVisibleColumnIds());
+    setVisibleColumnIds(defaultVisibleColumnIds(productColumns));
   }
 
   async function deleteSelectedProducts() {
@@ -1872,6 +1918,12 @@ function CategoryGroup({
                       ) : (
                         "Varies"
                       )
+                    ) : col.attributeKey ? (
+                      commonProductLabel(
+                        sizes,
+                        (product) => product.extra_attributes?.[col.attributeKey],
+                        (value) => value == null || value === "" ? "—" : String(value),
+                      )
                     ) : col.id === "updated" ? (
                       renderProductCell(latestProduct, col.id)
                     ) : (
@@ -1989,6 +2041,11 @@ function renderProductCell(
   showProductImages = false,
   styleSizeChild = false,
 ) {
+  if (columnId.startsWith("extra:")) {
+    const value = product.extra_attributes?.[columnId.slice("extra:".length)];
+    return value == null || value === "" ? "—" : String(value);
+  }
+
   switch (columnId) {
     case "product":
       if (styleSizeChild) {

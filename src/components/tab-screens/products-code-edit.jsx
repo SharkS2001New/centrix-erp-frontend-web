@@ -64,6 +64,12 @@ export function ProductsCodeEditScreen() {
     uoms,
     vats,
     branches,
+    serviceComponentProducts,
+    serviceComponentError,
+    productAttributeDefinitions,
+    productAttributeLoadError,
+    productAttributesLoading,
+    loadProductAttributes,
     globalReorderLevel,
     loading: metaLoading,
     error: metaError,
@@ -85,6 +91,10 @@ export function ProductsCodeEditScreen() {
   const [formError, setFormError] = useState(null);
   const [isDirty, setIsDirty] = useState(false);
   const productLoadedRef = useRef(false);
+
+  useEffect(() => {
+    void loadProductAttributes(form.branch_id);
+  }, [form.branch_id, loadProductAttributes]);
 
   useTabFormDirty(isDirty);
 
@@ -192,7 +202,11 @@ export function ProductsCodeEditScreen() {
   const updateField = useCallback((key, value) => {
     setIsDirty(true);
     setFormError(null);
-    setForm((prev) => ({ ...prev, [key]: value }));
+    setForm((prev) => ({
+      ...prev,
+      [key]: value,
+      ...(key === "branch_id" ? { extra_attributes: {} } : {}),
+    }));
   }, []);
 
   const onImageSelect = useCallback((file) => {
@@ -267,6 +281,10 @@ export function ProductsCodeEditScreen() {
 
   async function saveProduct(e) {
     e.preventDefault();
+    if (productAttributesLoading || productAttributeLoadError) {
+      setFormError(productAttributeLoadError || "Wait for branch product fields to finish loading.");
+      return;
+    }
     if (productLoading || metaLoading) return;
     if (!form.product_name.trim()) {
       setFormError("Product name is required.");
@@ -427,6 +445,11 @@ export function ProductsCodeEditScreen() {
               onOpenSubcategoryModal={openSubcategoryModal}
               allowDiscounts={allowDiscounts}
               branches={branches}
+              serviceComponentProducts={serviceComponentProducts}
+              serviceComponentError={serviceComponentError}
+              productAttributeDefinitions={productAttributeDefinitions}
+              productAttributeLoadError={productAttributeLoadError}
+              onRetryProductAttributes={() => loadProductAttributes(form.branch_id)}
               refsLoading={productLoading || metaLoading}
             />
           </ProductFormCard>

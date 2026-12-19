@@ -61,6 +61,12 @@ export const PROVISIONABLE_WORKSPACES = [
     icon: "spa",
   },
   {
+    id: "services_labour",
+    label: "Services & Labour",
+    description: "Service products, internal material use, labourer attribution, and labour-based sales on Web and mobile.",
+    icon: "spa",
+  },
+  {
     id: "driving",
     label: "Driving School",
     description: "Students, courses, lesson scheduling, instructors, training vehicles, and fees.",
@@ -134,6 +140,8 @@ export function isProvisionableWorkspaceEnabled(workspace, enabledModules = {}) 
       return Boolean(enabledModules.admin);
     case "spa":
       return Boolean(enabledModules.spa);
+    case "services_labour":
+      return Boolean(enabledModules.service_sales);
     case "driving":
       return Boolean(enabledModules.driving);
     default:
@@ -202,6 +210,8 @@ function enableWorkspacePatch(workspaceId) {
       return { admin: true };
     case "spa":
       return { spa: true };
+    case "services_labour":
+      return { service_sales: true };
     case "driving":
       return { driving: true };
     default:
@@ -240,6 +250,8 @@ function disableWorkspacePatch(workspaceId) {
       return { admin: false };
     case "spa":
       return { spa: false };
+    case "services_labour":
+      return { service_sales: false };
     case "driving":
       return { driving: false };
     default:
@@ -338,6 +350,7 @@ export const COMMERCE_APP_IDS = [
   "accounting",
   "hr",
   "admin",
+  "services_labour",
 ];
 
 /** Application IDs allowed for Hotel & Hospitality tenants. */
@@ -352,7 +365,7 @@ export const HOSPITALITY_APP_IDS = [
 ];
 
 /** Application IDs allowed for SPA & Kinyozi tenants. */
-export const SPA_APP_IDS = ["spa", "centrix_as_mobile"];
+export const SPA_APP_IDS = ["spa", "services_labour", "centrix_as_mobile"];
 
 /** Application IDs allowed for Driving School tenants. */
 export const DRIVING_APP_IDS = ["driving", "admin"];

@@ -31,11 +31,14 @@ export function AppointmentsScreen() {
   const [view, setView] = useState("day");
   const [date, setDate] = useState(todayISO());
   const [menu, setMenu] = useState(null);
+  const [depositAppointment, setDepositAppointment] = useState(null);
   const [hourPx, setHourPx] = useState(40);
   const frameRef = useRef(null);
   const laneRef = useRef(null);
   const dayClick = useRef(null);
-  const visible = spa.appointments.filter((item) => item.status !== "cancelled");
+  const visible = spa.appointments.filter((item) =>
+    item.status !== "cancelled" || item.depositAvailableAmount > 0,
+  );
   const staffColumns = spa.staff.length
     ? spa.staff
     : [...new Map(
@@ -225,6 +228,7 @@ export function AppointmentsScreen() {
                     else toast.success("Service started.");
                   }}
                   onCheckout={(item) => router.push(`/spa/pos?appointment=${encodeURIComponent(item.id)}`)}
+                  onDeposit={setDepositAppointment}
                   onCancel={async (item) => {
                     const error = await spa.setAppointmentStatus(item.id, "cancelled");
                     if (error) toast.error(error);
@@ -239,11 +243,17 @@ export function AppointmentsScreen() {
       )}
 
       <SpaContextMenu menu={menu} onClose={() => setMenu(null)} items={menu?.items ?? []} />
+      {depositAppointment ? (
+        <AppointmentDepositDialog
+          appointment={depositAppointment}
+          onClose={() => setDepositAppointment(null)}
+        />
+      ) : null}
     </div>
   );
 }
 
-function ScheduleColumn({ column, view, date, hour, items, nowTop, clients, services, staff, onBook, onEdit, onCancel, onCheckIn, onStart, onCheckout, onMenu }) {
+function ScheduleColumn({ column, view, date, hour, items, nowTop, clients, services, staff, onBook, onEdit, onCancel, onCheckIn, onStart, onCheckout, onDeposit, onMenu }) {
   return (
     <div
       className="relative h-full min-h-0 overflow-hidden border-l border-[var(--theme-border)] bg-[var(--theme-surface)]"
@@ -266,6 +276,19 @@ function ScheduleColumn({ column, view, date, hour, items, nowTop, clients, serv
           }
           if (["booked", "checked_in", "in_progress"].includes(item.status)) {
             actions.push({ label: "POS/SALE", onSelect: () => onCheckout?.(item) });
+          }
+          if (
+            item.clientId &&
+            item.depositRequiredAmount > item.depositReceivedAmount &&
+            !["cancelled", "completed", "no_show"].includes(item.status)
+          ) {
+            actions.push({ label: "Record deposit payment", onSelect: () => onDeposit?.(item) });
+          }
+          if (
+            ["cancelled", "no_show"].includes(item.status) &&
+            item.depositAvailableAmount > 0
+          ) {
+            actions.push({ label: "Resolve deposit credit", onSelect: () => onDeposit?.(item) });
           }
           if (item.status !== "cancelled" && item.status !== "completed") {
             actions.push({ label: "Cancel booking", onSelect: () => onCancel(item) });
@@ -485,7 +508,7 @@ function statusLabel(value) {
 }
 
 function blank(date) {
-  return { customerName: "", customerPhone: "", staffId: "", serviceId: "", resourceId: "", roomId: "", chairId: "", start: `${date}T09:00`, duration: 30, status: "booked", notes: "" };
+  return { customerName: "", customerPhone: "", staffId: "", serviceId: "", resourceId: "", roomId: "", chairId: "", start: `${date}T09:00`, duration: 30, status: "booked", notes: "", depositRequiredAmount: 0 };
 }
 
 function slotFromClick(event, column, view, date, hour) {
@@ -592,6 +615,17 @@ export function AppointmentFormScreen({ id }) {
           const service = spa.services.find((item) => item.id === event.target.value);
           setForm((current) => ({ ...current, serviceId: event.target.value, duration: service?.duration || current.duration }));
         }} options={[{ value: "", label: "Select" }, ...spa.services.filter((item) => item.active).map((item) => ({ value: item.id, label: item.name }))]} /></Field>
+        <Field label="Deposit required (optional)">
+          <input
+            className={inputClass}
+            type="number"
+            min="0"
+            step="0.01"
+            value={form.depositRequiredAmount ?? 0}
+            onChange={set("depositRequiredAmount")}
+          />
+          <span className="theme-subtext mt-1 block text-xs">A saved client is required. Any positive payment confirms the booking.</span>
+        </Field>
         <Field label="Staff (optional)"><SpaSelect value={form.staffId || ""} onChange={set("staffId")} options={[{ value: "", label: "Unassigned" }, ...spa.staff.map((item) => ({ value: item.id, label: item.name }))]} /></Field>
         <Field label="Starts"><input className={inputClass} type="datetime-local" value={String(form.start).slice(0, 16)} onChange={(event) => setForm((current) => ({ ...current, start: event.target.value }))} /></Field>
         <Field label="Service duration (minutes)"><input className={inputClass} type="number" value={form.duration} readOnly /></Field>
@@ -611,9 +645,141 @@ export function AppointmentFormScreen({ id }) {
         }}>Cancel booking</Button> : null}
       </div>
       {form.id ? <p className="mt-3 text-xs text-slate-500"><Badge tone="blue">{String(form.status).replace("_", " ")}</Badge> Change the time above to reschedule.</p> : null}
+      {form.id && Number(form.depositRequiredAmount) > 0 ? (
+        <p className="theme-subtext mt-2 text-sm">
+          Deposit: {Number(form.depositReceivedAmount || 0).toFixed(2)} received of {Number(form.depositRequiredAmount).toFixed(2)}
+          {form.depositAvailableAmount > 0 ? ` · ${Number(form.depositAvailableAmount).toFixed(2)} available` : ""}
+        </p>
+      ) : null}
       </form>
     </RecordFormDialog>
     </>
+  );
+}
+
+function AppointmentDepositDialog({ appointment, onClose }) {
+  const spa = useSpa();
+  const [summary, setSummary] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [methodId, setMethodId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [reference, setReference] = useState("");
+  const [dispositionAction, setDispositionAction] = useState("");
+  const [dispositionNotes, setDispositionNotes] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    spa.fetchAppointmentDeposits(appointment.id).then((result) => {
+      if (!active) return;
+      if (result?.error) setError(result.error);
+      else {
+        setSummary(result);
+        setMethodId(String(result.payment_methods?.[0]?.id || ""));
+        setAmount(String(Math.max(0, Number(result.required_amount) - Number(result.received_amount))));
+      }
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [appointment.id, spa]);
+  const selectedMethod = summary?.payment_methods?.find((method) => String(method.id) === methodId);
+  async function save(event) {
+    event.preventDefault();
+    setSaving(true);
+    if (dispositionAction) {
+      const message = await spa.disposeAppointmentDeposit(appointment.id, {
+        action: dispositionAction,
+        amount: summary?.available_amount,
+        paymentMethodId: dispositionAction === "refund" ? methodId : null,
+        reference,
+        notes: dispositionNotes,
+      });
+      if (message) {
+        setError(message);
+        setSaving(false);
+        return;
+      }
+      toast.success(dispositionAction === "refund" ? "Deposit refund recorded." : "Deposit forfeiture recorded.");
+      onClose();
+      return;
+    }
+    const message = await spa.receiveAppointmentDeposit(appointment.id, {
+      amount,
+      paymentMethodId: methodId,
+      reference,
+      idempotencyKey: globalThis.crypto?.randomUUID?.(),
+    });
+    if (message) {
+      setError(message);
+      setSaving(false);
+      return;
+    }
+    toast.success("Deposit payment recorded; the booking is confirmed.");
+    onClose();
+  }
+  return (
+    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/45 p-4" role="presentation" onMouseDown={onClose}>
+      <form className="theme-panel w-full max-w-lg rounded-2xl border p-5 shadow-xl" role="dialog" aria-modal="true" aria-label="Record booking deposit" onSubmit={save} onMouseDown={(event) => event.stopPropagation()}>
+        <div className="mb-4 flex items-start justify-between gap-4">
+          <div>
+            <h2 className="theme-heading text-lg font-semibold">Record deposit</h2>
+            <p className="theme-subtext mt-1 text-sm">{appointment.customerName} · {appointment.serviceName}</p>
+          </div>
+          <button type="button" className="theme-secondary-btn rounded-lg px-3 py-1.5 text-sm" onClick={onClose}>Close</button>
+        </div>
+        {loading ? <p className="theme-subtext text-sm">Loading deposit details…</p> : null}
+        {summary ? <p className="theme-subtext mb-3 text-sm">Required {Number(summary.required_amount).toFixed(2)} · Received {Number(summary.received_amount).toFixed(2)} · Available credit {Number(summary.available_amount).toFixed(2)}</p> : null}
+        {summary?.status === "manager_decision_pending" ? (
+          <div className="theme-panel mb-4 rounded-lg border p-3">
+            <p className="theme-heading text-sm font-medium">Manager decision required</p>
+            <p className="theme-subtext mt-1 text-xs">This cancelled/no-show deposit remains client credit until you record a refund or forfeiture.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className={`rounded-lg px-3 py-2 text-sm ${dispositionAction === "refund" ? "theme-primary-btn" : "theme-secondary-btn"}`} onClick={() => setDispositionAction(dispositionAction === "refund" ? "" : "refund")}>Record refund</button>
+              <button type="button" className={`rounded-lg px-3 py-2 text-sm ${dispositionAction === "forfeit" ? "theme-primary-btn" : "theme-secondary-btn"}`} onClick={() => setDispositionAction(dispositionAction === "forfeit" ? "" : "forfeit")}>Forfeit deposit</button>
+            </div>
+          </div>
+        ) : null}
+        {error ? <p role="alert" className="mb-3 text-sm text-red-600">{error}</p> : null}
+        {summary?.status !== "manager_decision_pending" && !dispositionAction ? <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Amount">
+            <input className={inputClass} type="number" min="0.01" step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} />
+          </Field>
+          <Field label="Payment method">
+            <select className={inputClass} required value={methodId} onChange={(event) => setMethodId(event.target.value)}>
+              <option value="">Select method</option>
+              {(summary?.payment_methods || []).map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
+            </select>
+          </Field>
+          <Field label={`Reference${selectedMethod?.requires_reference ? " (required)" : " (optional)"}`}>
+            <input className={inputClass} required={Boolean(selectedMethod?.requires_reference)} value={reference} onChange={(event) => setReference(event.target.value)} />
+          </Field>
+        </div> : dispositionAction ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {dispositionAction === "refund" ? (
+              <>
+                <Field label="Refund method">
+                  <select className={inputClass} required value={methodId} onChange={(event) => setMethodId(event.target.value)}>
+                    <option value="">Select method</option>
+                    {(summary?.payment_methods || []).map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
+                  </select>
+                </Field>
+                <Field label="Refund reference (optional)">
+                  <input className={inputClass} value={reference} onChange={(event) => setReference(event.target.value)} />
+                </Field>
+              </>
+            ) : null}
+            <Field label="Decision notes">
+              <input className={inputClass} required value={dispositionNotes} onChange={(event) => setDispositionNotes(event.target.value)} placeholder="Reason and approval details" />
+            </Field>
+          </div>
+        ) : null}
+        <div className="mt-5 flex justify-end">
+          <button className="theme-primary-btn rounded-lg px-4 py-2 text-sm font-medium" disabled={saving || loading || (!dispositionAction && summary?.status === "manager_decision_pending") || (!dispositionAction && !methodId) || (dispositionAction === "refund" && !methodId)}>
+            {saving ? "Saving…" : dispositionAction ? "Record manager decision" : summary?.status === "manager_decision_pending" ? "Choose a manager decision" : "Record payment"}
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 

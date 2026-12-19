@@ -8,7 +8,7 @@ import { ksh, todayISO } from "@/lib/spa/format";
 import { useSpa } from "@/lib/spa/store";
 import { useAppRouter } from "@/lib/use-app-router";
 import { Badge, Empty, Field, MobileFields, PageHeader, SpaContextMenu, SpaSelect, Table, inputClass, primaryLinkClass } from "@/components/spa/ui";
-import { fetchSpaPayroll, fetchSpaStaffSchedule, recordSpaPayout, saveSpaStaffSchedule } from "@/lib/spa/api";
+import { fetchSpaPayroll, fetchSpaStaffSchedule, fetchSpaWorkShifts, recordSpaPayout, saveSpaStaffSchedule } from "@/lib/spa/api";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SCHEDULE_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -71,7 +71,8 @@ export function StaffScreen() {
 
   return (
     <div>
-      <PageHeader title="Staff & commissions" detail="Manage staff, working hours, service earnings, and payouts.">
+      <PageHeader title="Staff & commissions" detail="Manage staff, salaries, working hours, service earnings, and payouts.">
+        <AppNavLink href="/spa/services" className="mr-3 text-sm font-medium text-[var(--theme-accent-text)]">Set service commissions</AppNavLink>
         <AppNavLink href="/spa/staff/new" className={primaryLinkClass}>Add staff</AppNavLink>
       </PageHeader>
       <div
@@ -94,6 +95,9 @@ export function StaffScreen() {
                   <div>
                     <h2 className="font-semibold">{person.name}</h2>
                     <p className="text-sm text-slate-500">{person.role} · {person.phone}</p>
+                    {person.salary != null ? (
+                      <p className="mt-1 text-xs text-slate-500">Monthly salary: {ksh(person.salary)}</p>
+                    ) : null}
                   </div>
                   <Badge tone={person.active ? "green" : "slate"}>{person.active ? "Active" : "Inactive"}</Badge>
                 </div>
@@ -251,8 +255,22 @@ export function StaffFormScreen({ id }) {
   const existing = id ? spa.staff.find((item) => item.id === id) : null;
   const title = id ? "Edit staff" : "Add staff";
   const { exitTo } = useRecordExit(title);
-  const [form, setForm] = useState(() => existing || { name: "", role: "Stylist", phone: "", active: true, days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] });
+  const [form, setForm] = useState(() => existing || { name: "", role: "Stylist", phone: "", salary: 0, shiftId: "", active: true, days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] });
+  const [shifts, setShifts] = useState([]);
   const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetchSpaWorkShifts()
+      .then((rows) => {
+        if (!cancelled) setShifts(rows);
+      })
+      .catch((error) => {
+        if (!cancelled) toast.error(error?.message || "Work shifts could not be loaded.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   if (id && !existing) return <Empty title="Staff member not found" detail="They may have been removed from this browser's sample data." />;
   async function save(event) {
     event.preventDefault();
@@ -279,8 +297,15 @@ export function StaffFormScreen({ id }) {
         <Field label="Name"><input className={inputClass} required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></Field>
         <Field label="Role"><input className={inputClass} value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })} /></Field>
         <Field label="Phone"><input className={inputClass} value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></Field>
+        {form.salary != null ? (
+          <Field label="Monthly salary (KSh)"><input className={inputClass} type="number" min="0" step="0.01" value={form.salary ?? 0} onChange={(event) => setForm({ ...form, salary: event.target.value })} /></Field>
+        ) : null}
+        <Field label="Work shift">
+          <SpaSelect aria-label="Work shift" value={form.shiftId || ""} onChange={(event) => setForm({ ...form, shiftId: event.target.value })} options={[{ value: "", label: "Select a work shift" }, ...shifts.map((shift) => ({ value: shift.id, label: shift.name }))]} />
+          {Number(form.salary) > 0 ? <p className="theme-subtext mt-1 text-xs">Required for payroll when salary is greater than zero.</p> : null}
+        </Field>
       </div>
-      <p className="theme-subtext mt-2 text-sm">Set each service’s commission rate in the Services catalogue.</p>
+      <p className="theme-subtext mt-2 text-sm">Commission is set per service in the <AppNavLink href="/spa/services" className="font-medium text-[var(--theme-accent-text)]">Services catalogue</AppNavLink>, matching the mobile payroll calculation. The staff pay report attributes it to the person who performed the service.</p>
       <fieldset className="mt-3">
         <legend className="text-xs font-medium text-slate-500">Availability</legend>
         <div className="mt-2 flex flex-wrap gap-2">

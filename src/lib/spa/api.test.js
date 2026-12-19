@@ -16,6 +16,9 @@ import {
   saveSpaStaff,
   saveSpaService,
   saveSpaAppointment,
+  fetchSpaAppointmentDeposits,
+  receiveSpaAppointmentDeposit,
+  disposeSpaAppointmentDeposit,
   fetchSpaStaffSchedule,
   saveSpaStaffSchedule,
   reorderSpaQueue,
@@ -25,6 +28,7 @@ import {
   fetchSpaPayrollHistory,
   fetchSpaPayrollHistoryDetail,
   fetchSpaPayroll,
+  fetchSpaWorkShifts,
   recordSpaPayout,
   updateSpaAppointmentStatus,
 } from "@/lib/spa/api";
@@ -73,6 +77,21 @@ describe("Spa API adapters", () => {
     });
 
     expect(mapSpaAppointment({ id: 5, status: "checked_in" }).status).toBe("checked_in");
+    expect(mapSpaAppointment({
+      id: 6,
+      status: "confirmed",
+      deposit_required_amount: "250",
+      deposit_received_amount: "100",
+      deposit_applied_amount: "0",
+      deposit_available_amount: "100",
+      deposit_status: "available",
+    })).toMatchObject({
+      status: "confirmed",
+      depositRequiredAmount: 250,
+      depositReceivedAmount: 100,
+      depositAvailableAmount: 100,
+      depositStatus: "available",
+    });
 
     expect(mapSpaQueueEntry({
       id: 7,
@@ -192,6 +211,8 @@ describe("Spa API adapters", () => {
         employment_status: "active",
         employment_type: "permanent",
         is_active: true,
+        base_salary: 0,
+        shift_id: null,
         work_weekdays: [1, 2, 6],
       },
     });
@@ -201,11 +222,51 @@ describe("Spa API adapters", () => {
       last_name: "Njoroge",
       work_weekdays: [0],
       is_active: false,
+      base_salary: "54000.00",
+      shift_id: 3,
     })).toMatchObject({
       name: "Sam Njoroge",
       active: false,
       days: ["Sun"],
+      salary: 54000,
+      shiftId: "3",
     });
+  });
+
+  it("saves monthly salary only with a shift and maps available shifts", async () => {
+    apiRequest.mockResolvedValueOnce({
+      id: 27,
+      full_name: "Mina Wambui",
+      is_active: true,
+      base_salary: "42000.00",
+      shift_id: 3,
+    });
+
+    await expect(saveSpaStaff({
+      name: "Mina Wambui",
+      role: "Stylist",
+      salary: "42000",
+      shiftId: "3",
+      days: [],
+    })).resolves.toMatchObject({ salary: 42000, shiftId: "3" });
+    expect(apiRequest).toHaveBeenCalledWith("/employees", {
+      method: "POST",
+      body: expect.objectContaining({ base_salary: 42000, shift_id: 3 }),
+    });
+
+    apiRequest.mockResolvedValueOnce({ data: [{ id: 3, shift_name: "Day shift", start_time: "09:00:00", end_time: "17:00:00" }] });
+    await expect(fetchSpaWorkShifts()).resolves.toEqual([
+      { id: "3", name: "Day shift (09:00–17:00)" },
+    ]);
+  });
+
+  it("rejects a salaried employee without a shift before making an API request", async () => {
+    await expect(saveSpaStaff({
+      name: "Mina Wambui",
+      salary: 42000,
+      shiftId: "",
+    })).rejects.toThrow("Select a work shift for a salaried staff member.");
+    expect(apiRequest).not.toHaveBeenCalled();
   });
 
   it("preserves existing employee name parts when saving other Spa staff fields", async () => {
@@ -227,6 +288,8 @@ describe("Spa API adapters", () => {
       middleName: "A",
       lastName: "Wambui",
       role: "Stylist",
+      salary: 0,
+      shiftId: "",
       active: true,
       days: ["Mon"],
     });
@@ -235,6 +298,8 @@ describe("Spa API adapters", () => {
       body: {
         job_title: "Stylist",
         phone: null,
+        base_salary: 0,
+        shift_id: null,
         work_weekdays: [1],
       },
     });
@@ -255,6 +320,7 @@ describe("Spa API adapters", () => {
       start: "2026-12-01T10:00",
       notes: "",
     });
+
     expect(apiRequest).toHaveBeenNthCalledWith(1, "/spa/appointments", {
       method: "POST",
       body: expect.objectContaining({
@@ -270,6 +336,51 @@ describe("Spa API adapters", () => {
     expect(apiRequest).toHaveBeenNthCalledWith(2, "/spa/appointments/5/status", {
       method: "PATCH",
       body: { status: "cancelled" },
+    });
+  });
+
+  it("fetches, receives, and resolves appointment deposits through the API contract", async () => {
+    apiRequest
+      .mockResolvedValueOnce({ data: { required_amount: 250, received_amount: 0 } })
+      .mockResolvedValueOnce({ data: { id: 31, amount: 250 } })
+      .mockResolvedValueOnce({ data: { id: 32, amount: 250 } });
+
+    await expect(fetchSpaAppointmentDeposits("5")).resolves.toMatchObject({
+      required_amount: 250,
+    });
+    await receiveSpaAppointmentDeposit("5", {
+      amount: 250,
+      paymentMethodId: "2",
+      reference: " MPESA-123 ",
+      idempotencyKey: "booking-5-deposit-1",
+    });
+    await disposeSpaAppointmentDeposit("5", {
+      action: "refund",
+      amount: 250,
+      paymentMethodId: 2,
+      reference: "REFUND-123",
+      notes: "Manager-approved refund",
+    });
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, "/spa/appointments/5/deposits");
+    expect(apiRequest).toHaveBeenNthCalledWith(2, "/spa/appointments/5/deposits", {
+      method: "POST",
+      body: {
+        amount: 250,
+        payment_method_id: 2,
+        reference_number: "MPESA-123",
+        idempotency_key: "booking-5-deposit-1",
+      },
+    });
+    expect(apiRequest).toHaveBeenNthCalledWith(3, "/spa/appointments/5/deposits/disposition", {
+      method: "POST",
+      body: {
+        action: "refund",
+        amount: 250,
+        payment_method_id: 2,
+        reference_number: "REFUND-123",
+        notes: "Manager-approved refund",
+      },
     });
   });
 

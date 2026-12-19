@@ -11,7 +11,11 @@ import {
   WORKSPACE_ICONS,
   sortWorkspaces,
 } from "@/lib/workspace-constants";
-import { filterWorkspacesByIndustry } from "@/lib/workspace-modules";
+import {
+  filterWorkspacesByIndustry,
+  isProvisionableWorkspaceEnabled,
+  PROVISIONABLE_WORKSPACES,
+} from "@/lib/workspace-modules";
 import { isBackofficeSectionEnabled, usesTillFloat } from "@/lib/backoffice-sections";
 import { isAccountingSectionEnabled, isHrSectionEnabled } from "@/lib/menu-groups";
 
@@ -210,8 +214,21 @@ export function workspacesFromCapabilities(capabilities) {
         : capabilities?.deployment_profile === "driving_school"
           ? "driving"
           : "commerce");
+  const apiWorkspaces = Array.isArray(capabilities?.workspaces) ? capabilities.workspaces : [];
+  const workspaces = [...apiWorkspaces];
+  if (!workspaces.some((workspace) => workspace.id === "accounting")) {
+    const accountingWorkspace = PROVISIONABLE_WORKSPACES.find(
+      (workspace) => workspace.id === "accounting",
+    );
+    if (
+      accountingWorkspace &&
+      isProvisionableWorkspaceEnabled(accountingWorkspace, capabilities?.modules ?? {})
+    ) {
+      workspaces.push({ ...accountingWorkspace, home_path: "/accounting" });
+    }
+  }
   return sortWorkspaces(
-    filterWorkspacesByIndustry(capabilities?.workspaces ?? [], industry).filter(
+    filterWorkspacesByIndustry(workspaces, industry).filter(
       (ws) => ws.id !== "centrix_payments",
     ),
   );

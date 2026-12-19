@@ -71,6 +71,11 @@ export function mapSpaAppointment(row, resourceTypes = {}) {
     duration: Number(row.duration_minutes) || 30,
     status: row.status === "scheduled" ? "booked" : row.status,
     notes: row.notes || "",
+    depositRequiredAmount: Number(row.deposit_required_amount ?? row.required_amount) || 0,
+    depositReceivedAmount: Number(row.deposit_received_amount ?? row.received_amount) || 0,
+    depositAppliedAmount: Number(row.deposit_applied_amount ?? row.applied_amount) || 0,
+    depositAvailableAmount: Number(row.deposit_available_amount ?? row.available_amount) || 0,
+    depositStatus: row.deposit_status || row.depositStatus || "unpaid",
   };
 }
 
@@ -106,6 +111,8 @@ export function mapSpaStaff(row) {
     lastName: row?.last_name || "",
     role: row?.job_title || "Staff",
     phone: row?.phone || "",
+    salary: row?.base_salary == null ? null : Number(row.base_salary) || 0,
+    shiftId: row?.shift_id == null ? "" : String(row.shift_id),
     active: row?.is_active !== false && row?.is_active !== 0,
     days: weekdays
       .map((day) => STAFF_WEEKDAYS[Number(day)])
@@ -231,6 +238,11 @@ export async function saveSpaResource(resource) {
 export async function saveSpaStaff(staff) {
   const names = String(staff.name || "").trim().split(/\s+/).filter(Boolean);
   if (names.length === 0) throw new Error("Enter the staff name.");
+  const salaryValue = staff.salary ?? staff.baseSalary ?? 0;
+  const salary = salaryValue === "" ? 0 : Number(salaryValue);
+  if (!Number.isFinite(salary) || salary < 0) throw new Error("Enter a valid salary.");
+  const shiftId = staff.shiftId ? numericId(staff.shiftId, "work shift") : null;
+  if (salary > 0 && !shiftId) throw new Error("Select a work shift for a salaried staff member.");
   const originalName = [staff.firstName, staff.middleName, staff.lastName].filter(Boolean).join(" ");
   const nameChanged = !staff.id || originalName !== names.join(" ");
   const firstName = names[0];
@@ -247,6 +259,8 @@ export async function saveSpaStaff(staff) {
         ...nameFields,
         job_title: String(staff.role || "").trim() || null,
         phone: String(staff.phone || "").trim() || null,
+        base_salary: salary,
+        shift_id: shiftId,
         ...(!staff.id ? {
           employment_status: active ? "active" : "suspended",
           employment_type: "permanent",
@@ -265,6 +279,21 @@ export async function saveSpaStaff(staff) {
     ...mapSpaStaff(response),
     color: staff.color || "#DBEAFE",
   };
+}
+
+export async function fetchSpaWorkShifts() {
+  const response = await apiRequest("/work-shifts", {
+    searchParams: { per_page: 200 },
+  });
+  if (!Array.isArray(response?.data)) {
+    throw new Error("Unexpected work shifts response.");
+  }
+  return response.data
+    .filter((shift) => shift?.id != null && shift?.shift_name)
+    .map((shift) => ({
+      id: String(shift.id),
+      name: `${shift.shift_name} (${String(shift.start_time || "").slice(0, 5)}–${String(shift.end_time || "").slice(0, 5)})`,
+    }));
 }
 
 export async function deactivateSpaResource(id) {
@@ -287,6 +316,7 @@ export async function saveSpaAppointment(draft) {
     starts_at: draft.start,
     status: draft.status === "booked" ? "scheduled" : draft.status,
     notes: String(draft.notes || ""),
+    deposit_required_amount: Number(draft.depositRequiredAmount) || 0,
   };
   if (draft.id) {
     return record(
@@ -295,6 +325,46 @@ export async function saveSpaAppointment(draft) {
     );
   }
   return record(await apiRequest("/spa/appointments", { method: "POST", body }), "appointment");
+}
+
+export async function fetchSpaAppointmentDeposits(id) {
+  return record(
+    await apiRequest(`/spa/appointments/${numericId(id, "appointment")}/deposits`),
+    "appointment deposits",
+  );
+}
+
+export async function receiveSpaAppointmentDeposit(id, payment) {
+  return record(
+    await apiRequest(`/spa/appointments/${numericId(id, "appointment")}/deposits`, {
+      method: "POST",
+      body: {
+        amount: Number(payment.amount),
+        payment_method_id: numericId(payment.paymentMethodId, "payment method"),
+        reference_number: String(payment.reference || "").trim() || null,
+        idempotency_key: payment.idempotencyKey || undefined,
+      },
+    }),
+    "deposit payment",
+  );
+}
+
+export async function disposeSpaAppointmentDeposit(id, disposition) {
+  return record(
+    await apiRequest(`/spa/appointments/${numericId(id, "appointment")}/deposits/disposition`, {
+      method: "POST",
+      body: {
+        action: disposition.action,
+        amount: Number(disposition.amount),
+        payment_method_id: disposition.paymentMethodId
+          ? numericId(disposition.paymentMethodId, "payment method")
+          : null,
+        reference_number: String(disposition.reference || "").trim() || null,
+        notes: String(disposition.notes || "").trim(),
+      },
+    }),
+    "deposit disposition",
+  );
 }
 
 export async function updateSpaAppointmentStatus(id, status) {

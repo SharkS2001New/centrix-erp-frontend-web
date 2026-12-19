@@ -1,5 +1,17 @@
 import { posLineWholesaleRetailFlag } from "@/lib/pos-line";
 
+function serviceUsageKey(usage) {
+  if (!Array.isArray(usage)) return "default";
+  return JSON.stringify(
+    usage
+      .map((component) => ({
+        product_code: String(component?.product_code ?? "").toLowerCase(),
+        quantity: Number(component?.quantity ?? 0),
+      }))
+      .sort((a, b) => a.product_code.localeCompare(b.product_code)),
+  );
+}
+
 export function findMergeableCartLine(
   cartLines,
   productCode,
@@ -8,7 +20,7 @@ export function findMergeableCartLine(
   sellWholesale,
   excludeLineId = null,
   product = null,
-  { combineIdenticalLines = true } = {},
+  { combineIdenticalLines = true, serviceComponentsUsed } = {},
 ) {
   if (combineIdenticalLines === false) return null;
   if (!cartLines?.length || !productCode || !computed) return null;
@@ -19,14 +31,19 @@ export function findMergeableCartLine(
     computed.isRetail,
     posSalesConfig,
   );
-  // Merge by SKU + retail/wholesale flag only. Packaging label mismatches
-  // (e.g. "PCS" vs "Piece") used to spawn duplicate rows and a second "entry" feel.
+  // Merge by SKU, retail/wholesale mode, and actual service-material usage.
+  // Packaging label mismatches (e.g. "PCS" vs "Piece") should not split lines.
   return (
     cartLines.find((line) => {
       if (excludedId != null && String(line.id) === excludedId) return false;
       if (line.mixture_group_id != null) return false;
       if (line.product_code == null || productCode == null) return false;
       if (String(line.product_code) !== String(productCode)) return false;
+      if (
+        serviceComponentsUsed !== undefined &&
+        serviceUsageKey(line.service_components_used) !==
+          serviceUsageKey(serviceComponentsUsed)
+      ) return false;
       const lineOnWholesaleRetail = Number(line.on_wholesale_retail) === 1;
       if (lineOnWholesaleRetail !== nextOnWholesaleRetail) return false;
       if (
@@ -202,10 +219,13 @@ export function normalizeCartResponse(res) {
 /** Merge key matches classic POS merge (SKU + retail/wholesale), not UOM label. */
 export function cartLineMergeKey(line) {
   const mixtureGroupId = String(line?.mixture_group_id ?? "");
+  const serviceLaborerId = String(line?.service_laborer_employee_id ?? "").trim();
+  const laborerKey = serviceLaborerId ? `|labourer:${serviceLaborerId}` : "";
+  const serviceUsage = `|materials:${serviceUsageKey(line?.service_components_used)}`;
   if (mixtureGroupId) {
-    return `mixture:${mixtureGroupId}|${line?.product_code ?? ""}|${Number(line?.on_wholesale_retail) ? 1 : 0}`;
+    return `mixture:${mixtureGroupId}|${line?.product_code ?? ""}|${Number(line?.on_wholesale_retail) ? 1 : 0}${laborerKey}${serviceUsage}`;
   }
-  return `${line?.product_code ?? ""}|${Number(line?.on_wholesale_retail) ? 1 : 0}`;
+  return `${line?.product_code ?? ""}|${Number(line?.on_wholesale_retail) ? 1 : 0}${laborerKey}${serviceUsage}`;
 }
 
 export function findCartLineIndexByMergeKey(lines, line) {
@@ -879,6 +899,10 @@ export function buildOptimisticCartLine(product, lineBody, finalComputed) {
     discount_given: lineBody.discount_given ?? 0,
     on_wholesale_retail: lineBody.on_wholesale_retail ?? 0,
     serial_unit_id: lineBody.serial_unit_id ?? null,
+    service_laborer_employee_id: lineBody.service_laborer_employee_id ?? null,
+    ...(Array.isArray(lineBody.service_components_used)
+      ? { service_components_used: lineBody.service_components_used }
+      : {}),
     _optimistic: true,
   };
 }
