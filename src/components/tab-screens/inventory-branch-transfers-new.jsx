@@ -1,6 +1,6 @@
 "use client";
 
-import { notifyError } from "@/lib/notify";
+import { notifyError, notifySuccess } from "@/lib/notify";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { tabAddTitle, useTabFormExit } from "@/hooks/use-tab-form-exit";
@@ -49,10 +49,10 @@ export function InventoryBranchTransfersNewScreen() {
   const [qty, setQty] = useState("1");
   const [saving, setSaving] = useState(false);
   useEffect(() => {
-    if (!multiBranch || !orgWide) {
+    if (!multiBranch) {
       router.replace("/inventory/transfers");
     }
-  }, [multiBranch, orgWide, router]);
+  }, [multiBranch, router]);
 
   useEffect(() => {
     const defaultLocation = defaultStockLocation(capabilities, "store");
@@ -61,7 +61,7 @@ export function InventoryBranchTransfersNewScreen() {
   }, [availableLocations, capabilities, fromLocation, toLocation]);
 
   useEffect(() => {
-    if (!multiBranch || !orgWide) return;
+    if (!multiBranch) return;
     const orgId = user?.organization_id;
     Promise.all([
       fetchBranchesCached(orgId),
@@ -123,13 +123,11 @@ export function InventoryBranchTransfersNewScreen() {
     setQty("1");
   }
 
-  if (!multiBranch || !orgWide) {
+  if (!multiBranch) {
     return (
       <InventoryPageShell title="Inter-branch transfer" subtitle="Redirecting…">
         <p className="text-sm text-slate-500">
-          {!multiBranch
-            ? "Inter-branch transfers require more than one branch."
-            : "Inter-branch transfers require organization-wide branch access."}
+          Inter-branch transfers require more than one branch.
         </p>
       </InventoryPageShell>
     );
@@ -139,6 +137,10 @@ export function InventoryBranchTransfersNewScreen() {
     e.preventDefault();
     if (lines.length === 0) {
       notifyError("Add at least one product to transfer.");
+      return;
+    }
+    if (lines.length > 100) {
+      notifyError("A transfer can contain up to 100 products.");
       return;
     }
     if (!fromBranchId) {
@@ -152,8 +154,7 @@ export function InventoryBranchTransfersNewScreen() {
 
     setSaving(true);
     try {
-      const uom = selected.uom ?? uomById.get(selected.unit_id);
-      await apiRequest("/inventory/branch-transfer", {
+      const response = await apiRequest("/inventory/branch-transfer/bulk", {
         method: "POST",
         body: {
           from_branch_id: Number(fromBranchId),
@@ -170,6 +171,7 @@ export function InventoryBranchTransfersNewScreen() {
           notes: notes.trim() || undefined,
         },
       });
+      notifySuccess(response?.message ?? "Stock transfer submitted.");
       exitTo("/inventory/transactions?type=TRANSFER");
     } catch (err) {
       notifyError(err instanceof ApiError ? err.message : "Branch transfer failed");

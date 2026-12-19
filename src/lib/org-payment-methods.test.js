@@ -146,6 +146,30 @@ describe("filterPaymentMethodsForOrg", () => {
     expect(filtered.map((m) => m.method_code)).toEqual(["CASH", "BANK"]);
   });
 
+  it("shows enabled custom methods only for their branch plus organization-wide methods", () => {
+    const methods = [
+      ...CATALOG,
+      { id: 10, method_code: "NCBA", method_name: "NCBA", is_active: true, branch_id: 2 },
+      { id: 11, method_code: "COOP", method_name: "Co-op", is_active: true, branch_id: 1 },
+      { id: 12, method_code: "ORG_BANK", method_name: "Org Bank", is_active: true, branch_id: null },
+    ];
+    const filtered = filterPaymentMethodsForOrg(
+      methods,
+      {
+        sales: {
+          enable_mpesa_amount: false,
+          enable_equity_bank: false,
+          enable_kcb_bank: false,
+          enable_other_bank: false,
+          enable_cheque: false,
+        },
+      },
+      { branchId: 2 },
+    );
+
+    expect(filtered.map((method) => method.method_code)).toEqual(["CASH", "NCBA", "ORG_BANK"]);
+  });
+
   it("includes Credit only when explicitly requested", () => {
     const without = filterPaymentMethodsForOrg(
       CATALOG,

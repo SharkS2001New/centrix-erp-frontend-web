@@ -49,6 +49,8 @@ function NotificationCard({ item, busy, onApprove, onReject, onOpen, onDismiss, 
   const requester = item.requester?.full_name ?? item.requester?.username ?? "System";
   const discountApproval = isDiscountApprovalNotification(item);
   const lpoApproval = isLpoApprovalNotification(item);
+  const branchTransferAcceptance =
+    item.action_request?.type === "branch_stock_transfer_acceptance";
   const canApprove =
     item.type === "approval" &&
     item.action_request?.can_approve &&
@@ -91,16 +93,20 @@ function NotificationCard({ item, busy, onApprove, onReject, onOpen, onDismiss, 
             onClick={() => onApprove(item)}
             className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
           >
-            Approve
+            {branchTransferAcceptance
+              ? item.title
+              : "Approve"}
           </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onReject(item)}
-            className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-          >
-            Reject
-          </button>
+          {!branchTransferAcceptance ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onReject(item)}
+              className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+            >
+              Reject
+            </button>
+          ) : null}
         </div>
       ) : item.action_url && !hideActionLink ? (
         <div className="mt-3 pl-5">
@@ -216,7 +222,11 @@ export function NotificationsScreen() {
       setBusyId(item.id);
       try {
         await apiRequest(`/action-requests/${requestId}/approve`, { method: "POST", loading: false });
-        notifySuccess("Request approved.");
+        notifySuccess(
+          item.action_request?.type === "branch_stock_transfer_acceptance"
+            ? "Stock transfer accepted."
+            : "Request approved.",
+        );
         await load();
       } catch (err) {
         notifyError(err instanceof ApiError ? err.message : "Could not approve request.");

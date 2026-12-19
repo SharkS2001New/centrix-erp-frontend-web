@@ -607,6 +607,39 @@ describe("collapseCombineableCartLines", () => {
       ),
     ).toBeNull();
   });
+
+  it("keeps service lines with different expenses separate", () => {
+    const lines = [
+      {
+        product_code: "SPA-TREATMENT",
+        quantity: 1,
+        amount: 100,
+        on_wholesale_retail: 0,
+        service_expenses: [{ description: "Oil", amount: 20 }],
+      },
+      {
+        product_code: "SPA-TREATMENT",
+        quantity: 1,
+        amount: 100,
+        on_wholesale_retail: 0,
+        service_expenses: [{ description: "Towel", amount: 10 }],
+      },
+    ];
+
+    expect(collapseCombineableCartLines(lines)).toHaveLength(2);
+    expect(
+      findMergeableCartLine(
+        lines,
+        "SPA-TREATMENT",
+        { isRetail: false },
+        {},
+        false,
+        null,
+        { is_service: true },
+        { serviceExpenses: [{ description: "Transport", amount: 5 }] },
+      ),
+    ).toBeNull();
+  });
 });
 
 describe("applyCartMutationResponse", () => {

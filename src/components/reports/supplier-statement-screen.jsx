@@ -24,6 +24,12 @@ import {
 import { formatShortDate } from "@/components/catalog/catalog-shared";
 import { lpoRowDisplayNumber } from "@/components/lpo/lpo-shared";
 
+const SUMMARY_COLUMNS = [
+  { key: "section", label: "Section", accessor: (r) => r.section },
+  { key: "records", label: "Records", accessor: (r) => r.records },
+  { key: "amount", label: "Amount", accessor: (r) => r.amount, align: "right" },
+];
+
 export function SupplierStatementScreen() {
   const searchParams = useSearchParams();
   const { organization, generalSettings } = useAuth();
@@ -67,8 +73,6 @@ export function SupplierStatementScreen() {
 
   const kpis = useMemo(
     () => [
-      { id: "purchases", label: "Total purchases", value: formatReportKes(stats?.total_purchases ?? 0) },
-      { id: "paid", label: "Total paid", value: formatReportKes(stats?.total_paid ?? 0) },
       { id: "balance", label: "Balance due", value: formatReportKes(supplier?.current_balance ?? 0) },
       { id: "open-lpos", label: "Open LPOs", value: String(stats?.open_lpo_count ?? 0) },
     ],
@@ -90,35 +94,20 @@ export function SupplierStatementScreen() {
     { key: "amount_paid", label: "Amount", accessor: (r) => formatReportKes(r.amount_paid), align: "right" },
   ];
 
-  const exportColumns = [
-    { key: "section", label: "Section", accessor: (r) => r.section },
-    { key: "date", label: "Date", accessor: (r) => r.date },
-    { key: "reference", label: "Reference", accessor: (r) => r.reference },
-    { key: "detail", label: "Status / Method", accessor: (r) => r.detail },
-    { key: "amount", label: "Amount", accessor: (r) => r.amount, align: "right" },
-    { key: "balance", label: "Balance", accessor: (r) => r.balance, align: "right" },
-  ];
-
-  const exportRows = useMemo(
+  const statementRows = useMemo(
     () => [
-      ...purchases.map((row) => ({
-        section: "Purchase",
-        date: formatShortDate(row.order_date),
-        reference: lpoRowDisplayNumber(row),
-        detail: row.status_name ?? "—",
-        amount: formatReportKes(row.total_amount),
-        balance: formatReportKes(row.balance_due),
-      })),
-      ...payments.map((row) => ({
-        section: "Payment",
-        date: formatShortDate(row.date_paid),
-        reference: row.reference_number ?? "—",
-        detail: row.payment_method ?? "—",
-        amount: formatReportKes(row.amount_paid),
-        balance: "—",
-      })),
+      {
+        section: "Goods purchased",
+        records: `${purchases.length} LPOs`,
+        amount: formatReportKes(stats?.total_purchases ?? 0),
+      },
+      {
+        section: "Payments",
+        records: `${payments.length} payments`,
+        amount: formatReportKes(stats?.total_paid ?? 0),
+      },
     ],
-    [payments, purchases],
+    [payments.length, purchases.length, stats],
   );
 
   const branding = useMemo(
@@ -127,7 +116,7 @@ export function SupplierStatementScreen() {
   );
 
   const handlePrint = useCallback(() => {
-    if (!supplier || exportRows.length === 0) return;
+    if (!supplier) return;
     printReportTable({
       meta: buildReportMeta({
         organizationName: branding.organizationName,
@@ -137,16 +126,14 @@ export function SupplierStatementScreen() {
         extraLines: [
           `Supplier: ${supplier.supplier_name}`,
           `Balance due: ${formatReportKes(supplier.current_balance ?? 0)}`,
-          `Total purchases: ${formatReportKes(stats?.total_purchases ?? 0)}`,
-          `Total paid: ${formatReportKes(stats?.total_paid ?? 0)}`,
         ],
       }),
-      columns: normalizeExportColumns(exportColumns),
-      rows: exportRows,
+      columns: normalizeExportColumns(SUMMARY_COLUMNS),
+      rows: statementRows,
       branding,
       generalSettings: generalSettings(),
     });
-  }, [branding, exportColumns, exportRows, stats, supplier]);
+  }, [branding, generalSettings, statementRows, supplier]);
 
   return (
     <ReportPageShell
@@ -156,14 +143,14 @@ export function SupplierStatementScreen() {
       printAction={{
         label: "Print",
         onClick: handlePrint,
-        disabled: loading || !supplier || exportRows.length === 0,
+        disabled: loading || !supplier,
       }}
       exportConfig={
         appliedSupplierId
           ? {
               filename: `supplier-statement-${appliedSupplierId}`,
-              columns: exportColumns,
-              getRows: async () => exportRows,
+              columns: SUMMARY_COLUMNS,
+              getRows: async () => statementRows,
               meta: {
                 extraLines: supplier
                   ? [
@@ -172,7 +159,7 @@ export function SupplierStatementScreen() {
                     ]
                   : [],
               },
-              disabled: loading || !supplier || exportRows.length === 0,
+              disabled: loading || !supplier,
             }
           : undefined
       }
@@ -226,7 +213,11 @@ export function SupplierStatementScreen() {
 
           <div className="mt-6 space-y-6">
             <div>
-              <h2 className="mb-2 text-sm font-semibold text-slate-900">Purchases (LPO)</h2>
+              <h2 className="mb-2 text-sm font-semibold text-slate-900">Statement totals</h2>
+              <ReportTable columns={SUMMARY_COLUMNS} rows={statementRows} emptyLabel="No statement totals" />
+            </div>
+            <div>
+              <h2 className="mb-2 text-sm font-semibold text-slate-900">Purchase details (LPO)</h2>
               <ReportTable columns={purchaseColumns} rows={purchases} emptyLabel="No purchases on record" />
             </div>
             <div>

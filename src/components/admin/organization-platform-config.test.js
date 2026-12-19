@@ -160,6 +160,32 @@ describe("OrganizationModuleToggles", () => {
     expect(markup).toContain("change a line&#x27;s selling price");
   });
 
+  it("shows service selling under platform organization Sales behaviour", () => {
+    const markup = renderToStaticMarkup(
+      createElement(OrganizationPlatformSalesSettings, {
+        enabledModules: { sales: true },
+        salesPlatform: { service_sales_enabled: true },
+        includeServiceSalesToggle: true,
+        onChange: () => {},
+      }),
+    );
+
+    expect(markup).toContain("Enable service selling");
+    expect(markup).toContain("service products, labourer selection, and service materials");
+  });
+
+  it("keeps service selling out of setup-type Sales behaviour defaults", () => {
+    const markup = renderToStaticMarkup(
+      createElement(OrganizationPlatformSalesSettings, {
+        enabledModules: { sales: true },
+        salesPlatform: { service_sales_enabled: true },
+        onChange: () => {},
+      }),
+    );
+
+    expect(markup).not.toContain("Enable service selling");
+  });
+
   it("shows the Platform-controlled pending-order option", () => {
     const markup = renderToStaticMarkup(
       createElement(OrganizationPlatformSalesSettings, {
@@ -300,6 +326,12 @@ describe("OrganizationModuleToggles", () => {
 });
 
 describe("defaultSalesPlatformState", () => {
+  it("defaults service selling off and reads the platform value", () => {
+    expect(defaultSalesPlatformState("small_shop").service_sales_enabled).toBe(false);
+    expect(salesPlatformFromApi({}).service_sales_enabled).toBe(false);
+    expect(salesPlatformFromApi({ service_sales_enabled: true }).service_sales_enabled).toBe(true);
+  });
+
   it("keeps duplicate product-name imports disabled unless configured", () => {
     expect(defaultSalesPlatformState("small_shop").allow_duplicate_product_names).toBe(false);
     expect(salesPlatformFromApi({}).allow_duplicate_product_names).toBe(false);

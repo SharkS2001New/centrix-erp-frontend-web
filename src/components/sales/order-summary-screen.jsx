@@ -629,16 +629,21 @@ export function OrderSummaryScreen({ saleId, backHref = "/sales/orders" }) {
   const loadSale = useCallback(async () => {
     setLoading(true);
     try {
-      const [saleData, payRes, methodsRes, returnsRes] = await Promise.all([
+      const [saleData, payRes, returnsRes] = await Promise.all([
         apiRequest(`/sales/${saleId}`),
         apiRequest("/sale-payments", {
           searchParams: { per_page: 50, "filter[sale_id]": saleId },
         }).catch(() => ({ data: [] })),
-        apiRequest("/payment-methods", { searchParams: { per_page: 50 } }).catch(() => ({ data: [] })),
         apiRequest("/customer-returns", {
           searchParams: { sale_id: saleId, per_page: 50 },
         }).catch(() => ({ data: [] })),
       ]);
+      const methodsRes = await apiRequest("/payment-methods", {
+        searchParams: {
+          per_page: 50,
+          ...(saleData.branch_id != null ? { branch_id: saleData.branch_id } : {}),
+        },
+      }).catch(() => ({ data: [] }));
 
       setSale(saleData);
       setPayments(payRes.data ?? []);
@@ -646,6 +651,7 @@ export function OrderSummaryScreen({ saleId, backHref = "/sales/orders" }) {
         filterPaymentMethodsForOrg(methodsRes.data ?? [], capabilities?.module_settings, {
           capabilities,
           checkoutContext: "order_payment",
+          branchId: saleData.branch_id == null ? null : Number(saleData.branch_id),
         }),
       );
       setOrderReturns(returnsRes.data ?? []);

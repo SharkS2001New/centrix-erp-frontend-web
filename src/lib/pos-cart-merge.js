@@ -12,6 +12,20 @@ function serviceUsageKey(usage) {
   );
 }
 
+function serviceExpensesKey(expenses) {
+  if (!Array.isArray(expenses) || expenses.length === 0) return "[]";
+  return JSON.stringify(
+    expenses
+      .map((expense) => ({
+        description: String(expense?.description ?? "").trim(),
+        amount: Number(expense?.amount ?? 0),
+      }))
+      .sort((a, b) =>
+        a.description.localeCompare(b.description) || a.amount - b.amount,
+      ),
+  );
+}
+
 export function findMergeableCartLine(
   cartLines,
   productCode,
@@ -20,7 +34,7 @@ export function findMergeableCartLine(
   sellWholesale,
   excludeLineId = null,
   product = null,
-  { combineIdenticalLines = true, serviceComponentsUsed } = {},
+  { combineIdenticalLines = true, serviceComponentsUsed, serviceExpenses } = {},
 ) {
   if (combineIdenticalLines === false) return null;
   if (!cartLines?.length || !productCode || !computed) return null;
@@ -43,6 +57,11 @@ export function findMergeableCartLine(
         serviceComponentsUsed !== undefined &&
         serviceUsageKey(line.service_components_used) !==
           serviceUsageKey(serviceComponentsUsed)
+      ) return false;
+      if (
+        serviceExpenses !== undefined &&
+        serviceExpensesKey(line.service_expenses) !==
+          serviceExpensesKey(serviceExpenses)
       ) return false;
       const lineOnWholesaleRetail = Number(line.on_wholesale_retail) === 1;
       if (lineOnWholesaleRetail !== nextOnWholesaleRetail) return false;
@@ -224,10 +243,11 @@ export function cartLineMergeKey(line) {
   ).trim();
   const laborerKey = serviceLaborerId ? `|labourer:${serviceLaborerId}` : "";
   const serviceUsage = `|materials:${serviceUsageKey(line?.service_components_used)}`;
+  const serviceExpenses = `|expenses:${serviceExpensesKey(line?.service_expenses)}`;
   if (mixtureGroupId) {
-    return `mixture:${mixtureGroupId}|${line?.product_code ?? ""}|${Number(line?.on_wholesale_retail) ? 1 : 0}${laborerKey}${serviceUsage}`;
+    return `mixture:${mixtureGroupId}|${line?.product_code ?? ""}|${Number(line?.on_wholesale_retail) ? 1 : 0}${laborerKey}${serviceUsage}${serviceExpenses}`;
   }
-  return `${line?.product_code ?? ""}|${Number(line?.on_wholesale_retail) ? 1 : 0}${laborerKey}${serviceUsage}`;
+  return `${line?.product_code ?? ""}|${Number(line?.on_wholesale_retail) ? 1 : 0}${laborerKey}${serviceUsage}${serviceExpenses}`;
 }
 
 export function findCartLineIndexByMergeKey(lines, line) {
@@ -904,6 +924,9 @@ export function buildOptimisticCartLine(product, lineBody, finalComputed) {
     service_laborer_id: lineBody.service_laborer_id ?? null,
     ...(Array.isArray(lineBody.service_components_used)
       ? { service_components_used: lineBody.service_components_used }
+      : {}),
+    ...(Array.isArray(lineBody.service_expenses)
+      ? { service_expenses: lineBody.service_expenses }
       : {}),
     _optimistic: true,
   };

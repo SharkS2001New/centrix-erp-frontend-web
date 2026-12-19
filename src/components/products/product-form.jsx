@@ -36,7 +36,7 @@ import {
   CustomerFormPageShell,
 } from "@/components/customers/customer-form";
 import { useAuth } from "@/contexts/auth-context";
-import { mergeSalesSettings } from "@/lib/sales-settings";
+import { isServiceSalesEnabled, mergeSalesSettings } from "@/lib/sales-settings";
 import { useTabWorkspace } from "@/contexts/tab-workspace-context";
 import { isProductShelfLocationEnabled } from "@/lib/distribution-settings";
 import { isLoadTonnageEnabled } from "@/lib/loading-sheet-print-settings";
@@ -83,6 +83,7 @@ export const EMPTY_PRODUCT_FORM = {
   sell_by_amount_quantity: "",
   sell_by_amount_price: "",
   is_service: false,
+  uses_expenses: false,
   service_components: [],
   extra_attributes: {},
   manage_stock: false,
@@ -241,6 +242,12 @@ export function productToForm(product, retailPackage = null, uom = null) {
     sell_by_amount_price:
       product.sell_by_amount_price != null ? String(product.sell_by_amount_price) : "",
     is_service: product.is_service === true || product.is_service === 1,
+    uses_expenses:
+      product.uses_expenses == null
+        ? product.is_service === true || product.is_service === 1
+        : product.uses_expenses === true ||
+          product.uses_expenses === 1 ||
+          product.uses_expenses === "1",
     service_components: Array.isArray(product.service_components)
       ? product.service_components.map((component) => ({
           product_code: String(component.product_code ?? ""),
@@ -267,17 +274,20 @@ export function productToForm(product, retailPackage = null, uom = null) {
 }
 
 export function buildProductBody(form, uom = null, { allowDiscounts = true, openingStockBranchId = null, includeShelfLocation = false, hotelCatalogue = false, intermediaryPriceEnabled = false, includeExtraAttributes = true } = {}) {
-  const amountMode = !hotelCatalogue && Boolean(form.sell_by_amount);
   const isService = !hotelCatalogue && Boolean(form.is_service);
+  const amountMode = !hotelCatalogue && !isService && Boolean(form.sell_by_amount);
   const manageStock = isService ? false : amountMode ? Boolean(form.manage_stock) : true;
   const unitPrice = amountMode ? null : parseDecimalInput(form.unit_price);
+  if (isService && (unitPrice == null || !Number.isFinite(unitPrice) || unitPrice <= 0)) {
+    throw new Error("Enter a minimum service price greater than zero.");
+  }
   const body = {
     product_code: form.product_code.trim(),
     product_name: form.product_name.trim(),
     subcategory_id: Number(form.subcategory_id),
     unit_id: Number(form.unit_id),
     unit_price: unitPrice,
-    ...(intermediaryPriceEnabled
+    ...(intermediaryPriceEnabled && !isService
       ? {
           intermediary_wholesale_price: String(form.intermediary_wholesale_price ?? "").trim()
             ? parseDecimalInput(form.intermediary_wholesale_price)
@@ -285,32 +295,35 @@ export function buildProductBody(form, uom = null, { allowDiscounts = true, open
         }
       : {}),
     last_selling_price: unitPrice,
-    last_cost_price: parseDecimalInput(form.last_cost_price),
+    last_cost_price: isService ? null : parseDecimalInput(form.last_cost_price),
     discount_type: "percentage",
     discount_percentage: 0,
     discount_value: 0,
-    product_weight: parseDecimalInput(form.product_weight) || null,
-    supplier_id: form.supplier_id ? Number(form.supplier_id) : null,
-    sell_on_retail: hotelCatalogue ? false : Boolean(form.sell_on_retail),
-    sell_by_amount: hotelCatalogue ? false : Boolean(form.sell_by_amount),
-    sell_by_amount_quantity: form.sell_by_amount
+    product_weight: isService ? null : parseDecimalInput(form.product_weight) || null,
+    supplier_id: isService ? null : form.supplier_id ? Number(form.supplier_id) : null,
+    sell_on_retail: !hotelCatalogue && !isService && Boolean(form.sell_on_retail),
+    sell_by_amount: amountMode,
+    sell_by_amount_quantity: amountMode
       ? parseDecimalInput(form.sell_by_amount_quantity)
       : null,
-    sell_by_amount_price: form.sell_by_amount
+    sell_by_amount_price: amountMode
       ? parseDecimalInput(form.sell_by_amount_price)
       : null,
     is_service: isService,
-    service_components: (form.service_components ?? [])
-      .filter((component) => component?.product_code && Number(component.quantity) > 0)
-      .map((component) => ({
-        product_code: String(component.product_code),
-        quantity: Number(component.quantity),
-      })),
+    uses_expenses: isService && Boolean(form.uses_expenses),
+    service_components: isService
+      ? (form.service_components ?? [])
+          .filter((component) => component?.product_code && Number(component.quantity) > 0)
+          .map((component) => ({
+            product_code: String(component.product_code),
+            quantity: Number(component.quantity),
+          }))
+      : [],
     ...(includeExtraAttributes ? { extra_attributes: form.extra_attributes ?? {} } : {}),
     manage_stock: manageStock,
     track_imei: !hotelCatalogue && !amountMode && !isService && Boolean(form.track_imei),
-    sell_on_bar: Boolean(form.sell_on_bar),
-    sell_on_hotel: Boolean(form.sell_on_hotel),
+    sell_on_bar: !isService && Boolean(form.sell_on_bar),
+    sell_on_hotel: !isService && Boolean(form.sell_on_hotel),
     vat_id: Number(form.vat_id),
     ...(!isService && (!amountMode || manageStock)
       ? {
@@ -337,7 +350,7 @@ export function buildProductBody(form, uom = null, { allowDiscounts = true, open
   body.catalog_scope = "branch";
   body.branch_id = form.branch_id ? Number(form.branch_id) : null;
 
-  if (allowDiscounts) {
+  if (allowDiscounts && !isService) {
     body.discount_type = form.discount_type === "fixed" ? "fixed" : "percentage";
     if (body.discount_type === "fixed") {
       body.discount_value = parseDecimalInput(form.discount_value);
@@ -402,7 +415,7 @@ export async function saveRetailPackageSetting(form, productCode, { hotelCatalog
   if (hotelCatalogue || form.sell_by_amount) {
     return;
   }
-  if (!form.sell_on_retail) {
+  if (form.is_service || !form.sell_on_retail) {
     if (form.retail_package_id) {
       await apiRequest(`/retail-package-settings/${form.retail_package_id}`, {
         method: "DELETE",
@@ -451,7 +464,7 @@ export function preferredVatIdForDisabledVat(vats = []) {
 }
 
 export function validateRetailPackage(form, { hotelCatalogue = false } = {}) {
-  if (hotelCatalogue || !form.sell_on_retail || form.sell_by_amount) return null;
+  if (hotelCatalogue || form.is_service || !form.sell_on_retail || form.sell_by_amount) return null;
   const tiers = pricingTiersToApi(form.retail_pricing_tiers);
   if (!tiers.length) {
     return "Add at least one retail pricing tier when sell on retail is enabled.";
@@ -710,10 +723,7 @@ export const ProductFormFields = memo(function ProductFormFields({
     Boolean(user?.is_super_admin) ||
     Boolean(capabilities?.permissions?.["products.manage"]);
   const salesRepStockEnabled = Boolean(salesSettings.sales_rep_stock_enabled);
-  const serviceSalesEnabled =
-    capabilities?.modules && Object.prototype.hasOwnProperty.call(capabilities.modules, "service_sales")
-      ? Boolean(capabilities.modules.service_sales)
-      : capabilities?.service_sales_enabled !== false;
+  const serviceSalesEnabled = isServiceSalesEnabled(capabilities);
   const retailControlVisibility = productRetailControlVisibility({
     retailPricingEnabled,
     retailPackageSellingEnabled,
@@ -962,7 +972,7 @@ export const ProductFormFields = memo(function ProductFormFields({
         </div>
       </Field>
 
-      {!hotelCatalogue ? (
+      {!hotelCatalogue && !form.is_service ? (
         <Field label="Supplier">
           <PosSearchableSelect
             value={form.supplier_id}
@@ -1021,7 +1031,7 @@ export const ProductFormFields = memo(function ProductFormFields({
         ) : null}
       </Field>
 
-      {!hotelCatalogue && weightEnabled ? (
+      {!hotelCatalogue && !form.is_service && weightEnabled ? (
         <Field label="Product weight (kg)">
           <input
             type="text"
@@ -1041,7 +1051,7 @@ export const ProductFormFields = memo(function ProductFormFields({
 
       {!hotelCatalogue ? (
         <div className="md:col-span-2 xl:col-span-3 space-y-2">
-          {retailControlVisibility.showRetailCard ? (
+          {retailControlVisibility.showRetailCard && !form.is_service ? (
             <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
               <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
                 <input
@@ -1087,10 +1097,11 @@ export const ProductFormFields = memo(function ProductFormFields({
               ) : null}
             </div>
           ) : null}
-          {amountSalesAvailable ||
-          (serializedInventoryEnabled && mode === "create" && !form.sell_by_amount) ||
-          (mode === "edit" && form.track_imei) ||
-          form.sell_by_amount ? (
+          {!form.is_service &&
+          (amountSalesAvailable ||
+            (serializedInventoryEnabled && mode === "create" && !form.sell_by_amount) ||
+            (mode === "edit" && form.track_imei) ||
+            form.sell_by_amount) ? (
             <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
               {amountSalesAvailable ? (
                 <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
@@ -1151,7 +1162,7 @@ export const ProductFormFields = memo(function ProductFormFields({
         </div>
       ) : null}
 
-      {canViewCostPrice && !form.sell_by_amount ? (
+      {canViewCostPrice && !form.is_service && !form.sell_by_amount ? (
         <div className="md:col-span-2 xl:col-span-3 border-t border-slate-100 pt-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Pricing</p>
           <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-600">
@@ -1188,7 +1199,10 @@ export const ProductFormFields = memo(function ProductFormFields({
       ) : null}
 
       {!form.sell_by_amount ? (
-        <Field label={`Selling price per ${packLabel} (KES)`} required>
+        <Field
+          label={form.is_service ? "Minimum service price (KES)" : `Selling price per ${packLabel} (KES)`}
+          required
+        >
           <input
             type="text"
             inputMode="decimal"
@@ -1196,17 +1210,19 @@ export const ProductFormFields = memo(function ProductFormFields({
             onChange={(e) => onChange("unit_price", e.target.value)}
             required
             className={inputClassName()}
-            placeholder="0.00"
+            placeholder={form.is_service ? "Minimum charge per service" : "0.00"}
           />
           <p className="mt-1 text-xs text-slate-500">
-            {hotelCatalogue
+            {form.is_service
+              ? "The lowest price this service may be sold for. The cashier can enter a higher agreed price at POS."
+              : hotelCatalogue
               ? `Menu price charged per ${packLabel} on Hotel POS.`
               : `Wholesale price charged per ${packLabel}.`}
           </p>
         </Field>
       ) : null}
 
-      {!form.sell_by_amount ? (
+      {!form.is_service && !form.sell_by_amount ? (
         <Field label={`Cost price per ${packLabel} (KES)`}>
           <input
             type="text"
@@ -1224,7 +1240,7 @@ export const ProductFormFields = memo(function ProductFormFields({
         </Field>
       ) : null}
 
-      {!hotelCatalogue && salesRepStockEnabled ? (
+      {!hotelCatalogue && !form.is_service && salesRepStockEnabled ? (
         <Field label={`Intermediary wholesale price per ${packLabel} (KES)`}>
           <input
             type="text"
@@ -1240,7 +1256,7 @@ export const ProductFormFields = memo(function ProductFormFields({
         </Field>
       ) : null}
 
-      {!hotelCatalogue && allowDiscounts && !form.sell_by_amount ? (
+      {!hotelCatalogue && !form.is_service && allowDiscounts && !form.sell_by_amount ? (
         <>
           <Field label="Discount type">
             <SearchableSelect
@@ -1332,13 +1348,13 @@ export const ProductFormFields = memo(function ProductFormFields({
 
       {!hotelCatalogue ? (
         <div className="md:col-span-2 xl:col-span-3">
-          {retailPricingEnabled && form.sell_on_retail && !form.sell_by_amount ? (
+          {!form.is_service && retailPricingEnabled && form.sell_on_retail && !form.sell_by_amount ? (
             <RetailPackageFields
               form={form}
               onChange={onChange}
               productUom={selectedUom}
             />
-          ) : form.sell_by_amount ? (
+          ) : !form.is_service && form.sell_by_amount ? (
             <div className="mt-2 grid gap-3 md:grid-cols-2">
               <Field label="Minimum sale amount (KES)" required>
                 <input
@@ -1413,6 +1429,7 @@ export const ProductFormFields = memo(function ProductFormFields({
                   onChange("sell_by_amount", false);
                   onChange("track_imei", false);
                   onChange("sell_on_retail", false);
+                  onChange("sell_retail_packages_only", false);
                 }
               }}
               className="mt-0.5 rounded border-slate-300"
@@ -1427,6 +1444,20 @@ export const ProductFormFields = memo(function ProductFormFields({
 
           {form.is_service ? (
             <div className="grid gap-3 border-t border-slate-100 pt-3">
+              <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.uses_expenses)}
+                  onChange={(event) => onChange("uses_expenses", event.target.checked)}
+                  className="mt-0.5 rounded border-slate-300"
+                />
+                <span>
+                  <span className="block font-medium">This service uses expenses</span>
+                  <span className="mt-0.5 block text-xs text-slate-500">
+                    Cashiers can optionally record expenses when selling this service.
+                  </span>
+                </span>
+              </label>
               <div>
                 <p className="text-sm font-medium text-slate-800">Materials used per service</p>
                 <p className="mt-1 text-xs text-slate-500">

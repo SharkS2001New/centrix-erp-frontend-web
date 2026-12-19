@@ -28,6 +28,8 @@ export function CheckoutModal({
   workflow = null,
 }) {
   const { capabilities } = useAuth();
+  const checkoutBranchId = cart?.branch_id ?? cart?.branchId;
+  const hasCheckoutBranch = cart?.branch_id !== undefined || cart?.branchId !== undefined;
   const [customerOptions, setCustomerOptions] = useState([]);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [paymentMethods, setPaymentMethods] = useState([]);
@@ -57,14 +59,29 @@ export function CheckoutModal({
     setCustomerOptions([]);
     setAmountReceived("");
     setReference("");
-    apiRequest("/payment-methods", { searchParams: { per_page: 200, "filter[is_active]": 1 } })
+    apiRequest("/payment-methods", {
+      searchParams: {
+        per_page: 200,
+        "filter[is_active]": 1,
+        ...(hasCheckoutBranch && checkoutBranchId != null
+          ? { branch_id: checkoutBranchId }
+          : {}),
+      },
+    })
       .catch(() => ({ data: [] }))
       .then((methodsRes) => {
         if (cancelled) return;
         const methods = filterPaymentMethodsForOrg(
           methodsRes.data ?? [],
           capabilities?.module_settings,
-          { capabilities, checkoutContext: "order_payment", includeCredit: true },
+          {
+            capabilities,
+            checkoutContext: "order_payment",
+            includeCredit: true,
+            ...(hasCheckoutBranch
+              ? { branchId: checkoutBranchId == null ? null : Number(checkoutBranchId) }
+              : {}),
+          },
         );
         setPaymentMethods(methods);
         const cash = methods.find((m) => getPaymentMethodKind(m) === "cash");
@@ -74,7 +91,7 @@ export function CheckoutModal({
     return () => {
       cancelled = true;
     };
-  }, [open, capabilities]);
+  }, [open, capabilities, checkoutBranchId, hasCheckoutBranch]);
 
   useEffect(() => {
     if (open && totals.total > 0 && kind === "cash" && !creditSale) {

@@ -72,24 +72,29 @@ export function AccountingCustomerInvoicesIdScreen() {
     setLoading(true);
     setError(null);
     try {
-      const [inv, payRes, methodsRes] = await Promise.all([
+      const [inv, payRes] = await Promise.all([
         apiRequest(`/customer-invoices/${invoiceId}`, { reportIssues: false }),
         apiRequest("/customer-invoice-payments", {
           searchParams: { "filter[customer_invoice_id]": invoiceId, per_page: 100 },
           reportIssues: false,
         }),
-        apiRequest("/payment-methods", {
-          searchParams: { per_page: 200, "filter[is_active]": 1 },
-          reportIssues: false,
-        }),
       ]);
       const normalized = normalizeCustomerInvoice(inv);
+      const methodsRes = await apiRequest("/payment-methods", {
+        searchParams: {
+          per_page: 200,
+          "filter[is_active]": 1,
+          ...(normalized.branch_id != null ? { branch_id: normalized.branch_id } : {}),
+        },
+        reportIssues: false,
+      });
       setInvoice(normalized);
       setPayments(payRes.data ?? []);
       setMethods(
         filterPaymentMethodsForOrg(methodsRes.data ?? [], capabilities?.module_settings, {
           capabilities,
           checkoutContext: "order_payment",
+          branchId: normalized.branch_id == null ? null : Number(normalized.branch_id),
         }),
       );
       const balance = Number(normalized.balance_due ?? 0);

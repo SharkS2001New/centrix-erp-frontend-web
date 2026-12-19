@@ -80,7 +80,7 @@ import {
   productHasConfiguredDiscount,
 } from "@/lib/product-discount";
 import { configureSalesVat, lineProductVat, vatRateFromProduct } from "@/lib/sales-vat";
-import { isVatEnabled } from "@/lib/sales-settings";
+import { isServiceSalesEnabled, isVatEnabled } from "@/lib/sales-settings";
 import {
   formatCashSalesNumber,
   formatPosBrowseLabel,
@@ -510,6 +510,7 @@ const EMPTY_LINE = {
   retail_quantity_unit: null,
   service_laborer_id: "",
   service_components_used: null,
+  service_expenses: [],
 };
 
 function isEmptyPosLineForm(lineForm) {
@@ -526,6 +527,11 @@ function isEmptyPosLineForm(lineForm) {
 
 function productIsService(product) {
   return product?.is_service === true || product?.is_service === 1 || product?.is_service === "1";
+}
+
+function productUsesExpenses(product) {
+  if (product?.uses_expenses == null) return productIsService(product);
+  return product.uses_expenses === true || product.uses_expenses === 1 || product.uses_expenses === "1";
 }
 
 function serviceComponentRecipe(product) {
@@ -573,6 +579,44 @@ function serializeServiceUsage(product, usage) {
         : null;
     })
     .filter(Boolean);
+}
+
+function serviceExpensesForForm(expenses) {
+  return (Array.isArray(expenses) ? expenses : []).map((expense) => ({
+    description: String(expense?.description ?? ""),
+    amount: expense?.amount == null ? "" : String(expense.amount),
+  }));
+}
+
+function serviceExpensesForSubmission(product, expenses) {
+  if (!productIsService(product) || !productUsesExpenses(product)) {
+    return { expenses: null, error: null };
+  }
+  const rows = Array.isArray(expenses) ? expenses : [];
+  if (rows.length > 50) {
+    return { expenses: null, error: "A service can have at most 50 expenses." };
+  }
+  const normalized = [];
+  for (const row of rows) {
+    const description = String(row?.description ?? "").trim();
+    const amountText = String(row?.amount ?? "").trim();
+    if (!description && !amountText) continue;
+    const amount = Number(amountText);
+    if (
+      !description ||
+      description.length > 200 ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      amount > 1_000_000_000
+    ) {
+      return {
+        expenses: null,
+        error: "Each expense needs a description and a valid positive amount.",
+      };
+    }
+    normalized.push({ description, amount });
+  }
+  return { expenses: normalized, error: null };
 }
 
 function scaleComputedPosPrice(computed, multiplier, cashRound = false) {
@@ -1582,10 +1626,7 @@ export function PosScreen({ standalone = false }) {
   const router = useRouter();
   const confirm = useConfirm();
   const { user, capabilities, organization, organizationLicense, hasPermission, isOrgAdmin, logout, refreshCapabilities } = useAuth();
-  const serviceSalesEnabled =
-    capabilities?.modules && Object.prototype.hasOwnProperty.call(capabilities.modules, "service_sales")
-      ? Boolean(capabilities.modules.service_sales)
-      : capabilities?.service_sales_enabled !== false;
+  const serviceSalesEnabled = isServiceSalesEnabled(capabilities);
   const isConfiguredService = (product) => serviceSalesEnabled && productIsService(product);
   const vatEnabled = isVatEnabled(capabilities?.module_settings);
   useEffect(() => {
@@ -7074,8 +7115,12 @@ export function PosScreen({ standalone = false }) {
         ? Number(overridePrice) / selectedQuantityOption.units_per_package
         : overridePrice;
     const sellsByAmount = productSellsByAmount(product);
+    const isService = productIsService(product);
     const autoProductDiscount =
-      !sellsByAmount && allowDiscounts && productHasConfiguredDiscount(product);
+      !isService &&
+      !sellsByAmount &&
+      allowDiscounts &&
+      productHasConfiguredDiscount(product);
     const cashRound = enablePosCashRounding;
     let discountAmount = 0;
 
@@ -7099,7 +7144,11 @@ export function PosScreen({ standalone = false }) {
         preDiscount.lineAmountBeforeDiscount,
         preDiscount.packQty,
       );
-    } else if (!sellsByAmount && (allowEditLineDiscount || discountApprovalActive)) {
+    } else if (
+      !isService &&
+      !sellsByAmount &&
+      (allowEditLineDiscount || discountApprovalActive)
+    ) {
       const perUnitDiscount = parseDecimalInput(discount);
       const qtyForDiscount = Math.max(1, Number(computePosLine({
         product,
@@ -7124,7 +7173,7 @@ export function PosScreen({ standalone = false }) {
       entryQty,
       sellWholesale: sellMode,
       retailPackage,
-      discount: sellsByAmount ? 0 : discountAmount,
+      discount: isService || sellsByAmount ? 0 : discountAmount,
       unitPriceOverride: pricingOverridePrice,
       routeMarkupPerUnit,
       retailLine: lineRetailFlag,
@@ -7137,7 +7186,7 @@ export function PosScreen({ standalone = false }) {
     return {
       ...computed,
       autoProductDiscount,
-      discountAmount: sellsByAmount ? 0 : discountAmount,
+      discountAmount: isService || sellsByAmount ? 0 : discountAmount,
     };
   }
 
@@ -7375,6 +7424,7 @@ export function PosScreen({ standalone = false }) {
     lineRetailStockFlagOverride = null,
     serialUnit = null,
     serviceComponentsUsed,
+    serviceExpenses: suppliedServiceExpenses = undefined,
     /** When true, a failed TemporaryCart PATCH keeps the painted edit (classic qty). */
     keepOptimisticOnFailure = false,
     /** Frozen cart from an in-place swap — used to keep the new SKU if the server lags. */
@@ -7386,6 +7436,15 @@ export function PosScreen({ standalone = false }) {
       setStatusMessage("Services & Labour is not enabled for this organization.");
       return false;
     }
+    const serviceExpenseResult = serviceExpensesForSubmission(
+      product,
+      suppliedServiceExpenses ?? lineForm.service_expenses,
+    );
+    if (serviceExpenseResult.error) {
+      setStatusMessage(serviceExpenseResult.error);
+      return false;
+    }
+    const requestedServiceExpenses = serviceExpenseResult.expenses;
     if (Boolean(product?.track_imei) && (!standalone || !serialUnit)) {
       setStatusMessage(
         standalone
@@ -7505,7 +7564,13 @@ export function PosScreen({ standalone = false }) {
           sellWholesaleRef.current,
           null,
           product,
-          { combineIdenticalLines: true, serviceComponentsUsed },
+          {
+            combineIdenticalLines: true,
+            serviceComponentsUsed,
+            ...(productIsService(product)
+              ? { serviceExpenses: requestedServiceExpenses ?? [] }
+              : {}),
+          },
         ) ?? (mergeTarget && combineIdentical ? mergeTarget : null);
     }
     /** Qty on the merge target before this commit paints — avoids double-adding after paint. */
@@ -7654,6 +7719,13 @@ export function PosScreen({ standalone = false }) {
         : isConfiguredService(product)
           ? serializeServiceUsage(product, serviceUsageForForm(product))
           : null;
+    const effectiveServiceExpenses =
+      requestedServiceExpenses ??
+      (sourceServiceLine &&
+      String(sourceServiceLine.product_code) === String(product.product_code) &&
+      Array.isArray(sourceServiceLine.service_expenses)
+        ? sourceServiceLine.service_expenses
+        : null);
     const serviceLaborerId = isConfiguredService(product)
       ? Number(
           lineForm.service_laborer_id ||
@@ -7686,6 +7758,9 @@ export function PosScreen({ standalone = false }) {
       service_laborer_id: serviceLaborerId,
       ...(effectiveServiceComponentsUsed !== null
         ? { service_components_used: effectiveServiceComponentsUsed }
+        : {}),
+      ...(effectiveServiceExpenses !== null
+        ? { service_expenses: effectiveServiceExpenses }
         : {}),
       ...(finalPriceAdjustmentMultiplier !== 1
         ? { price_adjustment_multiplier: finalPriceAdjustmentMultiplier }
@@ -7823,7 +7898,12 @@ export function PosScreen({ standalone = false }) {
               sellWholesaleRef.current,
               null,
               product,
-              { combineIdenticalLines: true },
+              {
+                combineIdenticalLines: true,
+                ...(productIsService(product)
+                  ? { serviceExpenses: requestedServiceExpenses ?? [] }
+                  : {}),
+              },
             ) ?? resolvedMergeTarget
           : resolvedMergeTarget;
       if (offlineMerge && !editingId && offlineMerge !== resolvedMergeTarget) {
@@ -7921,6 +8001,9 @@ export function PosScreen({ standalone = false }) {
         service_laborer_id: serviceLaborerId,
         ...(effectiveServiceComponentsUsed !== null
           ? { service_components_used: effectiveServiceComponentsUsed }
+          : {}),
+        ...(effectiveServiceExpenses !== null
+          ? { service_expenses: effectiveServiceExpenses }
           : {}),
         vat_rate: vatRateFromProduct(product),
         product_vat: lineProductVat(product, finalComputed.lineAmount),
@@ -8026,6 +8109,9 @@ export function PosScreen({ standalone = false }) {
       ...(effectiveServiceComponentsUsed !== null
         ? { service_components_used: effectiveServiceComponentsUsed }
         : {}),
+      ...(effectiveServiceExpenses !== null
+        ? { service_expenses: effectiveServiceExpenses }
+        : {}),
       ...(finalPriceAdjustmentMultiplier !== 1
         ? { price_adjustment_multiplier: finalPriceAdjustmentMultiplier }
         : {}),
@@ -8111,7 +8197,12 @@ export function PosScreen({ standalone = false }) {
           sellWholesaleRef.current,
           null,
           product,
-          { combineIdenticalLines: true },
+          {
+            combineIdenticalLines: true,
+            ...(productIsService(product)
+              ? { serviceExpenses: requestedServiceExpenses ?? [] }
+              : {}),
+          },
         ) ??
         findMergeableCartLine(
           postEnsureLines,
@@ -8121,7 +8212,12 @@ export function PosScreen({ standalone = false }) {
           sellWholesaleRef.current,
           null,
           product,
-          { combineIdenticalLines: true },
+          {
+            combineIdenticalLines: true,
+            ...(productIsService(product)
+              ? { serviceExpenses: requestedServiceExpenses ?? [] }
+              : {}),
+          },
         );
       if (serverMergeTarget && !editingId) {
         resolvedMergeTarget = serverMergeTarget;
@@ -8688,6 +8784,10 @@ export function PosScreen({ standalone = false }) {
       void pickProduct(product);
       return;
     }
+    if (productIsService(product) && productUsesExpenses(product)) {
+      void pickProduct(product);
+      return;
+    }
     healStuckCartLineSaveGate();
     if (paymentOpenRef.current || openCompletePaymentInFlightRef.current) {
       setStatusMessage("Cancel payment first, then add items.");
@@ -8909,6 +9009,14 @@ export function PosScreen({ standalone = false }) {
       }
       serviceComponentsUsed = serializeServiceUsage(draft.product, usage);
     }
+    const expenseResult = serviceExpensesForSubmission(
+      draft.product,
+      lineForm.service_expenses,
+    );
+    if (expenseResult.error) {
+      setStatusMessage(expenseResult.error);
+      return false;
+    }
 
     swapCommitInFlightRef.current = true;
     setStatusMessage("Changing item…");
@@ -8924,6 +9032,7 @@ export function PosScreen({ standalone = false }) {
           null,
           1,
           serviceComponentsUsed,
+          expenseResult.expenses,
         );
         if (ok) {
           clearSwapChrome();
@@ -9248,6 +9357,7 @@ export function PosScreen({ standalone = false }) {
       unit_price: String(shellPriced.displayUnitPrice),
       service_laborer_id: "",
       service_components_used: serviceUsageForForm(product),
+      service_expenses: [],
     });
     updateSearchQuery(parkCode ?? "");
     productSearchRef.current?.setDraftValue?.(parkCode ?? "");
@@ -9401,6 +9511,7 @@ export function PosScreen({ standalone = false }) {
     retailQuantityUnit = null,
     priceAdjustmentMultiplier = 1,
     serviceComponentsUsed = null,
+    serviceExpenses = null,
   ) {
     const activeCart = cartRef.current ?? cart;
     if (!line || !product || !activeCart?.id) return false;
@@ -9528,6 +9639,9 @@ export function PosScreen({ standalone = false }) {
       ...(sellingPriceAdjustmentMode && priceAdjustmentMultiplier !== 1
         ? { price_adjustment_multiplier: priceAdjustmentMultiplier }
         : {}),
+      ...(Array.isArray(serviceExpenses)
+        ? { service_expenses: serviceExpenses }
+        : {}),
       ...(isPreviousOrderEditSession(activeCart) ? { _draftEdit: true } : {}),
     };
 
@@ -9653,6 +9767,7 @@ export function PosScreen({ standalone = false }) {
         override,
         priceAdjustmentMultiplier,
         serviceComponentsUsed,
+        serviceExpenses,
         clearEntry: false,
         successMessage: null,
         unlockUiEarly: false,
@@ -9911,6 +10026,9 @@ export function PosScreen({ standalone = false }) {
 
   const unitPriceLabel = useMemo(() => {
     if (!selectedProduct) return "Unit price";
+    if (productIsService(selectedProduct)) {
+      return `Service price (minimum ${formatSaleKes(Number(selectedProduct.unit_price ?? 0))})`;
+    }
     const retailPackage = getRetailPackage(selectedProduct.product_code);
     return posUnitPriceFieldLabel(
       selectedProduct,
@@ -9930,6 +10048,9 @@ export function PosScreen({ standalone = false }) {
     retailPackageSellingEnabled,
     activeRetailQuantityUnit,
   ]);
+  const allowEditSelectedUnitPrice =
+    allowEditUnitPrice || productIsService(selectedProduct);
+  const servicePriceMinimum = Number(selectedProduct?.unit_price ?? 0);
 
   const priceAdjustmentBaseComputed =
     selectedProduct && !productSellsByAmount(selectedProduct)
@@ -9951,11 +10072,17 @@ export function PosScreen({ standalone = false }) {
     priceAdjustmentBase,
     sellingPriceAdjustmentPolicy,
   );
-  const unitPriceAdjustmentError =
-    sellingPriceAdjustmentMode &&
-    unitPriceTouched &&
-    selectedProduct &&
-    !productSellsByAmount(selectedProduct)
+  const unitPriceAdjustmentError = productIsService(selectedProduct)
+    ? unitPriceTouched &&
+      (!Number.isFinite(parseDecimalInput(lineForm.unit_price)) ||
+        parseDecimalInput(lineForm.unit_price) <
+          Number(selectedProduct.unit_price ?? 0))
+      ? `Service price must be at least ${formatSaleKes(Number(selectedProduct.unit_price ?? 0))}.`
+      : null
+    : sellingPriceAdjustmentMode &&
+        unitPriceTouched &&
+        selectedProduct &&
+        !productSellsByAmount(selectedProduct)
       ? sellingPriceAdjustmentError(
           parseDecimalInput(lineForm.unit_price),
           priceAdjustmentBase,
@@ -10527,6 +10654,16 @@ export function PosScreen({ standalone = false }) {
       }
       serviceComponentsUsed = serializeServiceUsage(productForAdd, serviceUsageForm);
     }
+    const expenseResult = serviceExpensesForSubmission(
+      productForAdd,
+      lineForm.service_expenses,
+    );
+    if (expenseResult.error) {
+      releaseCartLineMutationGate();
+      setStatusMessage(expenseResult.error);
+      return;
+    }
+    const serviceExpenses = expenseResult.expenses;
     if (!assertRouteReadyForAdd()) {
       releaseCartLineMutationGate();
       return;
@@ -10607,7 +10744,8 @@ export function PosScreen({ standalone = false }) {
       productForAdd,
       retailPackage,
     );
-    const baseComputed = sellingPriceAdjustmentMode
+    const serviceLine = productIsService(productForAdd);
+    const baseComputed = !serviceLine && sellingPriceAdjustmentMode
       ? applyComputedPrice(
           productForAdd,
           entryQtyRaw,
@@ -10619,8 +10757,14 @@ export function PosScreen({ standalone = false }) {
           retailQuantityUnit,
         )
       : null;
-    const priceError =
-      sellingPriceAdjustmentMode && unitPriceTouched
+    const serviceMinimumPrice = Number(productForAdd.unit_price ?? 0);
+    const enteredServicePrice = parseDecimalInput(lineForm.unit_price);
+    const priceError = serviceLine
+      ? !Number.isFinite(enteredServicePrice) ||
+        enteredServicePrice < serviceMinimumPrice
+        ? `Service price must be at least ${formatSaleKes(serviceMinimumPrice)}.`
+        : null
+      : sellingPriceAdjustmentMode && unitPriceTouched
         ? sellingPriceAdjustmentError(
             parseDecimalInput(lineForm.unit_price),
             baseComputed.displayUnitPrice,
@@ -10634,14 +10778,14 @@ export function PosScreen({ standalone = false }) {
       return;
     }
     const priceAdjustmentMultiplier =
-      sellingPriceAdjustmentMode && unitPriceTouched
+      !serviceLine && sellingPriceAdjustmentMode && unitPriceTouched
         ? sellingPriceAdjustmentMultiplier(
             parseDecimalInput(lineForm.unit_price),
             baseComputed.displayUnitPrice,
           )
         : 1;
     const override =
-      !sellingPriceAdjustmentMode &&
+      (serviceLine || !sellingPriceAdjustmentMode) &&
       !productSellsByAmount(productForAdd) &&
       unitPriceTouched &&
       !retailPricing
@@ -10681,6 +10825,7 @@ export function PosScreen({ standalone = false }) {
             retailQuantityUnit,
             priceAdjustmentMultiplier,
             serviceComponentsUsed,
+            serviceExpenses,
           );
           if (ok) {
             replaceTargetSnapshotRef.current = null;
@@ -10725,7 +10870,7 @@ export function PosScreen({ standalone = false }) {
       return;
     }
 
-    const computed = sellingPriceAdjustmentMode
+    const computed = !serviceLine && sellingPriceAdjustmentMode
       ? scaleComputedPosPrice(
           baseComputed,
           priceAdjustmentMultiplier,
@@ -10772,6 +10917,9 @@ export function PosScreen({ standalone = false }) {
             {
               combineIdenticalLines: posSalesConfig.combineIdenticalLines !== false,
               serviceComponentsUsed,
+              ...(productIsService(productForAdd)
+                ? { serviceExpenses: serviceExpenses ?? [] }
+                : {}),
             },
           );
       const mergeTarget =
@@ -10792,6 +10940,7 @@ export function PosScreen({ standalone = false }) {
         override,
         priceAdjustmentMultiplier,
         serviceComponentsUsed,
+        serviceExpenses,
         successMessage: null,
         unlockUiEarly: true,
       });
@@ -10974,6 +11123,7 @@ export function PosScreen({ standalone = false }) {
   }
 
   function canEditManualLineDiscount(product = selectedProduct) {
+    if (productIsService(product)) return false;
     if (!discountFeaturesEnabled) return false;
     if (discountApprovalActive) {
       return true;
@@ -11077,7 +11227,7 @@ export function PosScreen({ standalone = false }) {
       focusLineField(discountInputRef);
       return;
     }
-    if (allowEditUnitPrice) {
+    if (allowEditUnitPrice || productIsService(parkedProduct)) {
       focusLineField(unitPriceRef);
       return;
     }
@@ -11091,7 +11241,7 @@ export function PosScreen({ standalone = false }) {
     const localDraftEdit = usesPosLocalDraftLineEdits(cartRef.current);
     if (lineBusy && !classicLayout && !standalone && !localDraftEdit) return;
     if (addLineBlocked) return;
-    if (allowEditUnitPrice) {
+    if (allowEditSelectedUnitPrice) {
       focusLineField(unitPriceRef);
       return;
     }
@@ -11139,6 +11289,9 @@ export function PosScreen({ standalone = false }) {
             : row.service_laborer_employee_id != null
               ? { service_laborer_employee_id: row.service_laborer_employee_id }
               : {}),
+          ...(Array.isArray(row.service_expenses)
+            ? { service_expenses: row.service_expenses }
+            : {}),
         }));
       const updated = await apiRequest(`/sales/carts/${cart.id}/lines`, {
         method: "PUT",
@@ -11177,6 +11330,9 @@ export function PosScreen({ standalone = false }) {
           : row.service_laborer_employee_id != null
             ? { service_laborer_employee_id: row.service_laborer_employee_id }
             : {}),
+        ...(Array.isArray(row.service_expenses)
+          ? { service_expenses: row.service_expenses }
+          : {}),
       }));
     await apiRequest(`/sales/carts/${cart.id}/lines`, {
       method: "PUT",
@@ -12966,6 +13122,7 @@ export function PosScreen({ standalone = false }) {
           product,
           line.service_components_used,
         ),
+        service_expenses: serviceExpensesForForm(line.service_expenses),
       });
       setStatusMessage(`Editing line #${line.line_no ?? line.id} (${posCartLineTypeLabel(line)}).`);
       window.requestAnimationFrame(() => {
@@ -19866,6 +20023,105 @@ export function PosScreen({ standalone = false }) {
                 </p>
               </div>
             ) : null}
+            {isConfiguredService(selectedProduct) &&
+            productUsesExpenses(selectedProduct) ? (
+              <div className="col-span-2 space-y-1">
+                <PosLabel>Service expenses (optional)</PosLabel>
+                <div className="space-y-2 rounded-lg border border-[var(--theme-border)] p-2">
+                  {(Array.isArray(lineForm.service_expenses)
+                    ? lineForm.service_expenses
+                    : []
+                  ).map((expense, index) => (
+                    <div
+                      key={`service-expense-${index}`}
+                      className="grid grid-cols-[minmax(0,1fr)_6rem_auto] items-center gap-2"
+                    >
+                      <input
+                        className={`${fieldInput} px-2 py-1.5`}
+                        type="text"
+                        maxLength={200}
+                        aria-label={`Expense description ${index + 1}`}
+                        placeholder="Description"
+                        value={expense.description ?? ""}
+                        disabled={busy}
+                        onChange={(event) =>
+                          setLineForm((previous) => ({
+                            ...previous,
+                            service_expenses: serviceExpensesForForm(
+                              previous.service_expenses,
+                            ).map((row, rowIndex) =>
+                              rowIndex === index
+                                ? { ...row, description: event.target.value }
+                                : row,
+                            ),
+                          }))
+                        }
+                      />
+                      <input
+                        className={`${fieldInput} px-2 py-1.5 text-right`}
+                        type="number"
+                        min="0.01"
+                        max="1000000000"
+                        step="any"
+                        inputMode="decimal"
+                        aria-label={`Expense amount ${index + 1}`}
+                        placeholder="Amount"
+                        value={expense.amount ?? ""}
+                        disabled={busy}
+                        onChange={(event) =>
+                          setLineForm((previous) => ({
+                            ...previous,
+                            service_expenses: serviceExpensesForForm(
+                              previous.service_expenses,
+                            ).map((row, rowIndex) =>
+                              rowIndex === index
+                                ? { ...row, amount: event.target.value }
+                                : row,
+                            ),
+                          }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="rounded border border-[var(--theme-border)] px-2 py-1.5 text-xs"
+                        aria-label={`Remove expense ${index + 1}`}
+                        disabled={busy}
+                        onClick={() =>
+                          setLineForm((previous) => ({
+                            ...previous,
+                            service_expenses: serviceExpensesForForm(
+                              previous.service_expenses,
+                            ).filter((_, rowIndex) => rowIndex !== index),
+                          }))
+                        }
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className="rounded border border-[var(--theme-border)] px-2 py-1.5 text-xs font-medium"
+                    disabled={
+                      busy ||
+                      (Array.isArray(lineForm.service_expenses) &&
+                        lineForm.service_expenses.length >= 50)
+                    }
+                    onClick={() =>
+                      setLineForm((previous) => ({
+                        ...previous,
+                        service_expenses: [
+                          ...serviceExpensesForForm(previous.service_expenses),
+                          { description: "", amount: "" },
+                        ],
+                      }))
+                    }
+                  >
+                    Add expense
+                  </button>
+                </div>
+              </div>
+            ) : null}
             <div className="col-span-2 space-y-1">
               <PosLabel>Package</PosLabel>
               <input
@@ -19963,7 +20219,9 @@ export function PosScreen({ standalone = false }) {
                 <p className="mt-0.5 text-[10px] font-medium text-red-700">{lineStockMessage}</p>
               ) : null}
             </div>
-            {showLineDiscountField && !productSellsByAmount(selectedProduct) ? (
+            {showLineDiscountField &&
+            !productSellsByAmount(selectedProduct) &&
+            !productIsService(selectedProduct) ? (
               <div className="col-span-2 space-y-1">
                 <PosLabel>{lineDiscountInputLabel(capabilities?.module_settings, { canAutoApprove: canAutoApproveDiscount })}</PosLabel>
                 <input
@@ -19997,22 +20255,30 @@ export function PosScreen({ standalone = false }) {
               <PosLabel>{unitPriceLabel}</PosLabel>
               <input
                 ref={unitPriceRef}
-                className={`${fieldInput} ${!allowEditUnitPrice ? "theme-input-readonly cursor-not-allowed" : ""} ${unitPriceAdjustmentError ? "border-red-500" : ""}`}
+                className={`${fieldInput} ${!allowEditSelectedUnitPrice ? "theme-input-readonly cursor-not-allowed" : ""} ${unitPriceAdjustmentError ? "border-red-500" : ""}`}
                 type="number"
-                min="0"
+                min={productIsService(selectedProduct) ? servicePriceMinimum : "0"}
                 step="any"
                 value={lineForm.unit_price}
                 aria-invalid={Boolean(unitPriceAdjustmentError)}
-                readOnly={!allowEditUnitPrice || productSellsByAmount(selectedProduct)}
-                disabled={!allowEditUnitPrice || productSellsByAmount(selectedProduct) || busy || !selectedProduct}
+                readOnly={!allowEditSelectedUnitPrice || productSellsByAmount(selectedProduct)}
+                disabled={!allowEditSelectedUnitPrice || productSellsByAmount(selectedProduct) || busy || !selectedProduct}
                 onChange={(e) => {
-                  if (!allowEditUnitPrice || productSellsByAmount(selectedProduct)) return;
+                  if (!allowEditSelectedUnitPrice || productSellsByAmount(selectedProduct)) return;
                   setUnitPriceTouched(true);
                   setLineForm((p) => ({ ...p, unit_price: e.target.value }));
                 }}
-                onKeyDown={allowEditUnitPrice && !productSellsByAmount(selectedProduct) ? handleUnitPriceEnter : undefined}
+                onKeyDown={allowEditSelectedUnitPrice && !productSellsByAmount(selectedProduct) ? handleUnitPriceEnter : undefined}
               />
-              {sellingPriceAdjustmentMode && selectedProduct ? (
+              {productIsService(selectedProduct) ? (
+                <p
+                  className={`text-[10px] ${unitPriceAdjustmentError ? "text-red-600" : "theme-subtext"}`}
+                  role={unitPriceAdjustmentError ? "alert" : undefined}
+                >
+                  {unitPriceAdjustmentError ??
+                    `You may enter a higher agreed price; minimum is ${formatSaleKes(servicePriceMinimum)}.`}
+                </p>
+              ) : sellingPriceAdjustmentMode && selectedProduct ? (
                 <p
                   className={`text-[10px] ${unitPriceAdjustmentError ? "text-red-600" : "theme-subtext"}`}
                   role={unitPriceAdjustmentError ? "alert" : undefined}
@@ -20025,7 +20291,8 @@ export function PosScreen({ standalone = false }) {
                         : `Price must be at least ${formatSaleKes(priceAdjustmentBase)}.`)}
                 </p>
               ) : null}
-              {!standalone &&
+              {!productIsService(selectedProduct) &&
+              !standalone &&
               posSalesConfig.allowEditUnitPrice &&
               sellingPriceAdjustmentPolicy.enabled &&
               !canUpdateSellingPrice ? (

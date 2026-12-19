@@ -125,12 +125,18 @@ export function resolveOrgPaymentMethodFlags(moduleSettings, options = {}) {
  * @param {Array<object>|null|undefined} methods
  * @param {object|null} moduleSettings
  * @param {object} [options]
+ * @param {number|null} [options.branchId] Restrict methods to this branch plus organization-wide methods.
  * @returns {Array<object>}
  */
 export function filterPaymentMethodsForOrg(methods, moduleSettings, options = {}) {
   const flags = resolveOrgPaymentMethodFlags(moduleSettings, options);
   const list = (Array.isArray(methods) ? methods : []).filter(
-    (row) => row && row.is_active !== false,
+    (row) =>
+      row &&
+      row.is_active !== false &&
+      (!Object.prototype.hasOwnProperty.call(options, "branchId") ||
+        row.branch_id == null ||
+        Number(row.branch_id) === Number(options.branchId)),
   );
 
   const filtered = list.filter((row) => {
@@ -146,8 +152,8 @@ export function filterPaymentMethodsForOrg(methods, moduleSettings, options = {}
     if (code === "KCB") return flags.kcb;
     if (OTHER_BANK_CODES.has(code)) return flags.otherBank;
 
-    // Custom / Card / Voucher / Points — not part of Recording payments fields.
-    return false;
+    if (["CARD", "VOUCHER", "POINTS"].includes(code)) return false;
+    return true;
   });
 
   return sortOrgPaymentMethods(filtered);

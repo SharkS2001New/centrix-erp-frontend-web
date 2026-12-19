@@ -275,6 +275,7 @@ export const AUDIT_LOG_EXPORT_COLUMNS = [
 export const PAYMENT_METHOD_EXPORT_COLUMNS = [
   { key: "method_code", label: "Code" },
   { key: "method_name", label: "Name" },
+  { key: "branch_id", label: "Branch ID" },
   { key: "requires_reference", label: "Requires ref" },
   { key: "is_active", label: "Active" },
 ];

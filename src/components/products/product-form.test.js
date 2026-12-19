@@ -243,6 +243,79 @@ describe("product UOM options", () => {
 });
 
 describe("product sell-by-amount configuration", () => {
+  it("forces service products out of retail and amount-based selling", () => {
+    const form = {
+      ...EMPTY_PRODUCT_FORM,
+      product_code: "SERVICE-1",
+      product_name: "Haircut",
+      subcategory_id: "1",
+      unit_id: "1",
+      unit_price: "50",
+      vat_id: "1",
+      is_service: true,
+      sell_on_retail: true,
+      sell_by_amount: true,
+      sell_by_amount_quantity: "2",
+      sell_by_amount_price: "100",
+      sell_retail_packages_only: true,
+    };
+    const body = buildProductBody(form, pieceUom);
+
+    expect(body.is_service).toBe(true);
+    expect(body.sell_on_retail).toBe(false);
+    expect(body.sell_by_amount).toBe(false);
+    expect(body.sell_by_amount_quantity).toBeNull();
+    expect(body.sell_by_amount_price).toBeNull();
+    expect(body.unit_price).toBe(50);
+    expect(validateRetailPackage(form)).toBeNull();
+  });
+
+  it("round-trips the optional service-expense setting only for services", () => {
+    const form = {
+      ...EMPTY_PRODUCT_FORM,
+      product_code: "SERVICE-EXPENSES",
+      product_name: "Spa treatment",
+      subcategory_id: "1",
+      unit_id: "1",
+      unit_price: "50",
+      vat_id: "1",
+      is_service: true,
+      uses_expenses: true,
+    };
+
+    expect(buildProductBody(form, pieceUom).uses_expenses).toBe(true);
+    expect(
+      productToForm(
+        { product_code: "SERVICE-EXPENSES", is_service: true, uses_expenses: 1 },
+        null,
+        pieceUom,
+      ).uses_expenses,
+    ).toBe(true);
+    expect(
+      productToForm(
+        { product_code: "LEGACY-SERVICE", is_service: true },
+        null,
+        pieceUom,
+      ).uses_expenses,
+    ).toBe(true);
+    expect(
+      buildProductBody({ ...form, is_service: false }, pieceUom).uses_expenses,
+    ).toBe(false);
+  });
+
+  it("requires a positive minimum price for a service", () => {
+    expect(() =>
+      buildProductBody(
+        {
+          ...EMPTY_PRODUCT_FORM,
+          is_service: true,
+          unit_price: "0",
+        },
+        pieceUom,
+      ),
+    ).toThrow("Enter a minimum service price greater than zero.");
+  });
+
   it("submits non-liquid amount-sale quantities in their selected UOM", () => {
     const body = buildProductBody(
       {
@@ -423,14 +496,25 @@ describe("product sell-by-amount configuration", () => {
       subcategory_id: "1",
       unit_id: "1",
       unit_price: "12000",
+      last_cost_price: "8000",
+      product_weight: "2",
+      supplier_id: "5",
+      intermediary_wholesale_price: "9000",
+      discount_type: "fixed",
+      discount_value: "250",
+      discount_percentage: "10",
       vat_id: "1",
       is_service: true,
+      manage_stock: true,
       service_components: [
         { product_code: "GLUE-1", quantity: "0.5" },
         { product_code: "SCREW-2", quantity: "8" },
       ],
     };
-    const body = buildProductBody(form, pieceUom);
+    const body = buildProductBody(form, pieceUom, {
+      intermediaryPriceEnabled: true,
+      openingStockBranchId: 7,
+    });
     const editForm = productToForm({
       product_code: "CAR-WRAP",
       product_name: "Car wrap",
@@ -442,6 +526,14 @@ describe("product sell-by-amount configuration", () => {
 
     expect(body.is_service).toBe(true);
     expect(body.manage_stock).toBe(false);
+    expect(body.last_cost_price).toBeNull();
+    expect(body.product_weight).toBeNull();
+    expect(body.supplier_id).toBeNull();
+    expect(body).not.toHaveProperty("intermediary_wholesale_price");
+    expect(body.discount_type).toBe("percentage");
+    expect(body.discount_percentage).toBe(0);
+    expect(body.discount_value).toBe(0);
+    expect(body).not.toHaveProperty("opening_stock");
     expect(body.service_components).toEqual([
       { product_code: "GLUE-1", quantity: 0.5 },
       { product_code: "SCREW-2", quantity: 8 },

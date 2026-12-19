@@ -24,6 +24,7 @@ import { CentrixLogo } from "@/components/branding/centrix-logo";
 import { AppTopbar } from "@/components/layout/app-topbar";
 import { useAuth } from "@/contexts/auth-context";
 import { isSpaFeatureEnabled } from "@/lib/org-settings-tabs";
+import { isServiceSalesEnabled } from "@/lib/sales-settings";
 import { LicenseExpiryBanner } from "@/components/shared/license-expiry-banner";
 import { NetworkStatusBanner } from "@/components/shared/network-status-banner";
 import { useSpa } from "@/lib/spa/store";
@@ -66,13 +67,7 @@ export function SpaFrame({ children }) {
   const spa = useSpa();
   const nav = NAV.filter((item) => {
     if (item.feature === "serviceLaborers") {
-      const enabled =
-        capabilities?.modules?.service_sales ??
-        capabilities?.service_sales_enabled;
-      return (
-        (enabled == null || enabled === true || enabled === 1 || enabled === "1") &&
-        hasPermission("sales.create")
-      );
+      return isServiceSalesEnabled(capabilities) && hasPermission("sales.create");
     }
     if (item.feature === "rooms") {
       return spa.features?.rooms || spa.features?.chairs || spa.features?.stations || isSpaFeatureEnabled(capabilities, "appointments");

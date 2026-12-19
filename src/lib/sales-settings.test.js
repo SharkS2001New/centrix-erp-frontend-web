@@ -8,6 +8,7 @@ import {
   orderDocumentPrintLabel,
   orderListPrintAriaLabel,
   getPosSalesConfig,
+  isServiceSalesEnabled,
   isDiscountApprovalEnabled,
   isDiscountApprovalEnabledForChannel,
   loadingListNavHref,
@@ -79,20 +80,24 @@ describe("organization shop debtors setting", () => {
 });
 
 describe("organization service selling setting", () => {
-  it("defaults off and preserves the configured value through save payloads", () => {
-    expect(salesOrganizationFormFromApi({ sales: {} }).service_sales_enabled).toBe(false);
+  it("requires the explicit platform capability instead of a legacy module flag", () => {
+    expect(
+      isServiceSalesEnabled({
+        modules: { service_sales: true },
+        service_sales_enabled: false,
+      }),
+    ).toBe(false);
+    expect(isServiceSalesEnabled({ modules: { service_sales: true } })).toBe(false);
+    expect(isServiceSalesEnabled({ service_sales_enabled: true })).toBe(true);
+  });
 
+  it("does not expose the platform-controlled flag in organization sales settings", () => {
     const form = salesOrganizationFormFromApi({
       sales: { service_sales_enabled: true },
     });
 
-    expect(form.service_sales_enabled).toBe(true);
-    expect(salesOrganizationPayloadFromForm(form).service_sales_enabled).toBe(true);
-    expect(
-      salesOrganizationPayloadFromForm(form, {
-        modules: { sales: true, "sales.mobile": true, distribution: true },
-      }).service_sales_enabled,
-    ).toBe(true);
+    expect(form).not.toHaveProperty("service_sales_enabled");
+    expect(salesOrganizationPayloadFromForm(form)).not.toHaveProperty("service_sales_enabled");
   });
 });
 

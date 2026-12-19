@@ -74,13 +74,23 @@ export function SalePosPaymentPanel({
     if (!open) return;
     setError(null);
     setMethodsError(null);
-    apiRequest("/payment-methods", { searchParams: { per_page: 200, "filter[is_active]": 1 } })
+    apiRequest("/payment-methods", {
+      searchParams: {
+        per_page: 200,
+        "filter[is_active]": 1,
+        ...(sale?.branch_id != null ? { branch_id: sale.branch_id } : {}),
+      },
+    })
       .then((res) => {
         // Settings → Sales → Recording payments for this organization.
         const methods = filterPaymentMethodsForOrg(
           res.data ?? [],
           capabilities?.module_settings,
-          { capabilities, checkoutContext: "order_payment" },
+          {
+            capabilities,
+            checkoutContext: "order_payment",
+            branchId: sale?.branch_id == null ? null : Number(sale.branch_id),
+          },
         );
         setPaymentMethods(methods);
         if (!methods.length) {
@@ -93,7 +103,7 @@ export function SalePosPaymentPanel({
         setPaymentMethods([]);
         setMethodsError(e instanceof ApiError ? e.message : "Could not load payment methods.");
       });
-  }, [open, capabilities]);
+  }, [open, capabilities, sale?.branch_id]);
 
   // Shop Debtors / All Orders: ensure we have the cashier's open till before Collect payment.
   useEffect(() => {

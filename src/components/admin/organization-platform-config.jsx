@@ -516,6 +516,7 @@ export function defaultSalesPlatformState(deploymentProfile = "wholesale_retail"
   const driverProfiles = new Set(["distribution", "wholesale_retail"]);
 
   const defaults = {
+    service_sales_enabled: false,
     show_checkout_on_create_order: defaultBackofficeCheckoutOnCreate(deploymentProfile),
     as_mobile_new_order_pending: false,
     show_pos_checkout_on_create: true,
@@ -635,6 +636,7 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
     ? Boolean(apiPayload.show_pos_checkout_on_create)
     : legacyCheckout;
   return {
+    service_sales_enabled: Boolean(apiPayload.service_sales_enabled),
     show_checkout_on_create_order: Boolean(apiPayload.show_checkout_on_create_order ?? true),
     as_mobile_new_order_pending: Boolean(apiPayload.as_mobile_new_order_pending ?? false),
     show_pos_checkout_on_create: posCheckout,
@@ -933,6 +935,7 @@ export function OrganizationPlatformSalesSettings({
   enabledModules = {},
   deploymentProfile = "wholesale_retail",
   allowInactiveApplications = false,
+  includeServiceSalesToggle = false,
 }) {
   const salesEnabled = allowInactiveApplications || Boolean(enabledModules.sales);
   const spaAppEnabled = Boolean(enabledModules.spa);
@@ -964,6 +967,14 @@ export function OrganizationPlatformSalesSettings({
         </>
       ) : (
         <div className="space-y-3">
+          {includeServiceSalesToggle ? (
+            <Toggle
+              label="Enable service selling"
+              description="Allow service products, labourer selection, and service materials in Backoffice, POS, and Centrix mobile for this organization."
+              checked={Boolean(salesPlatform?.service_sales_enabled)}
+              onChange={(v) => patch({ service_sales_enabled: v })}
+            />
+          ) : null}
           <Toggle
             label="Backoffice Create order uses checkout"
             description={
@@ -2377,6 +2388,7 @@ export function OrganizationConfigTabs({
           onChange={onSalesChange}
           enabledModules={enabledModules}
           deploymentProfile={deploymentProfile}
+          includeServiceSalesToggle={mode === "manage"}
         />
       ) : null}
 

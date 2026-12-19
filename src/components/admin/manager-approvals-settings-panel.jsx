@@ -260,6 +260,12 @@ export function ManagerApprovalsSettingsPanel({
                       onChange={(v) => setForm((f) => ({ ...f, stock_transfer_approval_enabled: v }))}
                     />
                     <Toggle
+                      label="Require receiving branch acceptance"
+                      description="Inter-branch transfers deduct stock at dispatch and add it to the destination only when an inventory manager at that branch accepts the notification."
+                      checked={form.branch_transfer_acceptance_enabled}
+                      onChange={(v) => setForm((f) => ({ ...f, branch_transfer_acceptance_enabled: v }))}
+                    />
+                    <Toggle
                       label="Damage / write-off approval"
                       description="Write-offs and damage records by non-managers require approval before stock is deducted."
                       checked={form.damage_write_off_approval_enabled}

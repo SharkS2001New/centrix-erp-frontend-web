@@ -24,14 +24,25 @@ import { notifyError, notifySuccess } from "@/lib/notify";
 import { useConfirm } from "@/lib/use-confirm";
 import { invalidateReferenceResource } from "@/lib/reference-data-cache";
 
-const EMPTY = { method_name: "", method_code: "", requires_reference: false, is_active: true };
+const EMPTY = {
+  method_name: "",
+  method_code: "",
+  requires_reference: false,
+  is_active: true,
+  branch_id: "",
+};
 
 const SYSTEM_PAYMENT_METHOD_CODES = new Set([
   "CASH",
   "MPESA",
+  "M-PESA",
+  "M_PESA",
   "EQUITY",
   "KCB",
   "BANK",
+  "BANK_TRANSFER",
+  "TRANSFER",
+  "OTHER",
   "CHEQUE",
   "CARD",
   "CREDIT",
@@ -67,13 +78,16 @@ function ActiveToggle({ checked, disabled, onChange, label }) {
 
 export function AdminPaymentMethodsScreen() {
   const confirm = useConfirm();
-  const { hasPermission } = useAuth();
+  const { hasPermission, user } = useAuth();
   const { adminPath } = useAdminApi();
   const canCreate = hasPermission(P.admin.payment_methods.create);
   const canEdit = hasPermission(P.admin.payment_methods.edit);
   const canDelete = hasPermission(P.admin.payment_methods.delete);
+  const branchLimited = user?.access_scope === "branch" && !user?.is_admin;
+  const canManageRow = (row) => canEdit && !(branchLimited && row.branch_id == null);
 
   const [rows, setRows] = useState([]);
+  const [branches, setBranches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [togglingId, setTogglingId] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -85,8 +99,12 @@ export function AdminPaymentMethodsScreen() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiRequest(adminPath("/payment-methods"), { searchParams: { per_page: 100 } });
-      setRows(res.data ?? []);
+      const [methodsRes, branchesRes] = await Promise.all([
+        apiRequest(adminPath("/payment-methods"), { searchParams: { per_page: 100 } }),
+        apiRequest(adminPath("/branches"), { searchParams: { per_page: 200 } }),
+      ]);
+      setRows(methodsRes.data ?? []);
+      setBranches(branchesRes.data ?? []);
     } catch (e) {
       notifyError(e instanceof ApiError ? e.message : "Failed to load payment methods");
     } finally {
@@ -98,7 +116,10 @@ export function AdminPaymentMethodsScreen() {
 
   function openCreate() {
     setEditing(null);
-    setForm(EMPTY);
+    setForm({
+      ...EMPTY,
+      branch_id: branchLimited && user?.branch_id != null ? String(user.branch_id) : "",
+    });
     setFormError(null);
     setDrawerOpen(true);
   }
@@ -110,6 +131,7 @@ export function AdminPaymentMethodsScreen() {
       method_code: row.method_code ?? "",
       requires_reference: Boolean(row.requires_reference),
       is_active: Boolean(row.is_active),
+      branch_id: row.branch_id == null ? "" : String(row.branch_id),
     });
     setFormError(null);
     setDrawerOpen(true);
@@ -125,6 +147,11 @@ export function AdminPaymentMethodsScreen() {
         method_code: form.method_code.trim().toUpperCase(),
         requires_reference: form.requires_reference,
         is_active: form.is_active,
+        branch_id: isSystemPaymentMethod(form.method_code)
+          ? null
+          : form.branch_id
+            ? Number(form.branch_id)
+            : null,
       };
       if (editing) {
         await apiRequest(adminPath(`/payment-methods/${editing.id}`), { method: "PATCH", body });
@@ -142,7 +169,7 @@ export function AdminPaymentMethodsScreen() {
   }
 
   async function toggleActive(row, nextActive) {
-    if (!canEdit || togglingId === row.id) return;
+    if (!canManageRow(row) || togglingId === row.id) return;
     const previous = Boolean(row.is_active);
     setTogglingId(row.id);
     setRows((list) =>
@@ -196,6 +223,10 @@ export function AdminPaymentMethodsScreen() {
     () => [...rows].sort((a, b) => String(a.method_name).localeCompare(String(b.method_name))),
     [rows],
   );
+  const branchNames = useMemo(
+    () => new Map(branches.map((branch) => [String(branch.id), branch.branch_name ?? branch.name])),
+    [branches],
+  );
 
   return (
     <CatalogPageShell
@@ -226,6 +257,7 @@ export function AdminPaymentMethodsScreen() {
             <tr>
               <th className="px-4 py-3">Name</th>
               <th className="px-4 py-3">Code</th>
+              <th className="px-4 py-3">Available in</th>
               <th className="px-4 py-3">Reference required</th>
               <th className="px-4 py-3">Enabled</th>
               <th className="px-4 py-3" />
@@ -234,13 +266,13 @@ export function AdminPaymentMethodsScreen() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
                   Loading…
                 </td>
               </tr>
             ) : sorted.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
                   No payment methods.
                 </td>
               </tr>
@@ -249,10 +281,15 @@ export function AdminPaymentMethodsScreen() {
                 <tr key={row.id} className="border-t border-slate-100">
                   <td className="px-4 py-3 font-medium">{row.method_name}</td>
                   <td className="px-4 py-3 font-mono text-xs">{row.method_code}</td>
+                  <td className="px-4 py-3">
+                    {row.branch_id == null
+                      ? "Whole organization"
+                      : branchNames.get(String(row.branch_id)) ?? `Branch ${row.branch_id}`}
+                  </td>
                   <td className="px-4 py-3">{row.requires_reference ? "Yes" : "No"}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      {canEdit ? (
+                      {canManageRow(row) ? (
                         <ActiveToggle
                           checked={Boolean(row.is_active)}
                           disabled={togglingId === row.id}
@@ -264,12 +301,12 @@ export function AdminPaymentMethodsScreen() {
                     </div>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {canEdit ? (
+                    {canManageRow(row) ? (
                       <IconButton label="Edit" onClick={() => openEdit(row)}>
                         <PencilIcon />
                       </IconButton>
                     ) : null}
-                    {canDelete && !isSystemPaymentMethod(row.method_code) ? (
+                    {canDelete && canManageRow(row) && !isSystemPaymentMethod(row.method_code) ? (
                       <IconButton label="Delete" onClick={() => remove(row)}>
                         <TrashIcon />
                       </IconButton>
@@ -296,6 +333,29 @@ export function AdminPaymentMethodsScreen() {
               disabled={Boolean(editing && isSystemPaymentMethod(editing.method_code))}
             />
           </Field>
+          {isSystemPaymentMethod(form.method_code) ? (
+            <p className="text-sm text-slate-500">
+              Built-in methods are available to the whole organization.
+            </p>
+          ) : (
+            <Field label="Available in">
+              <select
+                className={inputClassName()}
+                value={form.branch_id}
+                onChange={(e) => setForm((f) => ({ ...f, branch_id: e.target.value }))}
+              >
+                {!branchLimited ? <option value="">Whole organization</option> : null}
+                {(branchLimited
+                  ? branches.filter((branch) => String(branch.id) === String(user?.branch_id))
+                  : branches
+                ).map((branch) => (
+                  <option key={branch.id} value={branch.id}>
+                    {branch.branch_name ?? branch.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={form.requires_reference} onChange={(e) => setForm((f) => ({ ...f, requires_reference: e.target.checked }))} />
             Requires payment reference
