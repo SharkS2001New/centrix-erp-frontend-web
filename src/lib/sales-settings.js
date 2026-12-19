@@ -24,6 +24,7 @@ const SALES_DEFAULTS = {
   allow_sell_from_store: false,
   enable_retail_pricing: false,
   enable_retail_package_selling: false,
+  service_sales_enabled: false,
   allow_discounts: true,
   allow_edit_line_discount: true,
   allow_pos_edit_line_discount: true,
@@ -597,6 +598,7 @@ export function isMobileCustomerPhoneVisible(moduleSettings) {
 
 /** Org-admin sales settings form (excludes mobile application keys — see Mobile application tab). */
 export const EMPTY_SALES_ORGANIZATION_FORM = {
+  service_sales_enabled: false,
   allow_discounts: true,
   allow_edit_line_discount: true,
   allow_pos_edit_line_discount: true,
@@ -707,6 +709,7 @@ export const EMPTY_SALES_ORGANIZATION_FORM = {
 export function salesOrganizationFormFromApi(res) {
   const sales = mergeSalesSettings({ sales: res?.sales ?? res });
   return {
+    service_sales_enabled: Boolean(sales.service_sales_enabled),
     allow_discounts: Boolean(sales.allow_discounts),
     allow_edit_line_discount: Boolean(sales.allow_edit_line_discount),
     allow_pos_edit_line_discount: Boolean(sales.allow_pos_edit_line_discount),

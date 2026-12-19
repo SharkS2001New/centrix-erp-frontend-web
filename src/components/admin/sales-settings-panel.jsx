@@ -28,6 +28,7 @@ import { businessTerminology } from "@/lib/business-terminology";
 
 const SALES_SETTINGS_TABS = [
   { id: "checkout", label: "Prices & discounts" },
+  { id: "behaviour", label: "Behaviour" },
   { id: "formulas", label: "Markup price formulas" },
   { id: "payment", label: "Recording payments" },
   { id: "pos", label: "Tills" },
@@ -701,6 +702,25 @@ export function SalesSettingsPanel({
               </section>
             ) : null}
             <SalesSettingsTabBar tabs={visibleTabs} activeTab={activeTab} onTabChange={onSectionChange} />
+
+            {activeTab === "behaviour" ? (
+              <section className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface-muted)] p-4">
+                <h3 className="text-sm font-semibold">Sales behaviour</h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Configure service selling for this organization, independently of SPA & Kinyozi.
+                </p>
+                <div className="mt-4">
+                  <Toggle
+                    label="Enable service selling"
+                    description="Allow service products, labourer selection, and service materials in Backoffice, POS, and Centrix mobile. Available for retail, wholesale, and distribution organizations."
+                    checked={Boolean(salesForm.service_sales_enabled)}
+                    onChange={(value) =>
+                      setSalesForm((form) => ({ ...form, service_sales_enabled: value }))
+                    }
+                  />
+                </div>
+              </section>
+            ) : null}
 
             {activeTab === "checkout" ? (
               <CheckoutPricingTab

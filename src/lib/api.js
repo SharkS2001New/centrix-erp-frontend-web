@@ -540,6 +540,15 @@ async function performApiRequest(path, url, options = {}) {
   const method = options.method ?? "GET";
   const trackNavigation = shouldTrackNavigationFetch(options, method);
   const apiPath = path.startsWith("http") ? new URL(path).pathname : path;
+  const productApiPath = `/${apiPath
+    .replace(/^\/api\/v\d+/, "")
+    .split("?")[0]
+    .replace(/^\/+|\/+$/g, "")}`;
+  const isProductAttributeApiPath =
+    productApiPath === "/products" ||
+    productApiPath.startsWith("/products/") ||
+    productApiPath === "/product-attributes" ||
+    productApiPath.startsWith("/product-attributes/");
   // AI feature errors are shown in-panel; default off so a bad OpenAI key doesn't
   // open the system-issue "report to administrator" dialog / Runtime overlay noise.
   const trackIssues = isAiFeatureApiPath(apiPath)
@@ -558,6 +567,7 @@ async function performApiRequest(path, url, options = {}) {
     const headers = {
       Accept: "application/json",
       ...options.headers,
+      ...(isProductAttributeApiPath ? { "X-Centrix-Client": "centrix-erp-web" } : {}),
     };
     if (token) headers.Authorization = `Bearer ${token}`;
     if (options.body !== undefined) {

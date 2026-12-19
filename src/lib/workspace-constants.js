@@ -23,7 +23,6 @@ export const WORKSPACE_DISPLAY_ORDER = [
   "accounting",
   "hr",
   "spa",
-  "services_labour",
   "driving",
   "admin",
 ];

@@ -78,6 +78,24 @@ describe("organization shop debtors setting", () => {
   });
 });
 
+describe("organization service selling setting", () => {
+  it("defaults off and preserves the configured value through save payloads", () => {
+    expect(salesOrganizationFormFromApi({ sales: {} }).service_sales_enabled).toBe(false);
+
+    const form = salesOrganizationFormFromApi({
+      sales: { service_sales_enabled: true },
+    });
+
+    expect(form.service_sales_enabled).toBe(true);
+    expect(salesOrganizationPayloadFromForm(form).service_sales_enabled).toBe(true);
+    expect(
+      salesOrganizationPayloadFromForm(form, {
+        modules: { sales: true, "sales.mobile": true, distribution: true },
+      }).service_sales_enabled,
+    ).toBe(true);
+  });
+});
+
 describe("customer details checkout settings", () => {
   it("preserves credit checkout for Backoffice when External POS is disabled", () => {
     const form = salesOrganizationFormFromApi({
