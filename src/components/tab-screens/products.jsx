@@ -87,6 +87,7 @@ import { notifyError, notifySuccess, notifyWarning } from "@/lib/notify";
 import { SEARCH_TOO_LONG_MESSAGE } from "@/lib/search-length";
 import { useListPageSize, useTableSort } from "@/lib/use-list-page-controls";
 import { productExportColumnsFromVisibleIds } from "@/lib/catalog-list-export-columns";
+import { productCatalogColumnsWithAttributes } from "@/lib/product-catalog-columns";
 import { availableStockLocations } from "@/lib/inventory-settings";
 import { ProductNameCell } from "@/components/products/product-name-cell";
 import { productSellByAmountPriceLabel } from "@/lib/sell-by-amount";
@@ -427,18 +428,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const [visibleColumnIds, setVisibleColumnIds] = useState(() => readStoredColumnIds());
   const [columnsOpen, setColumnsOpen] = useState(false);
   const productColumns = useMemo(
-    () => [
-      ...PRODUCT_COLUMNS.slice(0, -1),
-      ...productAttributeDefinitions.map((attribute) => ({
-        id: `extra:${attribute.attribute_key}`,
-        label: attribute.label,
-        defaultVisible: true,
-        required: true,
-        align: "right",
-        attributeKey: attribute.attribute_key,
-      })),
-      PRODUCT_COLUMNS[PRODUCT_COLUMNS.length - 1],
-    ],
+    () => productCatalogColumnsWithAttributes(PRODUCT_COLUMNS, productAttributeDefinitions),
     [productAttributeDefinitions],
   );
 

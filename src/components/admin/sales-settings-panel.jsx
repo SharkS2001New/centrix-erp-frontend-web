@@ -1,7 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { apiRequest, ApiError } from "@/lib/api";
+import { useAuth } from "@/contexts/auth-context";
+import { P } from "@/lib/permission-codes";
+import { invalidateReferenceResource } from "@/lib/reference-data-cache";
 import {
   EMPTY_SALES_ORGANIZATION_FORM,
   applyDiscountApprovalFormUpdates,
@@ -63,6 +67,162 @@ function Toggle({ checked, onChange, label, description, disabled = false }) {
         {description ? <span className="theme-subtext mt-0.5 block text-xs">{description}</span> : null}
       </span>
     </label>
+  );
+}
+
+const SYSTEM_PAYMENT_METHOD_CODES = new Set([
+  "CASH",
+  "MPESA",
+  "M-PESA",
+  "M_PESA",
+  "EQUITY",
+  "KCB",
+  "BANK",
+  "BANK_TRANSFER",
+  "TRANSFER",
+  "OTHER",
+  "CHEQUE",
+  "CHECK",
+  "CARD",
+  "CREDIT",
+  "VOUCHER",
+  "POINTS",
+]);
+
+function CustomRecordingPaymentMethods() {
+  const { hasPermission } = useAuth();
+  const canView =
+    hasPermission(P.admin.settings.view) ||
+    hasPermission(P.admin.payment_methods.view) ||
+    hasPermission("admin.view");
+  const canEdit = hasPermission(P.admin.payment_methods.edit);
+  const canManage =
+    hasPermission(P.admin.payment_methods.create) ||
+    hasPermission(P.admin.payment_methods.edit);
+  const [methods, setMethods] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [updatingId, setUpdatingId] = useState(null);
+
+  const load = useCallback(async () => {
+    if (!canView) return;
+    setLoading(true);
+    setError("");
+    try {
+      const response = await apiRequest("/payment-methods", {
+        searchParams: { per_page: 200 },
+      });
+      setMethods(
+        (response.data ?? []).filter(
+          (method) =>
+            !SYSTEM_PAYMENT_METHOD_CODES.has(
+              String(method.method_code ?? "").trim().toUpperCase(),
+            ),
+        ),
+      );
+    } catch (e) {
+      setError(
+        e instanceof ApiError
+          ? e.message
+          : "Could not load custom payment methods.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [canView]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function toggle(method, isActive) {
+    if (!canEdit || updatingId === method.id) return;
+    setUpdatingId(method.id);
+    try {
+      await apiRequest(`/payment-methods/${method.id}`, {
+        method: "PATCH",
+        body: { is_active: isActive },
+      });
+      invalidateReferenceResource("payment-methods");
+      setMethods((list) =>
+        list.map((item) =>
+          item.id === method.id ? { ...item, is_active: isActive } : item,
+        ),
+      );
+    } catch (e) {
+      setError(
+        e instanceof ApiError
+          ? e.message
+          : `Could not update "${method.method_name}".`,
+      );
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
+  if (!canView) return null;
+
+  return (
+    <section className="space-y-3 rounded-lg border border-[var(--theme-border)] bg-[var(--theme-surface-muted)] p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="theme-heading text-sm font-medium">Custom payment methods</h3>
+          <p className="theme-subtext mt-0.5 text-xs">
+            Active custom methods are available for payment recording. Branch-specific methods only
+            appear at their assigned branch.
+          </p>
+        </div>
+        {canManage ? (
+          <Link
+            href="/admin/payment-methods"
+            className="text-sm font-medium text-[var(--theme-primary)] hover:underline"
+          >
+            Create or manage methods
+          </Link>
+        ) : null}
+      </div>
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">{error}</p>
+      ) : null}
+      {loading ? (
+        <p className="theme-subtext text-sm">Loading custom payment methods…</p>
+      ) : methods.length === 0 ? (
+        <p className="theme-subtext text-sm">No custom payment methods have been created.</p>
+      ) : (
+        <div className="space-y-2">
+          {methods.map((method) => (
+            <label
+              key={method.id}
+              className="flex items-start justify-between gap-4 rounded-lg border border-[var(--theme-border)] bg-white px-4 py-3"
+            >
+              <span>
+                <span className="theme-heading block text-sm font-medium">
+                  {method.method_name}
+                </span>
+                <span className="theme-subtext mt-0.5 block text-xs">
+                  {method.method_code} ·{" "}
+                  {method.branch_id == null
+                    ? "Whole organization"
+                    : `Branch ${method.branch_id}`}
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-2 text-sm">
+                <span className="theme-subtext">
+                  {method.is_active ? "Enabled" : "Disabled"}
+                </span>
+                <input
+                  type="checkbox"
+                  aria-label={`Enable ${method.method_name} for recording payments`}
+                  checked={Boolean(method.is_active)}
+                  disabled={!canEdit || updatingId === method.id}
+                  onChange={(event) => toggle(method, event.target.checked)}
+                />
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -395,6 +555,7 @@ function PaymentFieldsTab({
         expenses, supplier payments, External POS checkout, and related forms.
         {hasPosSales ? " External POS also uses these fields for amount entry." : ""}
       </p>
+      <CustomRecordingPaymentMethods />
       {creditCheckoutEnabled ? (
         !hasCustomers ? (
           <p className="text-xs text-slate-500">
