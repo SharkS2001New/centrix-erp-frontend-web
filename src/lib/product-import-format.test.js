@@ -8,6 +8,25 @@ import {
 } from "@/lib/product-import-format";
 
 describe("product import price fields", () => {
+  it("maps branch-defined fields and avoids colliding with built-in headings", () => {
+    const columns = productImportColumns({
+      extraAttributes: [
+        { attribute_key: "pv", label: "PV" },
+        { attribute_key: "unit_price", label: "Unit price" },
+      ],
+    });
+
+    expect(mapImportHeaders([{
+      PV: "120",
+      "Custom: Unit price": "custom value",
+      "Retail price": "25",
+    }], columns)).toEqual([{
+      extra_attribute__pv: "120",
+      extra_attribute__unit_price: "custom value",
+      unit_price: "25",
+    }]);
+  });
+
   it("maps retail, cost, and intermediary prices for standard and style-size catalogues", () => {
     for (const styleSizeCatalogue of [false, true]) {
       const columns = productImportColumns({ styleSizeCatalogue, intermediaryPriceEnabled: true });

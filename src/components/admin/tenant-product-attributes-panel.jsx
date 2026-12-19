@@ -30,6 +30,7 @@ export function TenantProductAttributesPanel() {
   const [attributes, setAttributes] = useState([]);
   const [newLabel, setNewLabel] = useState("");
   const [newType, setNewType] = useState("text");
+  const [newRequired, setNewRequired] = useState(false);
   const [loadingBranches, setLoadingBranches] = useState(true);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -109,9 +110,17 @@ export function TenantProductAttributesPanel() {
     }
     setAttributes((current) => [
       ...current,
-      { attribute_key: attributeKey, label, value_type: newType, enabled: true, sort_order: current.length },
+      {
+        attribute_key: attributeKey,
+        label,
+        value_type: newType,
+        enabled: true,
+        required: newRequired,
+        sort_order: current.length,
+      },
     ]);
     setNewLabel("");
+    setNewRequired(false);
     setError(null);
   }
 
@@ -150,7 +159,8 @@ export function TenantProductAttributesPanel() {
         <h2 className="text-sm font-semibold text-slate-900">Branch product fields</h2>
         <p className="mt-1 max-w-3xl text-xs text-slate-600">
           Configure up to {MAX_PRODUCT_ATTRIBUTES} text or numeric columns for one branch. Fields only appear on that
-          branch&apos;s products in the product forms, catalogue, and Centrix AS Mobile.
+          branch&apos;s products in the product forms, catalogue, and Centrix AS Mobile. Mark a field required to
+          enforce it when creating or editing products.
         </p>
       </div>
 
@@ -183,12 +193,13 @@ export function TenantProductAttributesPanel() {
           ) : null}
           {attributes.length > 0 ? (
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[560px] text-left text-sm">
+              <table className="w-full min-w-[680px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 text-xs text-slate-500">
                     <th className="px-2 py-2 font-medium">Column name</th>
                     <th className="px-2 py-2 font-medium">Type</th>
                     <th className="px-2 py-2 font-medium">Enabled</th>
+                    <th className="px-2 py-2 font-medium">Required</th>
                     <th className="px-2 py-2 font-medium">Field key</th>
                   </tr>
                 </thead>
@@ -223,6 +234,14 @@ export function TenantProductAttributesPanel() {
                           aria-label={`Enable ${attribute.label}`}
                         />
                       </td>
+                      <td className="px-2 py-2">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(attribute.required)}
+                          onChange={(event) => updateAttribute(attribute.attribute_key, { required: event.target.checked })}
+                          aria-label={`Require ${attribute.label} when creating a product`}
+                        />
+                      </td>
                       <td className="px-2 py-2 font-mono text-xs text-slate-500">{attribute.attribute_key}</td>
                     </tr>
                   ))}
@@ -253,6 +272,15 @@ export function TenantProductAttributesPanel() {
                 <option value="text">Text</option>
                 <option value="number">Number</option>
               </select>
+            </label>
+            <label className="flex items-center gap-2 pb-2 text-xs font-medium text-slate-600">
+              <input
+                type="checkbox"
+                checked={newRequired}
+                onChange={(event) => setNewRequired(event.target.checked)}
+                disabled={attributes.length >= MAX_PRODUCT_ATTRIBUTES || loading || saving}
+              />
+              Required for products
             </label>
             <button type="submit" disabled={!newLabel.trim() || attributes.length >= MAX_PRODUCT_ATTRIBUTES || loading || saving} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
               Add field

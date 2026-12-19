@@ -40,6 +40,10 @@ describe("owningWorkspaceIdForPath", () => {
     expect(pathBelongsToWorkspace("/spa/staff/payroll/runs/42", "spa")).toBe(true);
   });
 
+  it("allows Services & Labour to use its shared SPA shell routes", () => {
+    expect(pathBelongsToWorkspace("/spa/labourers", "services_labour")).toBe(true);
+  });
+
   it("keeps payroll run reports in the SPA workspace", () => {
     for (const report of [
       "statutory-deductions",

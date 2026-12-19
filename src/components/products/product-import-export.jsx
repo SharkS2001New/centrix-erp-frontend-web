@@ -355,6 +355,10 @@ function ImportModal({
   const [result, setResult] = useState(null);
   const [resultVerb, setResultVerb] = useState("Imported");
   const [importMode, setImportMode] = useState("create");
+  const [productAttributes, setProductAttributes] = useState([]);
+  const [productAttributesLoading, setProductAttributesLoading] = useState(false);
+  const [productAttributesError, setProductAttributesError] = useState(null);
+  const [productAttributesReload, setProductAttributesReload] = useState(0);
   const { runQueuedTask, overlayNode } = useQueuedTask(
     hotelCatalogue
       ? "Please wait while menu products are imported…"
@@ -366,9 +370,48 @@ function ImportModal({
       hotelCatalogue,
       styleSizeCatalogue,
       intermediaryPriceEnabled,
+      extraAttributes: productAttributes,
     }),
-    [includeShelfLocation, hotelCatalogue, styleSizeCatalogue, intermediaryPriceEnabled],
+    [includeShelfLocation, hotelCatalogue, styleSizeCatalogue, intermediaryPriceEnabled, productAttributes],
   );
+
+  useEffect(() => {
+    let active = true;
+    if (!open || !branchId || importMode === "assign_existing") {
+      setProductAttributes([]);
+      setProductAttributesError(null);
+      setProductAttributesLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setProductAttributes([]);
+    setProductAttributesError(null);
+    setProductAttributesLoading(true);
+    apiRequest("/product-attributes", {
+      searchParams: { branch_id: branchId },
+      loading: false,
+    })
+      .then((response) => {
+        if (!active) return;
+        const rows = response?.data ?? [];
+        setProductAttributes(Array.isArray(rows) ? rows : []);
+      })
+      .catch((loadError) => {
+        if (!active) return;
+        setProductAttributesError(
+          loadError instanceof Error ? loadError.message : "Could not load branch product fields.",
+        );
+      })
+      .finally(() => {
+        if (active) setProductAttributesLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [open, branchId, importMode, productAttributesReload]);
 
   if (!open) return null;
 
@@ -382,8 +425,22 @@ function ImportModal({
           styleSizeCatalogue,
           intermediaryPriceEnabled,
         );
-    const dataRows = sample.rows?.length ? sample.rows : [sample.row];
-    const csv = `${sample.headers.join(",")}\n${dataRows.map((r) => r.join(",")).join("\n")}\n`;
+    const dynamicColumns = importColumns.filter((column) => column.key.startsWith("extra_attribute__"));
+    const headers = assignmentSample
+      ? sample.headers
+      : [...sample.headers, ...dynamicColumns.map((column) => column.label)];
+    const sampleAttributeValues = dynamicColumns.map((column) => {
+      const definition = productAttributes.find(
+        (attribute) => column.key === `extra_attribute__${attribute.attribute_key}`,
+      );
+      if (!definition?.required) return "";
+      return definition.value_type === "number" ? "0" : "Example";
+    });
+    const dataRows = (sample.rows?.length ? sample.rows : [sample.row]).map((row) =>
+      assignmentSample ? row : [...row, ...sampleAttributeValues],
+    );
+    const csvCell = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const csv = `${headers.map(csvCell).join(",")}\n${dataRows.map((row) => row.map(csvCell).join(",")).join("\n")}\n`;
     const sampleName = assignmentSample
       ? "products-branch-assignment-sample"
       : hotelCatalogue
@@ -463,6 +520,14 @@ function ImportModal({
       if (val === "" || val == null) continue;
       body[key] = val;
     }
+    const extraAttributes = {};
+    for (const attribute of productAttributes) {
+      const value = row[`extra_attribute__${attribute.attribute_key}`];
+      if (value != null && String(value).trim() !== "") {
+        extraAttributes[attribute.attribute_key] = String(value).trim();
+      }
+    }
+    if (Object.keys(extraAttributes).length > 0) body.extra_attributes = extraAttributes;
     if (hotelCatalogue) {
       body.sell_on_retail = false;
       const bar = parseImportFlag(row.sell_on_bar);
@@ -497,6 +562,11 @@ function ImportModal({
     setResultVerb("Imported");
     if (!branchId) {
       setError("Select an active branch before importing products.");
+      e.target.value = "";
+      return;
+    }
+    if (importMode === "create" && productAttributesError) {
+      setError("Branch product fields could not be loaded. Retry before importing.");
       e.target.value = "";
       return;
     }
@@ -556,6 +626,14 @@ function ImportModal({
           const missing = [];
           if (!body.product_name) missing.push("product name");
           if (styleSizeCatalogue && !body.size_label) missing.push("size");
+          for (const attribute of productAttributes) {
+            if (
+              attribute.required &&
+              !String(row[`extra_attribute__${attribute.attribute_key}`] ?? "").trim()
+            ) {
+              missing.push(attribute.label);
+            }
+          }
           if (!hasResolvedSubcategory(body)) missing.push("subcategory");
           if (!hasResolvedUnit(body)) missing.push("unit");
           if (missing.length) {
@@ -689,6 +767,7 @@ function ImportModal({
           <button
             type="button"
             onClick={() => downloadSample("csv")}
+            disabled={importMode === "create" && (productAttributesLoading || Boolean(productAttributesError))}
             className="text-sm font-medium text-[#185FA5] hover:underline"
           >
             {importMode === "assign_existing"
@@ -699,6 +778,7 @@ function ImportModal({
           <button
             type="button"
             onClick={() => downloadSample("xlsx")}
+            disabled={importMode === "create" && (productAttributesLoading || Boolean(productAttributesError))}
             className="text-sm font-medium text-[#185FA5] hover:underline"
           >
             {importMode === "assign_existing"
@@ -706,13 +786,32 @@ function ImportModal({
               : "Download sample Excel"}
           </button>
         </div>
+        {productAttributesLoading && importMode === "create" ? (
+          <p className="mt-3 text-sm text-slate-500">Loading branch product fields…</p>
+        ) : null}
+        {productAttributesError && importMode === "create" ? (
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            <span>Branch product fields could not be loaded: {productAttributesError}</span>
+            <button
+              type="button"
+              onClick={() => setProductAttributesReload((value) => value + 1)}
+              className="font-semibold underline"
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
         <input
           ref={inputRef}
           type="file"
           accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           className="mt-4 block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700"
           onChange={handleFile}
-          disabled={importing || !branchId}
+          disabled={
+            importing ||
+            !branchId ||
+            (importMode === "create" && (productAttributesLoading || Boolean(productAttributesError)))
+          }
         />
         {importing ? <ImportProgressLine progress={importProgress} /> : null}
         {error ? (

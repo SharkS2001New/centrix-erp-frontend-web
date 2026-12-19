@@ -80,25 +80,51 @@ export const MENU_PRODUCT_IMPORT_COLUMNS = [
 ];
 
 /**
- * @param {{ includeShelfLocation?: boolean, hotelCatalogue?: boolean, styleSizeCatalogue?: boolean, intermediaryPriceEnabled?: boolean }} [options]
+ * @param {{ includeShelfLocation?: boolean, hotelCatalogue?: boolean, styleSizeCatalogue?: boolean, intermediaryPriceEnabled?: boolean, extraAttributes?: Array<{ attribute_key: string, label: string }> }} [options]
  */
 export function productImportColumns({
   includeShelfLocation = true,
   hotelCatalogue = false,
   styleSizeCatalogue = false,
   intermediaryPriceEnabled = false,
+  extraAttributes = [],
 } = {}) {
   const columns = hotelCatalogue
     ? MENU_PRODUCT_IMPORT_COLUMNS
     : styleSizeCatalogue
       ? STYLE_SIZE_PRODUCT_IMPORT_COLUMNS
       : RETAIL_PRODUCT_IMPORT_COLUMNS;
-  return columns.filter((column) => (
+  const selectedColumns = columns.filter((column) => (
     (includeShelfLocation || column.key !== "shelf_location")
     && (intermediaryPriceEnabled || column.key !== INTERMEDIARY_PRICE_COLUMN.key)
   )).concat(
     intermediaryPriceEnabled && !hotelCatalogue ? [INTERMEDIARY_PRICE_COLUMN] : [],
   );
+  const normalizeHeader = (value) => String(value ?? "").trim().toLowerCase().replace(/\s+/g, "_");
+  const usedHeaders = new Set(
+    selectedColumns.flatMap((column) => [
+      column.key,
+      column.label,
+      ...(column.aliases ?? []),
+    ]).map(normalizeHeader),
+  );
+  const customColumns = extraAttributes
+    .filter((attribute) => String(attribute?.attribute_key ?? "").trim())
+    .map((attribute) => {
+      const attributeKey = String(attribute.attribute_key).trim();
+      const importKey = `extra_attribute__${attributeKey}`;
+      const originalLabel = String(attribute.label ?? attributeKey).trim();
+      const label = usedHeaders.has(normalizeHeader(originalLabel))
+        ? `Custom: ${originalLabel}`
+        : originalLabel;
+      const aliases = usedHeaders.has(normalizeHeader(attributeKey)) ? [] : [attributeKey];
+      usedHeaders.add(normalizeHeader(importKey));
+      usedHeaders.add(normalizeHeader(label));
+      for (const alias of aliases) usedHeaders.add(normalizeHeader(alias));
+      return { key: importKey, label, aliases };
+    });
+
+  return [...selectedColumns, ...customColumns];
 }
 
 export function parseProductImportPrice(value, label) {

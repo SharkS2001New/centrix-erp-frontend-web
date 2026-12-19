@@ -889,10 +889,11 @@ export const ProductFormFields = memo(function ProductFormFields({
           </p>
           <div className="grid gap-x-4 gap-y-3.5 md:grid-cols-2 xl:grid-cols-3">
             {productAttributeDefinitions.map((attribute) => (
-              <Field key={attribute.attribute_key} label={attribute.label}>
+              <Field key={attribute.attribute_key} label={attribute.label} required={Boolean(attribute.required)}>
                 <input
                   type={attribute.value_type === "number" ? "number" : "text"}
                   step={attribute.value_type === "number" ? "any" : undefined}
+                  required={Boolean(attribute.required)}
                   value={form.extra_attributes?.[attribute.attribute_key] ?? ""}
                   onChange={(event) =>
                     onChange("extra_attributes", {

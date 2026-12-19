@@ -219,7 +219,9 @@ export function normalizeCartResponse(res) {
 /** Merge key matches classic POS merge (SKU + retail/wholesale), not UOM label. */
 export function cartLineMergeKey(line) {
   const mixtureGroupId = String(line?.mixture_group_id ?? "");
-  const serviceLaborerId = String(line?.service_laborer_employee_id ?? "").trim();
+  const serviceLaborerId = String(
+    line?.service_laborer_id ?? line?.service_laborer_employee_id ?? "",
+  ).trim();
   const laborerKey = serviceLaborerId ? `|labourer:${serviceLaborerId}` : "";
   const serviceUsage = `|materials:${serviceUsageKey(line?.service_components_used)}`;
   if (mixtureGroupId) {
@@ -899,7 +901,7 @@ export function buildOptimisticCartLine(product, lineBody, finalComputed) {
     discount_given: lineBody.discount_given ?? 0,
     on_wholesale_retail: lineBody.on_wholesale_retail ?? 0,
     serial_unit_id: lineBody.serial_unit_id ?? null,
-    service_laborer_employee_id: lineBody.service_laborer_employee_id ?? null,
+    service_laborer_id: lineBody.service_laborer_id ?? null,
     ...(Array.isArray(lineBody.service_components_used)
       ? { service_components_used: lineBody.service_components_used }
       : {}),

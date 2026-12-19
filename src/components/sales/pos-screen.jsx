@@ -508,7 +508,7 @@ const EMPTY_LINE = {
   unit_price: "",
   retail_measure_level: "full",
   retail_quantity_unit: null,
-  service_laborer_employee_id: "",
+  service_laborer_id: "",
   service_components_used: null,
 };
 
@@ -7656,8 +7656,8 @@ export function PosScreen({ standalone = false }) {
           : null;
     const serviceLaborerId = isConfiguredService(product)
       ? Number(
-          lineForm.service_laborer_employee_id ||
-            sourceServiceLine?.service_laborer_employee_id ||
+          lineForm.service_laborer_id ||
+            sourceServiceLine?.service_laborer_id ||
             0,
         ) || null
       : null;
@@ -7683,7 +7683,7 @@ export function PosScreen({ standalone = false }) {
         allowDiscounts || discountApprovalActive ? finalComputed.discountApplied : 0,
       product_vat: lineProductVat(product, finalComputed.lineAmount),
       amount: finalComputed.lineAmount,
-      service_laborer_employee_id: serviceLaborerId,
+      service_laborer_id: serviceLaborerId,
       ...(effectiveServiceComponentsUsed !== null
         ? { service_components_used: effectiveServiceComponentsUsed }
         : {}),
@@ -7918,7 +7918,7 @@ export function PosScreen({ standalone = false }) {
               : null,
         discount_given:
           allowDiscounts || discountApprovalActive ? finalComputed.discountApplied : 0,
-        service_laborer_employee_id: serviceLaborerId,
+        service_laborer_id: serviceLaborerId,
         ...(effectiveServiceComponentsUsed !== null
           ? { service_components_used: effectiveServiceComponentsUsed }
           : {}),
@@ -8022,7 +8022,7 @@ export function PosScreen({ standalone = false }) {
       // Always send the workspace line amount so hold/restore/checkout never
       // recompute from unit_price × quantity (tier / pack pricing).
       amount: finalComputed.lineAmount,
-      service_laborer_employee_id: serviceLaborerId,
+      service_laborer_id: serviceLaborerId,
       ...(effectiveServiceComponentsUsed !== null
         ? { service_components_used: effectiveServiceComponentsUsed }
         : {}),
@@ -9246,7 +9246,7 @@ export function PosScreen({ standalone = false }) {
       retail_quantity_unit: shellRetailQuantityUnit,
       discount: String(shellPriced.discountAmount ?? 0),
       unit_price: String(shellPriced.displayUnitPrice),
-      service_laborer_employee_id: "",
+      service_laborer_id: "",
       service_components_used: serviceUsageForForm(product),
     });
     updateSearchQuery(parkCode ?? "");
@@ -10493,9 +10493,9 @@ export function PosScreen({ standalone = false }) {
     }
     if (
       isConfiguredService(productForAdd) &&
-      (!lineForm.service_laborer_employee_id ||
+      (!lineForm.service_laborer_id ||
         !serviceLaborers.some(
-          (employee) => String(employee.id) === String(lineForm.service_laborer_employee_id),
+          (laborer) => String(laborer.id) === String(lineForm.service_laborer_id),
         ))
     ) {
       releaseCartLineMutationGate();
@@ -11134,7 +11134,11 @@ export function PosScreen({ standalone = false }) {
           on_wholesale_retail: row.on_wholesale_retail,
           discount_given: Number(row.discount_given ?? 0),
           product_vat: row.product_vat != null ? Number(row.product_vat) : undefined,
-          service_laborer_employee_id: row.service_laborer_employee_id ?? null,
+          ...(row.service_laborer_id != null
+            ? { service_laborer_id: row.service_laborer_id }
+            : row.service_laborer_employee_id != null
+              ? { service_laborer_employee_id: row.service_laborer_employee_id }
+              : {}),
         }));
       const updated = await apiRequest(`/sales/carts/${cart.id}/lines`, {
         method: "PUT",
@@ -11168,7 +11172,11 @@ export function PosScreen({ standalone = false }) {
         on_wholesale_retail: row.on_wholesale_retail,
         discount_given: Number(row.discount_given ?? 0),
         product_vat: row.product_vat != null ? Number(row.product_vat) : undefined,
-        service_laborer_employee_id: row.service_laborer_employee_id ?? null,
+        ...(row.service_laborer_id != null
+          ? { service_laborer_id: row.service_laborer_id }
+          : row.service_laborer_employee_id != null
+            ? { service_laborer_employee_id: row.service_laborer_employee_id }
+            : {}),
       }));
     await apiRequest(`/sales/carts/${cart.id}/lines`, {
       method: "PUT",
@@ -12951,8 +12959,8 @@ export function PosScreen({ standalone = false }) {
                 cashRound: enablePosCashRounding,
               }),
         ),
-        service_laborer_employee_id: line.service_laborer_employee_id
-          ? String(line.service_laborer_employee_id)
+        service_laborer_id: line.service_laborer_id
+          ? String(line.service_laborer_id)
           : "",
         service_components_used: serviceUsageForForm(
           product,
@@ -19767,23 +19775,23 @@ export function PosScreen({ standalone = false }) {
                 <PosLabel>Labourer</PosLabel>
                 <select
                   className={fieldInput}
-                  value={lineForm.service_laborer_employee_id ?? ""}
+                  value={lineForm.service_laborer_id ?? ""}
                   disabled={busy || serviceLaborersLoading}
                   required
                   onChange={(event) =>
                     setLineForm((previous) => ({
                       ...previous,
-                      service_laborer_employee_id: event.target.value,
+                      service_laborer_id: event.target.value,
                     }))
                   }
                 >
                   <option value="">
                     {serviceLaborersLoading ? "Loading labourers…" : "Select labourer"}
                   </option>
-                  {serviceLaborers.map((employee) => (
-                    <option key={employee.id} value={String(employee.id)}>
-                      {employee.full_name}
-                      {employee.employee_code ? ` (${employee.employee_code})` : ""}
+                  {serviceLaborers.map((laborer) => (
+                    <option key={laborer.id} value={String(laborer.id)}>
+                      {laborer.full_name}
+                      {laborer.phone ? ` (${laborer.phone})` : ""}
                     </option>
                   ))}
                 </select>
@@ -19792,7 +19800,7 @@ export function PosScreen({ standalone = false }) {
                 ) : null}
                 {!serviceLaborersLoading && !serviceLaborersError && serviceLaborers.length === 0 ? (
                   <p className="theme-subtext text-[10px]">
-                    Register an active employee before selling a service.
+                    Add an active service labourer before selling a service.
                   </p>
                 ) : null}
               </div>

@@ -151,6 +151,7 @@ export const WORKSPACE_DASHBOARD_HREFS = WORKSPACE_ANALYTICS_HREFS;
 export const WORKSPACE_PATH_PREFIXES = {
   pos: ["/pos"],
   spa: ["/spa"],
+  services_labour: ["/spa"],
   driving: ["/driving-school"],
   hotel_bar_pos: ["/hotel-bar-pos"],
   hospitality_backoffice: [

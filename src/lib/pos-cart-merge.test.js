@@ -546,28 +546,28 @@ describe("collapseCombineableCartLines", () => {
         quantity: 1,
         amount: 100,
         on_wholesale_retail: 0,
-        service_laborer_employee_id: 11,
+        service_laborer_id: 11,
       },
       {
         product_code: "CAR-WRAP",
         quantity: 1,
         amount: 100,
         on_wholesale_retail: 0,
-        service_laborer_employee_id: 22,
+        service_laborer_id: 22,
       },
       {
         product_code: "CAR-WRAP",
         quantity: 1,
         amount: 100,
         on_wholesale_retail: 0,
-        service_laborer_employee_id: 11,
+        service_laborer_id: 11,
       },
     ];
 
     const collapsed = collapseCombineableCartLines(lines);
     expect(collapsed).toHaveLength(2);
     expect(
-      collapsed.find((line) => line.service_laborer_employee_id === 11).quantity,
+      collapsed.find((line) => line.service_laborer_id === 11).quantity,
     ).toBe(2);
   });
 
