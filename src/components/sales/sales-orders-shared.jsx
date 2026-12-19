@@ -378,6 +378,59 @@ export function OrderExpandIcon() {
   );
 }
 
+export function ServiceSaleLineDetails({ line }) {
+  const serviceFlag = line?.is_service ?? line?.product?.is_service;
+  const expenses = Array.isArray(line?.service_expenses)
+    ? line.service_expenses.filter(
+        (expense) =>
+          expense &&
+          typeof expense.description === "string" &&
+          expense.description.trim(),
+      )
+    : [];
+  const laborerName = String(line?.service_laborer_name ?? "").trim();
+  const inventoryCost = Number(line?.service_inventory_cost ?? 0);
+  const expenseTotal = Number(line?.service_expense_total ?? 0);
+  const hasServiceMetadata =
+    laborerName ||
+    expenses.length > 0 ||
+    inventoryCost > 0 ||
+    expenseTotal > 0;
+  const isService =
+    serviceFlag === true || serviceFlag === 1 || serviceFlag === "1";
+
+  if (!isService && !hasServiceMetadata) return null;
+
+  return (
+    <div className="mt-1 space-y-0.5 text-xs text-slate-500">
+      {laborerName ? (
+        <p>
+          <span className="font-medium text-slate-700">Service labourer:</span>{" "}
+          {laborerName}
+        </p>
+      ) : null}
+      {expenses.length || inventoryCost > 0 || expenseTotal > 0 ? (
+        <div className="mt-1">
+          <p className="font-medium text-slate-700">Service expenses (internal)</p>
+          {expenses.map((expense, index) => (
+            <p key={`${expense.description}-${index}`}>
+              {expense.description}: {formatSaleKes(expense.amount)}
+            </p>
+          ))}
+          {inventoryCost > 0 ? (
+            <p>Stock materials used: {formatSaleKes(inventoryCost)}</p>
+          ) : null}
+          {expenseTotal > 0 ? (
+            <p className="font-medium text-slate-700">
+              Total recorded expenses: {formatSaleKes(expenseTotal)}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function OrderInlineItems({ items, loading, uomById, legacyPrint = false, showDiscountColumn = false }) {
   if (loading) {
     return <p className="px-4 py-3 text-xs text-slate-500">Loading items…</p>;
@@ -406,6 +459,7 @@ export function OrderInlineItems({ items, loading, uomById, legacyPrint = false,
           >
             <td className="px-4 py-2.5 text-slate-800">
               <SaleLineProductName line={line} />
+              <ServiceSaleLineDetails line={line} />
               {line.on_wholesale_retail ? (
                 <span className="ml-1.5 rounded bg-violet-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-violet-800">
                   Retail
@@ -1695,6 +1749,7 @@ export function OrderLineItemsTable({ items, uomById, legacyPrint = false, showD
                     <p className="font-medium text-slate-900">
                       <SaleLineProductName line={line} />
                     </p>
+                    <ServiceSaleLineDetails line={line} />
                     {line.product_code ? (
                       <p className="mt-0.5 text-xs text-slate-500">{line.product_code}</p>
                     ) : null}

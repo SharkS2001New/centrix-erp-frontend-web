@@ -1,7 +1,5 @@
-"use client";
-
-import { ServiceLaborersScreen } from "@/components/spa/screens/labourers";
+import { redirect } from "next/navigation";
 
 export default function SpaLabourersPage() {
-  return <ServiceLaborersScreen />;
+  redirect("/sales/labourers");
 }

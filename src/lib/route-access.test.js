@@ -38,6 +38,50 @@ describe("route-access", () => {
     ).toBe(false);
   });
 
+  it("limits labourer management to service-enabled commerce and distribution users", () => {
+    const enabledCapabilities = {
+      ...baseCtx.capabilities,
+      service_sales_enabled: true,
+    };
+    const context = (hasPermission) => ({
+      ...baseCtx,
+      capabilities: enabledCapabilities,
+      hasPermission,
+    });
+
+    expect(
+      canAccessRoute(
+        "/sales/labourers",
+        context((code) => code === "sales.create"),
+        { workspaceId: "backoffice" },
+      ),
+    ).toBe(true);
+    expect(
+      canAccessRoute(
+        "/sales/labourers",
+        context((code) => code === "sales.create"),
+        { workspaceId: "distribution" },
+      ),
+    ).toBe(true);
+    expect(
+      canAccessRoute(
+        "/sales/labourers",
+        {
+          ...context((code) => code === "sales.create"),
+          capabilities: { ...enabledCapabilities, service_sales_enabled: false },
+        },
+        { workspaceId: "backoffice" },
+      ),
+    ).toBe(false);
+    expect(
+      canAccessRoute(
+        "/sales/labourers",
+        context((code) => code === "sales.create"),
+        { workspaceId: "spa" },
+      ),
+    ).toBe(false);
+  });
+
   it("limits intermediary management to enabled organizations and authorized users", () => {
     const capabilities = {
       ...baseCtx.capabilities,

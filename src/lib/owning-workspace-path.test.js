@@ -44,6 +44,12 @@ describe("owningWorkspaceIdForPath", () => {
     expect(pathBelongsToWorkspace("/spa/labourers", "services_labour")).toBe(true);
   });
 
+  it("allows commerce and distribution workspaces to manage service labourers", () => {
+    expect(pathBelongsToWorkspace("/sales/labourers", "backoffice")).toBe(true);
+    expect(pathBelongsToWorkspace("/sales/labourers", "distribution")).toBe(true);
+    expect(pathBelongsToWorkspace("/sales/labourers", "spa")).toBe(false);
+  });
+
   it("keeps payroll run reports in the SPA workspace", () => {
     for (const report of [
       "statutory-deductions",

@@ -24,7 +24,6 @@ import { CentrixLogo } from "@/components/branding/centrix-logo";
 import { AppTopbar } from "@/components/layout/app-topbar";
 import { useAuth } from "@/contexts/auth-context";
 import { isSpaFeatureEnabled } from "@/lib/org-settings-tabs";
-import { isServiceSalesEnabled } from "@/lib/sales-settings";
 import { LicenseExpiryBanner } from "@/components/shared/license-expiry-banner";
 import { NetworkStatusBanner } from "@/components/shared/network-status-banner";
 import { useSpa } from "@/lib/spa/store";
@@ -47,7 +46,6 @@ const NAV = [
   { href: "/spa/appointments", label: "Bookings", icon: Calendar, feature: "appointments" },
   { href: "/spa/clients", label: "Clients", icon: Users, feature: "clients" },
   { href: "/spa/services", label: "Services", icon: Scissors, feature: "services" },
-  { href: "/spa/labourers", label: "Labourers", icon: UserRound, feature: "serviceLaborers" },
   { href: "/products", label: "Products", icon: Package },
   { href: "/spa/staff", label: "Staff", icon: UserRound, feature: "staff" },
   { href: "/spa/pos", label: "POS/SALE", icon: ShoppingBag, feature: "pos" },
@@ -66,9 +64,6 @@ export function SpaFrame({ children }) {
   const { organization, capabilities, hasPermission, isOrgAdmin } = useAuth();
   const spa = useSpa();
   const nav = NAV.filter((item) => {
-    if (item.feature === "serviceLaborers") {
-      return isServiceSalesEnabled(capabilities) && hasPermission("sales.create");
-    }
     if (item.feature === "rooms") {
       return spa.features?.rooms || spa.features?.chairs || spa.features?.stations || isSpaFeatureEnabled(capabilities, "appointments");
     }

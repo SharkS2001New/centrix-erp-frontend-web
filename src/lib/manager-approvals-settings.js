@@ -115,7 +115,6 @@ export function managerApprovalsFormFromApiResponses(responses = {}) {
     order_cancellation_approval_enabled: Boolean(sales.order_cancellation_approval_enabled),
     stock_adjustment_approval_enabled: Boolean(inventory.stock_adjustment_approval_enabled),
     stock_transfer_approval_enabled: Boolean(inventory.stock_transfer_approval_enabled),
-    branch_transfer_acceptance_enabled: Boolean(inventory.branch_transfer_acceptance_enabled),
     damage_write_off_approval_enabled: Boolean(inventory.damage_write_off_approval_enabled),
     require_lpo_approval: Boolean(procurement.require_lpo_approval ?? true),
     require_payroll_approval: Boolean(hr.require_payroll_approval),
@@ -145,7 +144,6 @@ export function inventoryManagerApprovalsPayload(form) {
   return {
     stock_adjustment_approval_enabled: Boolean(form.stock_adjustment_approval_enabled),
     stock_transfer_approval_enabled: Boolean(form.stock_transfer_approval_enabled),
-    branch_transfer_acceptance_enabled: Boolean(form.branch_transfer_acceptance_enabled),
     damage_write_off_approval_enabled: Boolean(form.damage_write_off_approval_enabled),
   };
 }

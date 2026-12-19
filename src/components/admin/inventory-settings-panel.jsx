@@ -52,11 +52,13 @@ export function InventorySettingsPanel({ saving, setSaving, setError, setMessage
       return [
         { id: "alerts", label: "Stock alerts" },
         { id: "locations", label: "Receive location" },
+        { id: "transfers", label: "Inter-branch transfers" },
       ];
     }
     return [
       { id: "selling", label: "How you sell" },
       { id: "locations", label: "Stock locations" },
+      { id: "transfers", label: "Inter-branch transfers" },
     ];
   }, [hospitality]);
 
@@ -109,6 +111,7 @@ export function InventorySettingsPanel({ saving, setSaving, setError, setMessage
             stock_alert_mode: payload.stock_alert_mode,
             global_low_stock_threshold: payload.global_low_stock_threshold,
             default_receive_location: payload.default_receive_location,
+            branch_transfer_acceptance_enabled: payload.branch_transfer_acceptance_enabled,
           }
         : payload;
       const res = await apiRequest(settingsPath("inventory"), {
@@ -360,6 +363,19 @@ export function InventorySettingsPanel({ saving, setSaving, setError, setMessage
               </p>
             )}
           </div>
+            ) : null}
+
+            {activeTab === "transfers" ? (
+              <div className="space-y-3">
+                <Toggle
+                  label="Require acceptance for inter-branch stock transfers"
+                  description="When off, transfers complete automatically. When on, stock is deducted at dispatch and added to the destination only after an inventory manager at that branch accepts the notification."
+                  checked={form.branch_transfer_acceptance_enabled}
+                  onChange={(v) =>
+                    setForm((f) => ({ ...f, branch_transfer_acceptance_enabled: v }))
+                  }
+                />
+              </div>
             ) : null}
           </div>
         )}

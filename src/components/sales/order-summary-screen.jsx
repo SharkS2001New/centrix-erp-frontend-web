@@ -79,6 +79,7 @@ import {
 import {
   OrderLineItemsTable,
   OrderPaymentsSection,
+  ServiceSaleLineDetails,
   saleBranchLabel,
 } from "@/components/sales/sales-orders-shared";
 import {
@@ -312,6 +313,7 @@ function OrderSummaryItemsTable({
                           {category ? (
                             <p className="mt-0.5 text-xs text-slate-500">{category}</p>
                           ) : null}
+                          <ServiceSaleLineDetails line={line} />
                         </div>
                       </div>
                     </td>

@@ -38,6 +38,7 @@ export const WORKSPACE_SECTION_IDS = {
     "pos",
     "pricing_tax",
     "sales_orders",
+    "service_laborers",
     "shop_debtors",
     "field_sales",
     "after_sales",
@@ -69,7 +70,7 @@ export const WORKSPACE_SECTION_IDS = {
   ],
   accounting: ["accounting", "expenses", "reports"],
   hr: ["hr_people", "hr_time_attendance", "hr_payroll", "hr_performance", "reports"],
-  distribution: ["dashboard", "distribution_ops", "distribution_fleet", "distribution_orders", "reports"],
+  distribution: ["dashboard", "distribution_ops", "distribution_fleet", "distribution_orders", "service_laborers", "reports"],
   spa: ["spa"],
   driving: ["driving_front", "driving_fleet", "driving_money", "driving_admin"],
 };
@@ -85,7 +86,14 @@ export const WORKSPACE_NAV_ZONES = {
   distribution: [
     {
       label: null,
-      sectionIds: ["dashboard", "distribution_ops", "distribution_fleet", "distribution_orders", "reports"],
+      sectionIds: [
+        "dashboard",
+        "distribution_ops",
+        "distribution_fleet",
+        "distribution_orders",
+        "service_laborers",
+        "reports",
+      ],
     },
   ],
   hospitality_backoffice: [
@@ -436,7 +444,10 @@ export function pathBelongsToWorkspace(pathname, workspaceId) {
     return true;
   }
 
-  if (workspaceId === "distribution" && /^\/sales\/orders\/[^/]+/.test(path)) {
+  if (
+    workspaceId === "distribution" &&
+    (path === "/sales/labourers" || /^\/sales\/orders\/[^/]+/.test(path))
+  ) {
     return true;
   }
 

@@ -11,6 +11,7 @@ import {
   shouldShowMobileTripCharts,
   shouldShowMobileFleetNav,
   isOrgMobileSalesEnabled,
+  isServiceSalesEnabled,
   isVouchersEnabled,
   isRedeemablePointsEnabled,
   isVatEnabled,
@@ -74,7 +75,7 @@ function buildReportNavItems() {
   ];
 }
 
-/** @typedef {{ href: string, label: string, icon?: string, module?: string | null, moduleAny?: string[], permission?: string, permissionAny?: string[], exact?: boolean, excludePaths?: string[], ordersNav?: boolean, mobileOrdersNav?: boolean, requireTillFloat?: boolean, requireTillOperations?: boolean, requireIntermediaryStock?: boolean, requireIntermediaryManagement?: boolean, requireRetailPricing?: boolean, requireRetailPackageSelling?: boolean, requireAdmin?: boolean, requireOperationalModule?: boolean, superAdminOnly?: boolean, orgAdminOnly?: boolean, requireNativeAccounting?: boolean, requireExternalAccounting?: boolean, requireHrCashAdvances?: boolean, requireHrPayroll?: boolean, requireSalesVouchers?: boolean, requireRedeemablePoints?: boolean, requireKraDevice?: boolean, requirePlatformKra?: boolean, requirePlatformMpesa?: boolean, requirePlatformInvestors?: boolean, requireShopDebtors?: boolean, hideWhenRouteOnlyCustomers?: boolean, hideWhenCentrixPayments?: boolean, group?: string, reportKey?: string, requireLoadingListNav?: boolean, requireMobilePickingListNav?: boolean, requireMobileTripChartNav?: boolean, requireMobileFleetNav?: boolean, requireHospitalityService?: string }} NavItem */
+/** @typedef {{ href: string, label: string, icon?: string, module?: string | null, moduleAny?: string[], permission?: string, permissionAny?: string[], exact?: boolean, excludePaths?: string[], ordersNav?: boolean, mobileOrdersNav?: boolean, requireTillFloat?: boolean, requireTillOperations?: boolean, requireIntermediaryStock?: boolean, requireIntermediaryManagement?: boolean, requireRetailPricing?: boolean, requireRetailPackageSelling?: boolean, requireAdmin?: boolean, requireOperationalModule?: boolean, superAdminOnly?: boolean, orgAdminOnly?: boolean, requireNativeAccounting?: boolean, requireExternalAccounting?: boolean, requireHrCashAdvances?: boolean, requireHrPayroll?: boolean, requireSalesVouchers?: boolean, requireRedeemablePoints?: boolean, requireKraDevice?: boolean, requirePlatformKra?: boolean, requirePlatformMpesa?: boolean, requirePlatformInvestors?: boolean, requireShopDebtors?: boolean, hideWhenRouteOnlyCustomers?: boolean, hideWhenCentrixPayments?: boolean, group?: string, reportKey?: string, requireLoadingListNav?: boolean, requireMobilePickingListNav?: boolean, requireMobileTripChartNav?: boolean, requireMobileFleetNav?: boolean, requireServiceSales?: boolean, requireHospitalityService?: string }} NavItem */
 
 /** @typedef {{ id: string, label?: string, icon?: string, module?: string | null, collapsible?: boolean, superAdminOnly?: boolean, variant?: "link", requireUserMobileChannel?: boolean, requireOrgMobileSales?: boolean, requireHospitalityIndustry?: boolean, items: NavItem[] }} NavSection */
 
@@ -277,6 +278,19 @@ const NAV_SECTION_DEFINITIONS = [
         module: "sales.backend",
         permission: P.sales.orders.view,
         requireWhatsappOrders: true,
+      },
+    ],
+  },
+  {
+    id: "service_laborers",
+    label: "Labourers",
+    icon: "👥",
+    items: [
+      {
+        href: "/sales/labourers",
+        label: "Labourers",
+        permission: "sales.create",
+        requireServiceSales: true,
       },
     ],
   },
@@ -1788,6 +1802,7 @@ export function isNavItemVisible(item, { isModuleEnabled, hasPermission, hasNavP
       checkPermission(P.intermediary_stock.intermediaries_card.edit)
     )
   ) return false;
+  if (item.requireServiceSales && !isServiceSalesEnabled(capabilities)) return false;
   if (item.requireReceiveBatchTracking && !isReceiveBatchTrackingEnabled(capabilities)) return false;
   if (item.requireMobileLoadingSheets && !shouldShowMobileLoadingSheets(capabilities)) return false;
   if (item.requireLoadingListNav && !shouldShowLoadingListNav(capabilities)) return false;

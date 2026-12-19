@@ -9,6 +9,18 @@ import {
 } from "@/lib/inventory-settings";
 
 describe("stock location settings", () => {
+  it("defaults inter-branch transfer acceptance off and round-trips the setting", () => {
+    const defaults = inventoryFormFromApi({ inventory: {} });
+    expect(defaults.branch_transfer_acceptance_enabled).toBe(false);
+    expect(inventoryPayloadFromForm(defaults).branch_transfer_acceptance_enabled).toBe(false);
+
+    const enabled = inventoryFormFromApi({
+      inventory: { branch_transfer_acceptance_enabled: true },
+    });
+    expect(enabled.branch_transfer_acceptance_enabled).toBe(true);
+    expect(inventoryPayloadFromForm(enabled).branch_transfer_acceptance_enabled).toBe(true);
+  });
+
   it("limits shop-only organizations to shop and aligns inventory defaults", () => {
     const settings = {
       allow_sell_from_shop: true,
