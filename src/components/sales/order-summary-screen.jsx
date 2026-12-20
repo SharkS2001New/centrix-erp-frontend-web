@@ -59,6 +59,7 @@ import {
   saleLineDisplayDiscountPerUnit,
   saleLineListRowAmount,
   saleLineQtyLabel,
+  isServiceSaleLine,
 } from "@/lib/sale-line-items";
 import { SaleLineProductName } from "@/components/sales/sale-line-product-name";
 import { SalePosPaymentPanel } from "@/components/sales/sale-pos-payment-panel";
@@ -299,6 +300,8 @@ function OrderSummaryItemsTable({
               {rows.map((line) => {
                 const category = productCategoryLabel(line, subById, catById);
                 const sku = line.product_code ?? line.product?.product_code ?? "—";
+                const isService = isServiceSaleLine(line);
+                const discount = saleLineDisplayDiscountPerUnit(line, uomById);
                 return (
                   <tr key={line.id ?? `${line.line_no}-${sku}`} className="border-b border-slate-100">
                     <td className="px-4 py-3">
@@ -319,20 +322,18 @@ function OrderSummaryItemsTable({
                     </td>
                     <td className="px-4 py-3 text-slate-600">{sku}</td>
                     <td className="px-4 py-3 text-right text-slate-700">
-                      {saleLineQtyLabel(line, uomById)}
+                      {isService ? "" : saleLineQtyLabel(line, uomById)}
                     </td>
                     <td className="px-4 py-3 text-right text-slate-700">
-                      {formatCustomerKes(saleLineSoldUnitPrice(line, uomById))}
+                      {isService ? "" : formatCustomerKes(saleLineSoldUnitPrice(line, uomById))}
                     </td>
                     {showDiscountColumn ? (
                       <td className="px-4 py-3 text-right text-slate-700">
-                        {saleLineDisplayDiscountPerUnit(line, uomById) > 0
-                          ? formatCustomerKes(saleLineDisplayDiscountPerUnit(line, uomById))
-                          : "—"}
+                        {isService ? "" : discount > 0 ? formatCustomerKes(discount) : "—"}
                       </td>
                     ) : null}
                     <td className="px-4 py-3 text-right font-medium text-slate-900">
-                      {formatCustomerKes(saleLineListRowAmount(line, uomById))}
+                      {isService ? "" : formatCustomerKes(saleLineListRowAmount(line, uomById))}
                     </td>
                   </tr>
                 );
@@ -801,6 +802,8 @@ export function OrderSummaryScreen({ saleId, backHref = "/sales/orders" }) {
         organizationName: capabilities?.profile_label ?? DEFAULT_PRINT_ORG_NAME,
         moduleSettings: capabilities?.module_settings,
         capabilities,
+        paymentMethods,
+        payments,
         customer,
         branch: branchName ? { name: branchName } : null,
         user,
@@ -818,7 +821,7 @@ export function OrderSummaryScreen({ saleId, backHref = "/sales/orders" }) {
       disposePrintWindow(printWindow);
       notifyError(e instanceof Error ? e.message : "Print failed");
     }
-  }, [sale, capabilities, organization, customer, branchName, uomById, user]);
+  }, [sale, capabilities, organization, paymentMethods, payments, customer, branchName, uomById, user]);
 
   const handlePrintProforma = useCallback(async () => {
     if (!sale) return;
@@ -835,6 +838,7 @@ export function OrderSummaryScreen({ saleId, backHref = "/sales/orders" }) {
         organizationName: capabilities?.profile_label ?? DEFAULT_PRINT_ORG_NAME,
         moduleSettings: capabilities?.module_settings,
         capabilities,
+        paymentMethods,
         customer,
         branch: branchName ? { name: branchName } : null,
         user,
@@ -852,7 +856,7 @@ export function OrderSummaryScreen({ saleId, backHref = "/sales/orders" }) {
       disposePrintWindow(printWindow);
       notifyError(e instanceof Error ? e.message : "Print failed");
     }
-  }, [sale, capabilities, organization, customer, branchName, uomById, user]);
+  }, [sale, capabilities, organization, paymentMethods, customer, branchName, uomById, user]);
 
   async function requestOrderCancellation() {
     if (!sale?.id) return;

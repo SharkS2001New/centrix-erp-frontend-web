@@ -6,6 +6,7 @@ import {
   saleLineProductLabel,
   saleLineQtyLabel,
   saleLineUom,
+  isServiceSaleLine,
 } from "@/lib/sale-line-items";
 import { buildReportOrgHeaderHtml, resolveReportBranding } from "@/lib/reports/report-branding";
 import { brandingWithDocumentLogo } from "@/lib/document-logo-settings";
@@ -341,6 +342,7 @@ export function buildSaleDocumentLineRows(
           : "";
       const uom = legacyPrint ? null : saleLineUom(line, uomById);
       const linePrintOptions = { legacyPrint, showFullPackageUomOnDocuments };
+      const isService = isServiceSaleLine(line);
 
       if (layout === "thermal") {
         const { unitPrice, discount, amount } = resolveSaleLinePrintColumns(line, {
@@ -353,48 +355,57 @@ export function buildSaleDocumentLineRows(
           uomById,
           linePrintOptions,
         );
-        const qtyCell = line?._mixture_summary
+        let qtyCell = "";
+        if (!isService) {
+          qtyCell = line?._mixture_summary
           ? line._mixture_amount_sale
             ? "Amount"
             : "1 mixture"
           : packageLabel
             ? `${escapeHtml(quantity)} ${escapeHtml(packageLabel)}`
             : escapeHtml(quantity);
+        }
 
         if (showDiscountColumn) {
           return `<tr>
           <td class="desc">${description}${serialHtml}${productCodeHtml}</td>
           <td class="qty">${qtyCell}</td>
-          <td class="price">${escapeHtml(formatThermalPrintUnitPrice(unitPrice))}</td>
-          <td class="disc">${escapeHtml(formatThermalPrintAmount(discount))}</td>
-          <td class="amount">${escapeHtml(formatThermalPrintAmount(amount))}</td>
+          <td class="price">${isService ? "" : escapeHtml(formatThermalPrintUnitPrice(unitPrice))}</td>
+          <td class="disc">${isService ? "" : escapeHtml(formatThermalPrintAmount(discount))}</td>
+          <td class="amount">${isService ? "" : escapeHtml(formatThermalPrintAmount(amount))}</td>
         </tr>`;
         }
 
         return `<tr>
           <td class="desc">${description}${serialHtml}${productCodeHtml}</td>
           <td class="qty">${qtyCell}</td>
-          <td class="price">${escapeHtml(formatThermalPrintUnitPrice(unitPrice))}</td>
-          <td class="amount">${escapeHtml(formatThermalPrintAmount(amount))}</td>
+          <td class="price">${isService ? "" : escapeHtml(formatThermalPrintUnitPrice(unitPrice))}</td>
+          <td class="amount">${isService ? "" : escapeHtml(formatThermalPrintAmount(amount))}</td>
         </tr>`;
       }
 
-      const qty = escapeHtml(
-        line?._mixture_summary || legacyPrint || uomById
-          ? saleLineQtyLabel(line, uomById, linePrintOptions)
-          : formatPrintAmount(line.quantity),
-      );
+      const qty = isService
+        ? ""
+        : escapeHtml(
+            line?._mixture_summary || legacyPrint || uomById
+              ? saleLineQtyLabel(line, uomById, linePrintOptions)
+              : formatPrintAmount(line.quantity),
+          );
       // Always derive from sold amount (markups included) — never bare catalog selling_price.
       const unitPrice = escapeHtml(
-        formatPrintAmount(
-          resolveSaleLinePrintColumns(line, { uom, legacyPrint, cashRound }).unitPrice,
-        ),
+        isService
+          ? ""
+          : formatPrintAmount(
+              resolveSaleLinePrintColumns(line, { uom, legacyPrint, cashRound }).unitPrice,
+            ),
       );
-      const discount = escapeHtml(formatPrintAmount(line.discount_given ?? 0));
+      const discount = isService ? "" : escapeHtml(formatPrintAmount(line.discount_given ?? 0));
       const amount = escapeHtml(
-        formatPrintAmount(
-          resolveSaleLinePrintColumns(line, { uom, legacyPrint, cashRound }).amount,
-        ),
+        isService
+          ? ""
+          : formatPrintAmount(
+              resolveSaleLinePrintColumns(line, { uom, legacyPrint, cashRound }).amount,
+            ),
       );
 
       if (showDiscountColumn) {

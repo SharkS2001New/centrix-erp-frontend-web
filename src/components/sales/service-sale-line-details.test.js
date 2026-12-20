@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   OrderInlineItems,
+  OrderLineItemsTable,
   ServiceSaleLineDetails,
 } from "@/components/sales/sales-orders-shared";
 
@@ -50,6 +51,32 @@ describe("ServiceSaleLineDetails", () => {
     expect(markup).toContain("Amina");
     expect(markup).toContain("Hair oil");
     expect(markup).toContain("25");
+    expect(markup).not.toContain("KES 500");
+    expect(markup).toMatch(/<td class="px-4 py-2\.5 text-center text-slate-700"><\/td>/);
+    expect(markup).toMatch(/<td class="px-4 py-2\.5 text-right font-medium text-slate-900"><\/td>/);
+  });
+
+  it("hides service quantity and amount in the order detail line table", () => {
+    const markup = renderToStaticMarkup(
+      createElement(OrderLineItemsTable, {
+        items: [
+          {
+            id: 2,
+            product_code: "SERVICE-02",
+            product_name: "Spa package",
+            is_service: true,
+            quantity: 2,
+            unit_price: 750,
+            amount: 1500,
+          },
+        ],
+        uomById: new Map(),
+      }),
+    );
+
+    expect(markup).toContain("Spa package");
+    expect(markup).not.toContain("KES 750");
+    expect(markup).not.toContain("KES 1,500");
   });
 
   it("does not show service details for an ordinary product line", () => {

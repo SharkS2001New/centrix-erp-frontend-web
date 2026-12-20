@@ -144,6 +144,29 @@ describe("buildSaleDocumentLineRows mixtures", () => {
     expect(rows).toContain("IMEI: 123456789012345");
     expect(rows).toContain("IMEI 2: 987654321098765");
   });
+
+  it("omits service quantity and price columns while retaining its description", () => {
+    const line = {
+      product_code: "SPA-01",
+      product_name: "Full body massage",
+      is_service: true,
+      quantity: 3,
+      selling_price: 450,
+      amount: 1350,
+    };
+
+    const thermalRows = buildSaleDocumentLineRows([line]);
+    const a4Rows = buildSaleDocumentLineRows([line], { layout: "a4" });
+
+    expect(thermalRows).toMatch(
+      /<td class="desc">Full body massage<\/td>\s*<td class="qty"><\/td>\s*<td class="price"><\/td>\s*<td class="amount"><\/td>/,
+    );
+    expect(a4Rows).toMatch(
+      /<td>Full body massage<\/td>\s*<td class="num"><\/td>\s*<td class="num"><\/td>\s*<td class="num"><\/td>/,
+    );
+    expect(thermalRows).not.toContain(">3</td>");
+    expect(thermalRows).not.toContain(">450</td>");
+  });
 });
 
 describe("buildPreviousOrderEditPrintSale bag lines", () => {

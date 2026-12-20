@@ -24,6 +24,7 @@ import {
   saleLineDisplayDiscountPerUnit,
   saleLineListRowAmount,
   saleLineQtyLabel,
+  isServiceSaleLine,
 } from "@/lib/sale-line-items";
 import { SaleLineProductName } from "@/components/sales/sale-line-product-name";
 import {
@@ -379,7 +380,6 @@ export function OrderExpandIcon() {
 }
 
 export function ServiceSaleLineDetails({ line }) {
-  const serviceFlag = line?.is_service ?? line?.product?.is_service;
   const expenses = Array.isArray(line?.service_expenses)
     ? line.service_expenses.filter(
         (expense) =>
@@ -391,15 +391,8 @@ export function ServiceSaleLineDetails({ line }) {
   const laborerName = String(line?.service_laborer_name ?? "").trim();
   const inventoryCost = Number(line?.service_inventory_cost ?? 0);
   const expenseTotal = Number(line?.service_expense_total ?? 0);
-  const hasServiceMetadata =
-    laborerName ||
-    expenses.length > 0 ||
-    inventoryCost > 0 ||
-    expenseTotal > 0;
-  const isService =
-    serviceFlag === true || serviceFlag === 1 || serviceFlag === "1";
 
-  if (!isService && !hasServiceMetadata) return null;
+  if (!isServiceSaleLine(line)) return null;
 
   return (
     <div className="mt-1 space-y-0.5 text-xs text-slate-500">
@@ -452,38 +445,41 @@ export function OrderInlineItems({ items, loading, uomById, legacyPrint = false,
         </tr>
       </thead>
       <tbody>
-        {displayItems.map((line) => (
-          <tr
-            key={line.id ?? `${line.product_code}-${line.line_no}`}
-            className="border-b border-slate-100 last:border-b-0"
-          >
-            <td className="px-4 py-2.5 text-slate-800">
-              <SaleLineProductName line={line} />
-              <ServiceSaleLineDetails line={line} />
-              {line.on_wholesale_retail ? (
-                <span className="ml-1.5 rounded bg-violet-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-violet-800">
-                  Retail
-                </span>
-              ) : null}
-            </td>
-            <td className="px-4 py-2.5 text-center text-slate-700">
-              {saleLineQtyLabel(line, uomById, { legacyPrint })}
-            </td>
-            <td className="px-4 py-2.5 text-right text-slate-700">
-              {formatSaleKes(saleLineSoldUnitPrice(line, uomById))}
-            </td>
-            {showDiscountColumn ? (
-              <td className="px-4 py-2.5 text-right text-slate-700">
-                {saleLineDisplayDiscountPerUnit(line, uomById) > 0
-                  ? formatSaleKes(saleLineDisplayDiscountPerUnit(line, uomById))
-                  : "—"}
+        {displayItems.map((line) => {
+          const isService = isServiceSaleLine(line);
+          const discount = saleLineDisplayDiscountPerUnit(line, uomById);
+
+          return (
+            <tr
+              key={line.id ?? `${line.product_code}-${line.line_no}`}
+              className="border-b border-slate-100 last:border-b-0"
+            >
+              <td className="px-4 py-2.5 text-slate-800">
+                <SaleLineProductName line={line} />
+                <ServiceSaleLineDetails line={line} />
+                {line.on_wholesale_retail ? (
+                  <span className="ml-1.5 rounded bg-violet-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-violet-800">
+                    Retail
+                  </span>
+                ) : null}
               </td>
-            ) : null}
-            <td className="px-4 py-2.5 text-right font-medium text-slate-900">
-              {formatSaleKes(saleLineListRowAmount(line, uomById, { legacyPrint }))}
-            </td>
-          </tr>
-        ))}
+              <td className="px-4 py-2.5 text-center text-slate-700">
+                {isService ? "" : saleLineQtyLabel(line, uomById, { legacyPrint })}
+              </td>
+              <td className="px-4 py-2.5 text-right text-slate-700">
+                {isService ? "" : formatSaleKes(saleLineSoldUnitPrice(line, uomById))}
+              </td>
+              {showDiscountColumn ? (
+                <td className="px-4 py-2.5 text-right text-slate-700">
+                  {isService ? "" : discount > 0 ? formatSaleKes(discount) : "—"}
+                </td>
+              ) : null}
+              <td className="px-4 py-2.5 text-right font-medium text-slate-900">
+                {isService ? "" : formatSaleKes(saleLineListRowAmount(line, uomById, { legacyPrint }))}
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
@@ -1743,35 +1739,38 @@ export function OrderLineItemsTable({ items, uomById, legacyPrint = false, showD
               </tr>
             </thead>
             <tbody>
-              {rows.map((line) => (
-                <tr key={line.id ?? `${line.line_no}-${line.product_code}`} className="border-b border-slate-100">
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-slate-900">
-                      <SaleLineProductName line={line} />
-                    </p>
-                    <ServiceSaleLineDetails line={line} />
-                    {line.product_code ? (
-                      <p className="mt-0.5 text-xs text-slate-500">{line.product_code}</p>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-3 text-right text-slate-700">
-                    {saleLineQtyLabel(line, uomById, { legacyPrint })}
-                  </td>
-                  <td className="px-4 py-3 text-right text-slate-700">
-                    {formatCustomerKes(saleLineSoldUnitPrice(line, uomById))}
-                  </td>
-                  {showDiscountColumn ? (
-                    <td className="px-4 py-3 text-right text-slate-700">
-                      {saleLineDisplayDiscountPerUnit(line, uomById) > 0
-                        ? formatCustomerKes(saleLineDisplayDiscountPerUnit(line, uomById))
-                        : "—"}
+              {rows.map((line) => {
+                const isService = isServiceSaleLine(line);
+                const discount = saleLineDisplayDiscountPerUnit(line, uomById);
+
+                return (
+                  <tr key={line.id ?? `${line.line_no}-${line.product_code}`} className="border-b border-slate-100">
+                    <td className="px-4 py-3">
+                      <p className="font-medium text-slate-900">
+                        <SaleLineProductName line={line} />
+                      </p>
+                      <ServiceSaleLineDetails line={line} />
+                      {line.product_code ? (
+                        <p className="mt-0.5 text-xs text-slate-500">{line.product_code}</p>
+                      ) : null}
                     </td>
-                  ) : null}
-                  <td className="px-4 py-3 text-right font-medium text-slate-900">
-                    {formatCustomerKes(saleLineListRowAmount(line, uomById, { legacyPrint }))}
-                  </td>
-                </tr>
-              ))}
+                    <td className="px-4 py-3 text-right text-slate-700">
+                      {isService ? "" : saleLineQtyLabel(line, uomById, { legacyPrint })}
+                    </td>
+                    <td className="px-4 py-3 text-right text-slate-700">
+                      {isService ? "" : formatCustomerKes(saleLineSoldUnitPrice(line, uomById))}
+                    </td>
+                    {showDiscountColumn ? (
+                      <td className="px-4 py-3 text-right text-slate-700">
+                        {isService ? "" : discount > 0 ? formatCustomerKes(discount) : "—"}
+                      </td>
+                    ) : null}
+                    <td className="px-4 py-3 text-right font-medium text-slate-900">
+                      {isService ? "" : formatCustomerKes(saleLineListRowAmount(line, uomById, { legacyPrint }))}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -41,31 +41,99 @@ import { combineIdenticalSaleItemsForPrint } from "@/lib/sale-receipt-line-combi
 import { resolveSaleReceiptChangeGiven, resolveSaleReceiptTopupAmount } from "@/lib/checkout-payment-splits";
 import { orgDocumentTemplateCss } from "@/lib/document-print-templates";
 import { resolveEnablePosCashRounding } from "@/lib/sales-settings";
+import { listActiveOrgPaymentMethods } from "@/lib/org-payment-methods";
+
+function normalizePaymentCode(value) {
+  return String(value ?? "").trim().toUpperCase();
+}
+
+function paymentMethodDetails(row) {
+  const method = row?.payment_method ?? row?.paymentMethod ?? null;
+  const methodCode = normalizePaymentCode(
+    method?.method_code ?? row?.method_code ?? row?.payment_method_code,
+  );
+  const methodName = String(
+    method?.method_name ?? method?.name ?? row?.payment_method_name ?? "",
+  ).trim();
+  const methodId = method?.id ?? row?.payment_method_id ?? row?.paymentMethodId ?? null;
+  return {
+    code: methodCode,
+    label: methodName || methodCode || (methodId != null ? `Payment ${methodId}` : "Payment"),
+    id: methodId == null ? null : String(methodId),
+  };
+}
+
+function tenderKind(code) {
+  const value = normalizePaymentCode(code);
+  if (value.includes("CASH")) return "cash";
+  if (value.includes("MPESA") || value.includes("M-PESA") || value.includes("AIRTEL")) {
+    return "mpesa";
+  }
+  if (value.includes("EQUITY")) return "equity";
+  if (value.includes("KCB")) return "kcb";
+  if (value.includes("VOUCHER")) return "voucher";
+  if (value.includes("POINT")) return "points";
+  if (value.includes("CREDIT")) return "credit";
+  return value ? "custom" : null;
+}
 
 function tendersFromSalePayments(sale) {
   const payments = Array.isArray(sale?.payments) ? sale.payments : [];
-  const totals = { cash: 0, mpesa: 0, equity: 0, kcb: 0 };
+  const totals = { cash: 0, mpesa: 0, equity: 0, kcb: 0, voucher: 0, points: 0 };
+  const customAmounts = new Map();
   for (const row of payments) {
-    const code = String(
-      row?.payment_method?.method_code ??
-        row?.paymentMethod?.method_code ??
-        row?.method_code ??
-        "",
-    )
-      .trim()
-      .toUpperCase();
     const amount = Number(row?.amount ?? 0);
-    if (!(amount > 0) || !code) continue;
-    if (code.includes("CASH")) totals.cash += amount;
-    else if (code.includes("MPESA") || code.includes("AIRTEL")) totals.mpesa += amount;
-    else if (code.includes("EQUITY")) totals.equity += amount;
-    else if (code.includes("KCB")) totals.kcb += amount;
+    if (!(amount > 0)) continue;
+
+    const method = paymentMethodDetails(row);
+    const kind = tenderKind(method.code || method.label);
+    if (kind && Object.prototype.hasOwnProperty.call(totals, kind)) {
+      totals[kind] += amount;
+    } else if (kind === "custom") {
+      const key = method.id ? `id:${method.id}` : `code:${method.code || method.label.toUpperCase()}`;
+      const existing = customAmounts.get(key);
+      customAmounts.set(key, {
+        ...method,
+        value: roundMoney((existing?.value ?? 0) + amount),
+      });
+    }
   }
-  return totals;
+  return { ...totals, customAmounts: [...customAmounts.values()] };
 }
 
 function roundMoney(value) {
   return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+function primaryTenderAmounts(sale, amount) {
+  const method = paymentMethodDetails({
+    payment_method: sale?.payment_method,
+    payment_method_id: sale?.payment_method_id,
+    payment_method_code: sale?.payment_method_code ?? "CASH",
+    payment_method_name: sale?.payment_method_name,
+  });
+  const kind = tenderKind(method.code);
+  const result = {
+    cashAmount: 0,
+    mpesaAmount: 0,
+    equityAmount: 0,
+    kcbAmount: 0,
+    voucherAmount: 0,
+    pointsAmount: 0,
+    customAmounts: [],
+  };
+
+  if (kind === "cash") result.cashAmount = amount;
+  else if (kind === "mpesa") result.mpesaAmount = amount;
+  else if (kind === "equity") result.equityAmount = amount;
+  else if (kind === "kcb") result.kcbAmount = amount;
+  else if (kind === "voucher") result.voucherAmount = amount;
+  else if (kind === "points") result.pointsAmount = amount;
+  else if (kind === "custom") {
+    result.customAmounts.push({ ...method, value: amount });
+  }
+
+  return result;
 }
 
 /**
@@ -92,8 +160,15 @@ export function resolveSaleReceiptTenders(sale, orderTotal) {
     kcbAmount = fromPayments.kcb;
   }
 
-  let voucherAmount = Math.max(0, roundMoney(sale?.voucher_payment_amount ?? 0));
-  let pointsAmount = Math.max(0, roundMoney(sale?.points_payment_amount ?? 0));
+  let voucherAmount = Math.max(
+    0,
+    roundMoney(sale?.voucher_payment_amount ?? 0) || fromPayments.voucher,
+  );
+  let pointsAmount = Math.max(
+    0,
+    roundMoney(sale?.points_payment_amount ?? 0) || fromPayments.points,
+  );
+  let customAmounts = fromPayments.customAmounts;
 
   // Fully unpaid: ignore stale cash/mpesa columns and never invent a full-bill tender.
   if (amountPaid <= 0.009) {
@@ -104,6 +179,7 @@ export function resolveSaleReceiptTenders(sale, orderTotal) {
       kcbAmount: 0,
       voucherAmount: 0,
       pointsAmount: 0,
+      customAmounts: [],
       amountPaid: 0,
       tenderPaid: 0,
       balanceDue: Math.max(0, total),
@@ -111,7 +187,13 @@ export function resolveSaleReceiptTenders(sale, orderTotal) {
   }
 
   let tenderPaid = roundMoney(
-    cashAmount + mpesaAmount + equityAmount + kcbAmount + voucherAmount + pointsAmount,
+    cashAmount +
+      mpesaAmount +
+      equityAmount +
+      kcbAmount +
+      voucherAmount +
+      pointsAmount +
+      customAmounts.reduce((sum, method) => sum + method.value, 0),
   );
 
   // Columns empty but amount_paid is set — only attribute to a method when payment
@@ -129,20 +211,20 @@ export function resolveSaleReceiptTenders(sale, orderTotal) {
         kcbAmount: 0,
         voucherAmount: 0,
         pointsAmount: 0,
+        customAmounts: [],
         amountPaid: 0,
         tenderPaid: 0,
         balanceDue: Math.max(0, total),
       };
     }
-    const code = String(sale?.payment_method_code ?? "CASH").toUpperCase();
-    if (code.includes("MPESA") || code.includes("AIRTEL")) mpesaAmount = amountPaid;
-    else if (code.includes("EQUITY")) equityAmount = amountPaid;
-    else if (code.includes("KCB")) kcbAmount = amountPaid;
-    else if (code.includes("CREDIT")) {
-      /* credit balance is shown separately */
-    } else if (code.includes("VOUCHER")) voucherAmount = amountPaid;
-    else if (code.includes("POINT")) pointsAmount = amountPaid;
-    else cashAmount = amountPaid;
+    const fallback = primaryTenderAmounts(sale, amountPaid);
+    cashAmount = fallback.cashAmount;
+    mpesaAmount = fallback.mpesaAmount;
+    equityAmount = fallback.equityAmount;
+    kcbAmount = fallback.kcbAmount;
+    voucherAmount = fallback.voucherAmount;
+    pointsAmount = fallback.pointsAmount;
+    customAmounts = fallback.customAmounts;
     tenderPaid = amountPaid;
   } else if (tenderPaid > amountPaid + 0.02) {
     // Cashier may have tendered more than the bill (change). Keep those method amounts
@@ -171,11 +253,14 @@ export function resolveSaleReceiptTenders(sale, orderTotal) {
       kcbAmount = 0;
       voucherAmount = 0;
       pointsAmount = 0;
-      const code = String(sale?.payment_method_code ?? "CASH").toUpperCase();
-      if (code.includes("MPESA") || code.includes("AIRTEL")) mpesaAmount = amountPaid;
-      else if (code.includes("EQUITY")) equityAmount = amountPaid;
-      else if (code.includes("KCB")) kcbAmount = amountPaid;
-      else if (!code.includes("CREDIT")) cashAmount = amountPaid;
+      const fallback = primaryTenderAmounts(sale, amountPaid);
+      cashAmount = fallback.cashAmount;
+      mpesaAmount = fallback.mpesaAmount;
+      equityAmount = fallback.equityAmount;
+      kcbAmount = fallback.kcbAmount;
+      voucherAmount = fallback.voucherAmount;
+      pointsAmount = fallback.pointsAmount;
+      customAmounts = fallback.customAmounts;
       tenderPaid = amountPaid;
     }
   }
@@ -187,47 +272,113 @@ export function resolveSaleReceiptTenders(sale, orderTotal) {
     kcbAmount,
     voucherAmount,
     pointsAmount,
+    customAmounts,
     amountPaid,
     tenderPaid,
     balanceDue: Math.max(0, roundMoney(total - amountPaid)),
   };
 }
 
-export function buildUsedPaymentRows(sale, orderTotal, { showAllMethods = false } = {}) {
-  const tenders = resolveSaleReceiptTenders(sale, orderTotal);
-  const {
-    cashAmount,
-    mpesaAmount,
-    equityAmount,
-    kcbAmount,
-    voucherAmount,
-    pointsAmount,
-    balanceDue,
-  } = tenders;
+function actualTenderRows(tenders) {
   const rows = [];
+  const knownMethods = [
+    ["cash", "Cash", tenders.cashAmount],
+    ["mpesa", "M-Pesa", tenders.mpesaAmount],
+    ["kcb", "KCB", tenders.kcbAmount],
+    ["equity", "Equity", tenders.equityAmount],
+    ["voucher", "Voucher", tenders.voucherAmount],
+    ["points", "Points", tenders.pointsAmount],
+  ];
 
-  if (showAllMethods) {
-    // Always print Cash, M-Pesa, Equity, KCB rows so the cashier can see which methods
-    // were and were not used at a glance. Voucher/Points only shown when used.
-    rows.push({ label: "Cash", value: cashAmount });
-    rows.push({ label: "M-Pesa", value: mpesaAmount });
-    rows.push({ label: "Equity", value: equityAmount });
-    rows.push({ label: "KCB", value: kcbAmount });
-  } else {
-    if (cashAmount > 0) rows.push({ label: "Cash", value: cashAmount });
-    if (mpesaAmount > 0) rows.push({ label: "M-Pesa", value: mpesaAmount });
-    if (kcbAmount > 0) rows.push({ label: "KCB", value: kcbAmount });
-    if (equityAmount > 0) rows.push({ label: "Equity", value: equityAmount });
+  for (const [kind, label, value] of knownMethods) {
+    if (value > 0) rows.push({ key: kind, label, value });
+  }
+  for (const method of tenders.customAmounts) {
+    if (method.value > 0) {
+      rows.push({
+        key: method.id ? `id:${method.id}` : `code:${method.code || method.label.toUpperCase()}`,
+        code: method.code,
+        id: method.id,
+        label: method.label,
+        value: method.value,
+      });
+    }
   }
 
-  if (voucherAmount > 0) rows.push({ label: "Voucher", value: voucherAmount });
-  if (pointsAmount > 0) rows.push({ label: "Points", value: pointsAmount });
+  return rows;
+}
 
-  if (sale?.is_credit_sale && balanceDue > 0.0001) {
-    rows.push({ label: "Credit", value: balanceDue });
-  } else if (balanceDue > 0.0001) {
+function configuredMethodValue(method, tenders) {
+  const code = normalizePaymentCode(method?.method_code);
+  const kind = tenderKind(code);
+  if (kind === "cash") return tenders.cashAmount;
+  if (kind === "mpesa") return tenders.mpesaAmount;
+  if (kind === "equity") return tenders.equityAmount;
+  if (kind === "kcb") return tenders.kcbAmount;
+  if (kind === "voucher") return tenders.voucherAmount;
+  if (kind === "points") return tenders.pointsAmount;
+
+  const id = method?.id == null ? null : String(method.id);
+  const label = String(method?.method_name ?? method?.name ?? method?.method_code ?? "").trim();
+  const matched = tenders.customAmounts.find(
+    (payment) =>
+      (id != null && payment.id === id) ||
+      (code && payment.code === code) ||
+      (label && payment.label.toUpperCase() === label.toUpperCase()),
+  );
+  return matched?.value ?? 0;
+}
+
+function configuredMethodMatchesTender(method, tender) {
+  const code = normalizePaymentCode(method?.method_code);
+  const kind = tenderKind(code);
+  if (kind && kind !== "custom") return tender.key === kind;
+
+  const id = method?.id == null ? null : String(method.id);
+  const label = String(method?.method_name ?? method?.name ?? method?.method_code ?? "").trim();
+  return (
+    (id != null && tender.id === id) ||
+    (code && tender.code === code) ||
+    (label && tender.label.toUpperCase() === label.toUpperCase())
+  );
+}
+
+export function buildUsedPaymentRows(
+  sale,
+  orderTotal,
+  { showAllMethods = false, paymentMethods = null } = {},
+) {
+  const tenders = resolveSaleReceiptTenders(sale, orderTotal);
+  const usedRows = actualTenderRows(tenders);
+  let rows = usedRows;
+
+  if (showAllMethods) {
+    const configuredMethods = listActiveOrgPaymentMethods(paymentMethods);
+    if (configuredMethods.length) {
+      rows = configuredMethods.map((method) => ({
+        key: tenderKind(method.method_code) || `code:${normalizePaymentCode(method.method_code)}`,
+        label: String(method.method_name ?? method.name ?? method.method_code ?? "").trim(),
+        value: configuredMethodValue(method, tenders),
+      }));
+
+      for (const used of usedRows) {
+        if (
+          used.value > 0 &&
+          !configuredMethods.some((method) => configuredMethodMatchesTender(method, used))
+        ) {
+          rows.push(used);
+        }
+      }
+    }
+  }
+
+  rows = rows.map(({ label, value }) => ({ label, value }));
+
+  if (sale?.is_credit_sale && tenders.balanceDue > 0.0001) {
+    rows.push({ label: "Credit", value: tenders.balanceDue });
+  } else if (tenders.balanceDue > 0.0001) {
     // Unpaid / partial mobile & till receipts — always surface the outstanding balance.
-    rows.push({ label: "Balance due", value: balanceDue });
+    rows.push({ label: "Balance due", value: tenders.balanceDue });
   }
 
   return rows;
@@ -333,6 +484,7 @@ export function buildSaleReceiptHtml(
     preparedBy = null,
     user = null,
     organization = null,
+    paymentMethods = null,
     cashRound = null,
   } = {},
 ) {
@@ -539,7 +691,10 @@ export function buildSaleReceiptHtml(
   const showAllPaymentMethods =
     (salesSettings?.receipt_print_show_all_payment_methods ??
       salesSettings?.receipt_show_all_payment_methods) !== false;
-  const usedPaymentRows = buildUsedPaymentRows(sale, orderTotal, { showAllMethods: showAllPaymentMethods });
+  const usedPaymentRows = buildUsedPaymentRows(sale, orderTotal, {
+    showAllMethods: showAllPaymentMethods,
+    paymentMethods,
+  });
   const paymentDetailsHtml = showReceiptPaymentSection
     ? [
         ...usedPaymentRows.map((entry) => paymentDetailRow(entry.label, entry.value)),

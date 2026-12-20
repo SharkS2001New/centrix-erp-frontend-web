@@ -104,7 +104,12 @@ describe("sale receipt payment rows", () => {
     expect(tenders.amountPaid).toBe(0);
     expect(tenders.balanceDue).toBe(22535);
 
-    const rows = buildUsedPaymentRows(unpaidMobileSale, 22535, { showAllMethods: true });
+    const rows = buildUsedPaymentRows(unpaidMobileSale, 22535, {
+      showAllMethods: true,
+      paymentMethods: [
+        { id: 1, method_code: "CASH", method_name: "Cash", is_active: true },
+      ],
+    });
     expect(rows.find((r) => r.label === "Cash")?.value).toBe(0);
     expect(rows.find((r) => r.label === "Balance due")?.value).toBe(22535);
   });
@@ -142,7 +147,12 @@ describe("sale receipt payment rows", () => {
     expect(tenders.amountPaid).toBe(0);
     expect(tenders.balanceDue).toBe(15705);
 
-    const rows = buildUsedPaymentRows(sale, 15705, { showAllMethods: true });
+    const rows = buildUsedPaymentRows(sale, 15705, {
+      showAllMethods: true,
+      paymentMethods: [
+        { id: 1, method_code: "CASH", method_name: "Cash", is_active: true },
+      ],
+    });
     expect(rows.find((r) => r.label === "Cash")?.value).toBe(0);
     expect(rows.find((r) => r.label === "Balance due")?.value).toBe(15705);
   });
@@ -156,10 +166,59 @@ describe("sale receipt payment rows", () => {
         cash: 15880,
       },
       22535,
-      { showAllMethods: true },
+      {
+        showAllMethods: true,
+        paymentMethods: [
+          { id: 1, method_code: "CASH", method_name: "Cash", is_active: true },
+        ],
+      },
     );
     expect(rows.find((r) => r.label === "Cash")?.value).toBe(15880);
     expect(rows.find((r) => r.label === "Balance due")?.value).toBe(6655);
+  });
+
+  it("uses only the organization's configured methods and preserves custom tender labels", () => {
+    const sale = {
+      order_total: 750,
+      amount_paid: 750,
+      payment_method_code: "KOPOKOPO",
+      payment_method_id: 42,
+      cash: 0,
+      mpesa_amount: 0,
+      equity_amount: 0,
+      kcb_amount: 0,
+      payments: [
+        {
+          amount: 750,
+          payment_method_id: 42,
+          payment_method: {
+            id: 42,
+            method_code: "KOPOKOPO",
+            method_name: "KopoKopo",
+          },
+        },
+      ],
+    };
+    const paymentMethods = [
+      { id: 1, method_code: "CASH", method_name: "Cash", is_active: true },
+      { id: 42, method_code: "KOPOKOPO", method_name: "KopoKopo", is_active: true },
+    ];
+
+    const rows = buildUsedPaymentRows(sale, 750, {
+      showAllMethods: true,
+      paymentMethods,
+    });
+    const html = buildSaleReceiptHtml(sale, { paymentMethods });
+
+    expect(rows).toEqual([
+      { label: "Cash", value: 0 },
+      { label: "KopoKopo", value: 750 },
+    ]);
+    expect(html).toContain("KopoKopo");
+    expect(html).not.toContain("Equity");
+    expect(html).not.toContain("M-Pesa");
+    expect(html).not.toContain("KCB");
+    expect(resolveSaleReceiptTenders(sale, 750).balanceDue).toBe(0);
   });
 
   it("shows Credit instead of Balance due for credit sales", () => {
@@ -181,6 +240,9 @@ describe("sale receipt payment rows", () => {
       seller: { name: "GRACIOUS SHOP MCHANGA" },
       branding: { showHeader: false, display: "name", organizationName: "GRACIOUS SHOP MCHANGA" },
       salesSettings: { receipt_show_all_payment_methods: true },
+      paymentMethods: [
+        { id: 1, method_code: "CASH", method_name: "Cash", is_active: true },
+      ],
     });
     expect(html).toContain("Balance due");
     expect(html).toMatch(/Cash[\s\S]*?>0</);

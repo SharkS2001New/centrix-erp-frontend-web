@@ -34,6 +34,7 @@ import { printSaleInvoice } from "@/components/sales/sale-invoice-print";
 import { buildSaleReceiptHtml } from "@/components/sales/sale-receipt-print";
 import { disposePrintWindow } from "@/lib/open-print-window";
 import { dispatchPrintJob, printSecondCopyIfConfigured, shouldUsePrintAgentForDocument } from "@/lib/print-dispatch";
+import { filterPaymentMethodsForOrg } from "@/lib/org-payment-methods";
 
 function ensureBatchPrintCache(cache = null) {
   // Mutate the same object so session/batch caches keep warm promises across prints.
@@ -42,6 +43,7 @@ function ensureBatchPrintCache(cache = null) {
     if (cache.customerByNum == null) cache.customerByNum = new Map();
     if (cache.routeById == null) cache.routeById = new Map();
     if (cache.userNameById == null) cache.userNameById = new Map();
+    if (cache.paymentMethodsByBranch == null) cache.paymentMethodsByBranch = new Map();
     if (!("moduleSettingsPromise" in cache)) cache.moduleSettingsPromise = null;
     if (!("organizationPromise" in cache)) cache.organizationPromise = null;
     if (!("logoDataUrlPromise" in cache)) cache.logoDataUrlPromise = null;
@@ -55,6 +57,7 @@ function ensureBatchPrintCache(cache = null) {
     customerByNum: new Map(),
     routeById: new Map(),
     userNameById: new Map(),
+    paymentMethodsByBranch: new Map(),
   };
 }
 
@@ -76,6 +79,30 @@ function getOrCreateCachedPromise(map, key, factory) {
     .catch(() => null);
   map.set(key, promise);
   return promise;
+}
+
+async function getOrCreateCachedPromiseOrThrow(map, key, factory) {
+  if (map.has(key)) return map.get(key);
+  const promise = Promise.resolve().then(factory);
+  map.set(key, promise);
+  try {
+    return await promise;
+  } catch (error) {
+    map.delete(key);
+    throw error;
+  }
+}
+
+async function fetchPaymentMethodsForPrint(branchId) {
+  const response = await apiRequest("/payment-methods", {
+    searchParams: {
+      per_page: 50,
+      ...(branchId != null ? { branch_id: branchId } : {}),
+    },
+    loading: false,
+    reportIssues: false,
+  });
+  return Array.isArray(response?.data) ? response.data : [];
 }
 
 function isOfflineSalePrint(sale, options = {}) {
@@ -315,6 +342,9 @@ export async function printSaleOrder(sale, options = {}) {
     printCache.moduleSettingsPromise = null;
     printCache.organizationPromise = null;
     printCache.logoDataUrlPromise = null;
+    if (!Array.isArray(options.paymentMethods) || options.paymentMethods.length === 0) {
+      printCache.paymentMethodsByBranch.clear();
+    }
     clearPrintModuleSettingsCache();
     printOptions = { ...options, printCache };
   }
@@ -409,11 +439,15 @@ export async function prepareSaleOrderPrintJob(sale, options = {}) {
       skipSaleRefresh ? sale : await ensureSaleForPrint(sale),
       sale,
     );
+    const saleWithPayments =
+      Array.isArray(options.payments) && options.payments.length > 0
+      ? { ...loadedSale, payments: options.payments }
+      : loadedSale;
 
     // Explicit print is never blocked by stock / workflow can_print_invoice flags.
     // (POS checkout still passes skipStockPrintGate for the fast path.)
 
-    const saleForPrint = enrichSaleLinesForQtyPrint(loadedSale, {
+    const saleForPrint = enrichSaleLinesForQtyPrint(saleWithPayments, {
       productByCode: options.productByCode ?? null,
       uomById: options.uomById ?? null,
     });
@@ -427,6 +461,29 @@ export async function prepareSaleOrderPrintJob(sale, options = {}) {
     const copies = Math.max(1, Number(options.copies ?? sales.receipt_copies ?? 1) || 1);
 
     const skipNetworkLookups = offlineSale || isOfflineSalePrint(saleForPrint, options);
+    let paymentMethods = null;
+    const showAllPaymentMethods =
+      (sales.receipt_print_show_all_payment_methods ??
+        sales.receipt_show_all_payment_methods) !== false;
+    if (documentType === "receipt" && showAllPaymentMethods) {
+      const branchId =
+        saleForPrint.branch_id == null ? null : Number(saleForPrint.branch_id);
+      const rawPaymentMethods = Array.isArray(options.paymentMethods) &&
+        options.paymentMethods.length > 0
+        ? options.paymentMethods
+        : skipNetworkLookups
+          ? options.paymentMethods ?? []
+          : await getOrCreateCachedPromiseOrThrow(
+              batchCache.paymentMethodsByBranch,
+              branchId == null ? "organization" : String(branchId),
+              () => fetchPaymentMethodsForPrint(branchId),
+            );
+      paymentMethods = filterPaymentMethodsForOrg(rawPaymentMethods, moduleSettings, {
+        capabilities: options.capabilities,
+        checkoutContext: "order_payment",
+        branchId,
+      });
+    }
 
     const fetchedOrganization =
       offlinePendingSale
@@ -595,6 +652,7 @@ export async function prepareSaleOrderPrintJob(sale, options = {}) {
       organization,
       printedBy,
       generalSettings: general,
+      paymentMethods,
       productDiscountsEnabled: Boolean(
         sales.effective_allow_discounts ||
           sales.allow_discounts ||

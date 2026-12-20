@@ -29,6 +29,28 @@ export function saleLineUom(line, uomById) {
   return line?.product?.unit ?? line?.product?.uom ?? line?.unit ?? null;
 }
 
+export function isServiceSaleLine(line) {
+  const serviceFlag = line?.is_service ?? line?.product?.is_service;
+  const flaggedService =
+    serviceFlag === true || serviceFlag === 1 || serviceFlag === "1";
+  const hasExpenses =
+    Array.isArray(line?.service_expenses) &&
+    line.service_expenses.some(
+      (expense) =>
+        expense &&
+        typeof expense.description === "string" &&
+        expense.description.trim(),
+    );
+
+  return (
+    flaggedService ||
+    Boolean(String(line?.service_laborer_name ?? "").trim()) ||
+    hasExpenses ||
+    Number(line?.service_inventory_cost ?? 0) > 0 ||
+    Number(line?.service_expense_total ?? 0) > 0
+  );
+}
+
 /**
  * Attach product.unit (conversion factor + pack labels) so receipts can show
  * "1 bag" instead of raw base qty "25 bag" when 1 bag = 25 kg.
