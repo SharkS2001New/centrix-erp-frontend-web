@@ -20,7 +20,10 @@ import { useFormDraft } from "@/hooks/use-form-draft";
 export function LpoNewScreen() {
   const { exitTo } = useTabFormExit(tabAddTitle("purchase order"));
   const searchParams = useSearchParams();
-  const { user, isOrgAdmin } = useAuth();
+  const { user, isOrgAdmin, capabilities } = useAuth();
+  const costPriceIncludesVat =
+    capabilities?.module_settings?.procurement?.lpo_cost_price_includes_vat !== false;
+  const vatEnabled = capabilities?.module_settings?.sales?.enable_vat !== false;
   const globalBranchId = useGlobalBranchId();
   const presetSupplier = searchParams.get("supplier_id");
 
@@ -144,6 +147,8 @@ export function LpoNewScreen() {
         canSelectBranch={Boolean(isOrgAdmin?.())}
         uomById={uomById}
         vatById={vatById}
+        costPriceIncludesVat={costPriceIncludesVat}
+        vatEnabled={vatEnabled}
         branchAddress={branchAddress}
         activeTab={activeTab}
         onTabChange={setActiveTab}

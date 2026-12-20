@@ -21,13 +21,14 @@ export function formatLpoKes(value, settings = GENERAL_DEFAULTS) {
   return formatOrgCurrency(value, settings);
 }
 
-/** Cost per pack: whole numbers only (no decimals). */
-export function sanitizeLpoWholeNumber(raw) {
-  const s = String(raw ?? "").trim();
+/** Cost per pack supports cents while retaining incomplete decimals during typing. */
+export function sanitizeLpoCostPrice(raw) {
+  const s = String(raw ?? "").trim().replace(/,/g, "");
   if (s === "") return "";
+  if (/^\d+(?:\.\d{0,2})?$/.test(s)) return s;
   const n = Number(s);
-  if (!Number.isFinite(n)) return "";
-  return String(Math.max(0, Math.trunc(n)));
+  if (!Number.isFinite(n) || n < 0) return "";
+  return String(Math.round(n * 100) / 100);
 }
 
 /** Qty in packs — allows decimals (e.g. 1.5 cartons). Up to 3 decimal places while typing. */
@@ -252,6 +253,7 @@ export const EMPTY_LPO_FORM = {
 
 export function lpoHeaderToForm(lpo, lines = [], uomById) {
   return {
+    cost_price_includes_vat: lpo?.cost_price_includes_vat !== false,
     supplier_id: String(lpo.supplier_id ?? ""),
     branch_id: lpo.branch_id != null ? String(lpo.branch_id) : "",
     reference_number: lpo.reference_number ?? "",
@@ -284,7 +286,7 @@ export function lpoHeaderToForm(lpo, lines = [], uomById) {
               ordered_qty: formatPackQtyString(packQty),
               cost_price:
                 l.cost_price != null && l.cost_price !== ""
-                  ? sanitizeLpoWholeNumber(l.cost_price)
+                  ? sanitizeLpoCostPrice(l.cost_price)
                   : "",
             };
           })
@@ -292,14 +294,20 @@ export function lpoHeaderToForm(lpo, lines = [], uomById) {
   };
 }
 
-/** Per-line totals — cost_price is VAT-inclusive (do not add VAT again). */
-export function computeLpoLineTotals(line) {
+/** Per-line totals for either VAT-inclusive or VAT-exclusive entered prices. */
+export function computeLpoLineTotals(
+  line,
+  { costPriceIncludesVat = true, vatEnabled = true } = {},
+) {
   const qty = Number(line.ordered_qty) || 0;
   const cost = Number(line.cost_price) || 0;
-  const rate = Number(line.vat_rate ?? 0);
-  const gross = Math.round(qty * cost * 100) / 100;
-  const vat = vatFromInclusiveGross(gross, rate);
-  const net = Math.round((gross - vat) * 100) / 100;
+  const rate = vatEnabled ? Math.max(0, Number(line.vat_rate ?? 0)) : 0;
+  const amount = Math.round(qty * cost * 100) / 100;
+  const vat = costPriceIncludesVat
+    ? vatFromInclusiveGross(amount, rate)
+    : Math.round(amount * Math.max(0, rate) / 100 * 100) / 100;
+  const net = costPriceIncludesVat ? Math.round((amount - vat) * 100) / 100 : amount;
+  const gross = costPriceIncludesVat ? amount : Math.round((net + vat) * 100) / 100;
   return {
     net,
     vat,
@@ -308,16 +316,30 @@ export function computeLpoLineTotals(line) {
   };
 }
 
-/** Totals use each line's product VAT rate; cost is VAT-inclusive. */
-export function computeLpoTotals(lines) {
+/** Totals use each line's VAT rate and preserve the entered price mode. */
+export function computeLpoTotals(lines, options = {}) {
   let subtotal = 0;
   let vat = 0;
   let total = 0;
+  const costPriceIncludesVat = options.costPriceIncludesVat !== false;
+  const taxableSubtotals = new Map();
   for (const line of lines) {
-    const lineTotals = computeLpoLineTotals(line);
+    const lineTotals = computeLpoLineTotals(line, options);
     subtotal += lineTotals.net;
-    vat += lineTotals.vat;
-    total += lineTotals.gross;
+    if (costPriceIncludesVat) {
+      vat += lineTotals.vat;
+      total += lineTotals.gross;
+      continue;
+    }
+
+    const rateKey = lineTotals.rate.toFixed(4);
+    taxableSubtotals.set(rateKey, (taxableSubtotals.get(rateKey) ?? 0) + lineTotals.net);
+  }
+  if (!costPriceIncludesVat) {
+    for (const [rateKey, taxableSubtotal] of taxableSubtotals) {
+      vat += Math.round(taxableSubtotal * Number(rateKey)) / 100;
+    }
+    total = subtotal + vat;
   }
   return {
     subtotal: Math.round(subtotal * 100) / 100,
@@ -342,7 +364,7 @@ export function buildLpoFullBody(form, statusCode) {
       .map((l) => ({
         product_code: l.product_code,
         ordered_qty: Math.round((Number(l.ordered_qty) || 0) * 1000) / 1000,
-        cost_price: Math.trunc(Number(l.cost_price) || 0),
+        cost_price: Math.round((Number(l.cost_price) || 0) * 100) / 100,
         uom: (l.package_name || l.uom || "").trim() || null,
       })),
   };

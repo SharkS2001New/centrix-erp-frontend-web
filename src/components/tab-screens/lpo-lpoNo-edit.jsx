@@ -21,7 +21,8 @@ import {
 
 export function LpoLpoNoEditScreen() {
   const params = useParams();
-  const { user, isOrgWide, isOrgAdmin } = useAuth();
+  const { user, isOrgWide, isOrgAdmin, capabilities } = useAuth();
+  const vatEnabled = capabilities?.module_settings?.sales?.enable_vat !== false;
   const lpoNo = params.lpoNo;
   const { exitTo } = useTabFormExit(tabEditTitle("purchase order", `PO-${lpoNo}`));
 
@@ -130,6 +131,8 @@ export function LpoLpoNoEditScreen() {
           canSelectBranch={Boolean(isOrgAdmin?.())}
           uomById={uomById}
           vatById={vatById}
+          costPriceIncludesVat={form.cost_price_includes_vat !== false}
+          vatEnabled={vatEnabled}
           branchAddress={branchAddress}
           activeTab={activeTab}
           onTabChange={setActiveTab}

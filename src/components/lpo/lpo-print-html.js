@@ -186,9 +186,10 @@ export function buildLpoPrintHtml({
     Math.max(0, Number(lpo?.net_amount ?? 0) - Number(lpo?.vat_amount ?? 0));
   const totalVat = Number(lpo?.vat_amount ?? 0);
   const orderTotal = Number(lpo?.net_amount ?? subtotal + totalVat);
+  const costPriceIncludesVat = lpo?.cost_price_includes_vat !== false;
 
   const tableRows = (lines ?? []).map((line, index) => {
-    const totals = computeLpoLineTotals(line);
+    const totals = computeLpoLineTotals(line, { costPriceIncludesVat });
     const pkg = (line.packaging_label || line.package_name || line.uom || "—").toLowerCase();
     const row = {
       no: String(index + 1),
@@ -198,8 +199,8 @@ export function buildLpoPrintHtml({
     };
     if (showPricing) {
       row.unit_price = formatLpoAmount(line.cost_price);
-      row.vat = formatLpoAmount(totals.vat);
-      row.amount = formatLpoAmount(totals.gross);
+      row.vat = formatLpoAmount(line.vat_amount ?? totals.vat);
+      row.amount = formatLpoAmount(costPriceIncludesVat ? totals.gross : totals.net);
     }
     return row;
   });
@@ -210,7 +211,7 @@ export function buildLpoPrintHtml({
         { key: "description", label: "Item Description", width: "28%" },
         { key: "specification", label: "Specification", width: "16%" },
         { key: "qty", label: "Qty.", align: "right", width: "10%" },
-        { key: "unit_price", label: "Unit Price", align: "right", width: "12%" },
+        { key: "unit_price", label: costPriceIncludesVat ? "Unit Price" : "Unit Price (ex-VAT)", align: "right", width: "12%" },
         { key: "vat", label: "V.A.T", align: "right", width: "12%" },
         { key: "amount", label: "Amount KSh", align: "right", width: "14%" },
       ]

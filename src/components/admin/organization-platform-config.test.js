@@ -330,6 +330,28 @@ describe("OrganizationModuleToggles", () => {
 });
 
 describe("defaultSalesPlatformState", () => {
+  it("defaults LPO pricing to inclusive and reads the organization override", () => {
+    expect(defaultSalesPlatformState("small_shop").lpo_cost_price_includes_vat).toBe(true);
+    expect(salesPlatformFromApi({}).lpo_cost_price_includes_vat).toBe(true);
+    expect(
+      salesPlatformFromApi({ lpo_cost_price_includes_vat: false }).lpo_cost_price_includes_vat,
+    ).toBe(false);
+  });
+
+  it("renders the per-organization LPO price mode control in platform settings", () => {
+    const markup = renderToStaticMarkup(
+      createElement(OrganizationPlatformSalesSettings, {
+        salesPlatform: { lpo_cost_price_includes_vat: false },
+        onChange: () => {},
+        showLpoPriceMode: true,
+      }),
+    );
+
+    expect(markup).toContain("Purchasing / LPO");
+    expect(markup).toContain("LPO line prices include VAT");
+    expect(markup).toContain("enter line prices before VAT");
+  });
+
   it("defaults service selling off and reads the platform value", () => {
     expect(defaultSalesPlatformState("small_shop").service_sales_enabled).toBe(false);
     expect(salesPlatformFromApi({}).service_sales_enabled).toBe(false);
@@ -544,6 +566,14 @@ describe("defaultSalesPlatformState", () => {
     expect(salesPlatformFromApi({}).as_mobile_allow_org_switch).toBe(false);
     expect(
       salesPlatformFromApi({ as_mobile_allow_org_switch: true }).as_mobile_allow_org_switch,
+    ).toBe(true);
+  });
+
+  it("keeps the AS Mobile Approvals module off unless enabled by platform admin", () => {
+    expect(defaultSalesPlatformState("small_shop").as_mobile_approvals_enabled).toBe(false);
+    expect(salesPlatformFromApi({}).as_mobile_approvals_enabled).toBe(false);
+    expect(
+      salesPlatformFromApi({ as_mobile_approvals_enabled: true }).as_mobile_approvals_enabled,
     ).toBe(true);
   });
 });

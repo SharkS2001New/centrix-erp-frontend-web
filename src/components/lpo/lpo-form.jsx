@@ -34,6 +34,8 @@ export function LpoFormFields({
   canSelectBranch = false,
   uomById,
   vatById,
+  costPriceIncludesVat = true,
+  vatEnabled = true,
   branchAddress = "",
   readOnlyLines = false,
   activeTab: controlledTab,
@@ -248,6 +250,8 @@ export function LpoFormFields({
               onChange={updateLines}
               uomById={uomById}
               vatById={vatById}
+              costPriceIncludesVat={costPriceIncludesVat}
+              vatEnabled={vatEnabled}
               readOnly={readOnlyLines}
             />
             {headerError ? (

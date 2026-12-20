@@ -15,6 +15,7 @@ export function canApproveLpoRequests({ hasPermission = () => false, capabilitie
 export const PROCUREMENT_DEFAULTS = {
   default_payment_terms_days: 30,
   require_lpo_approval: true,
+  lpo_cost_price_includes_vat: true,
   default_receive_location: "store",
   auto_email_supplier_on_lpo: false,
   lpo_print_delivery_notes: DEFAULT_LPO_DELIVERY_NOTES.join("\n"),
@@ -34,6 +35,7 @@ export function procurementFormFromApi(res) {
     require_lpo_approval: Boolean(procurement.require_lpo_approval),
     default_receive_location: procurement.default_receive_location === "shop" ? "shop" : "store",
     auto_email_supplier_on_lpo: Boolean(procurement.auto_email_supplier_on_lpo),
+    lpo_cost_price_includes_vat: procurement.lpo_cost_price_includes_vat !== false,
     ...printForm,
   };
 }
@@ -44,5 +46,6 @@ export function procurementPayloadFromForm(form) {
     require_lpo_approval: Boolean(form.require_lpo_approval),
     default_receive_location: form.default_receive_location === "shop" ? "shop" : "store",
     auto_email_supplier_on_lpo: Boolean(form.auto_email_supplier_on_lpo),
+    lpo_cost_price_includes_vat: Boolean(form.lpo_cost_price_includes_vat),
   };
 }

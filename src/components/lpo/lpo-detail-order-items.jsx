@@ -25,7 +25,8 @@ function formatReturnedCell(line, uom) {
 }
 
 export function LpoDetailOrderItemsTable({ lines, uomById, lpo, lpoNo, supplierReturns = [] }) {
-  const totals = computeLpoTotals(lines);
+  const costPriceIncludesVat = lpo?.cost_price_includes_vat !== false;
+  const totals = computeLpoTotals(lines, { costPriceIncludesVat });
   const showReturned = lpoHasSupplierReturns(lines, supplierReturns);
   const footerLabelColSpan = showReturned ? 6 : 5;
 
@@ -55,7 +56,9 @@ export function LpoDetailOrderItemsTable({ lines, uomById, lpo, lpoNo, supplierR
             ) : null}
             <th className="whitespace-nowrap px-2 py-2 text-right align-top">
               <span className="block">Cost Price</span>
-              <span className="theme-subtext block font-normal">(VAT-inclusive)</span>
+              <span className="theme-subtext block font-normal">
+                ({costPriceIncludesVat ? "VAT-inclusive" : "VAT-exclusive"})
+              </span>
             </th>
             <th className="whitespace-nowrap px-2 py-2 text-right align-top">
               <span className="block">Amount</span>
@@ -69,7 +72,10 @@ export function LpoDetailOrderItemsTable({ lines, uomById, lpo, lpoNo, supplierR
         <tbody>
           {lines.map((line, i) => {
             const uom = line.unit_id ? uomById.get(line.unit_id) : null;
-            const { gross: lineGross, vat: lineVat } = computeLpoLineTotals(line);
+            const { gross: lineGross, net: lineNet, vat: lineVat } = computeLpoLineTotals(line, {
+              costPriceIncludesVat,
+            });
+            const displayedVat = line.vat_amount == null ? lineVat : Number(line.vat_amount);
             const lineReturned = lpoLineReturnedQty(line);
 
             return (
@@ -101,10 +107,10 @@ export function LpoDetailOrderItemsTable({ lines, uomById, lpo, lpoNo, supplierR
                   </div>
                 </td>
                 <td className="px-2 py-2.5 text-right align-middle font-medium tabular-nums">
-                  {formatLpoKes(lineGross)}
+                  {formatLpoKes(costPriceIncludesVat ? lineGross : lineNet)}
                 </td>
                 <td className="px-2 py-2.5 text-right align-middle tabular-nums theme-subtext">
-                  {lineVat > 0 ? formatLpoAmount(lineVat) : "—"}
+                  {displayedVat > 0 ? formatLpoAmount(displayedVat) : "—"}
                 </td>
                 <td className="px-2 py-2.5 align-middle">
                   <span
@@ -144,14 +150,24 @@ export function LpoDetailOrderItemsTable({ lines, uomById, lpo, lpoNo, supplierR
           <tfoot>
             <tr className="theme-table-footer text-xs">
               <td colSpan={footerLabelColSpan} className="px-2 py-2.5 text-right font-medium theme-subtext">
-                Subtotal (ex-VAT) {formatLpoKes(totals.subtotal)}
+                Subtotal (ex-VAT)
               </td>
-              <td className="theme-heading px-2 py-2.5 text-right font-semibold tabular-nums">
-                {formatLpoKes(totals.total)}
+              <td className="px-2 py-2.5 text-right font-medium tabular-nums">
+                {formatLpoKes(totals.subtotal)}
               </td>
               <td className="px-2 py-2.5 text-right font-medium tabular-nums">
                 {formatLpoKes(totals.vat)}
               </td>
+              <td colSpan={2} />
+            </tr>
+            <tr className="theme-table-footer text-xs">
+              <td colSpan={footerLabelColSpan} className="px-2 py-2.5 text-right font-semibold theme-heading">
+                Order total
+              </td>
+              <td className="theme-heading px-2 py-2.5 text-right font-semibold tabular-nums">
+                {formatLpoKes(totals.total)}
+              </td>
+              <td />
               <td colSpan={2} />
             </tr>
           </tfoot>

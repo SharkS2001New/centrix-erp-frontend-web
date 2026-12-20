@@ -17,17 +17,22 @@ import { resolveReportBranding } from "@/lib/reports/report-branding";
 import { Field, inputClassName } from "@/components/catalog/catalog-shared";
 import { ReportFilterSearchSelect } from "@/components/reports/report-filter-search-select";
 import {
-  ReportKpiGrid,
   ReportPageShell,
-  ReportTable,
 } from "@/components/reports/report-screen-shared";
 import { formatShortDate } from "@/components/catalog/catalog-shared";
-import { lpoRowDisplayNumber } from "@/components/lpo/lpo-shared";
+import { buildSupplierStatementRows } from "@/lib/reports/supplier-statement";
 
-const SUMMARY_COLUMNS = [
-  { key: "section", label: "Section", accessor: (r) => r.section },
-  { key: "records", label: "Records", accessor: (r) => r.records },
-  { key: "amount", label: "Amount", accessor: (r) => r.amount, align: "right" },
+const STATEMENT_COLUMN_DEFINITIONS = [
+  { key: "date", label: "Date" },
+  { key: "invoiceNo", label: "Invoice No." },
+  { key: "details", label: "Transaction Details", wrap: true },
+  { key: "debit", label: "Debit", align: "right", amount: true },
+  { key: "credit", label: "Credit", align: "right", amount: true },
+  { key: "paymentDate", label: "Payment Date" },
+  { key: "bank", label: "Payment Bank / Reference", wrap: true },
+  { key: "vat", label: "VAT", align: "right", amount: true },
+  { key: "discount", label: "Discount", align: "right", amount: true },
+  { key: "balance", label: "Balance at Period End", align: "right", amount: true },
 ];
 
 export function SupplierStatementScreen() {
@@ -67,47 +72,35 @@ export function SupplierStatementScreen() {
   useTabAwareDataLoad(loadStatement);
 
   const supplier = data?.supplier ?? null;
-  const stats = data?.stats ?? null;
   const purchases = useMemo(() => data?.purchases ?? [], [data?.purchases]);
   const payments = useMemo(() => data?.payments ?? [], [data?.payments]);
-
-  const kpis = useMemo(
-    () => [
-      { id: "balance", label: "Balance due", value: formatReportKes(supplier?.current_balance ?? 0) },
-      { id: "open-lpos", label: "Open LPOs", value: String(stats?.open_lpo_count ?? 0) },
-    ],
-    [stats, supplier],
-  );
-
-  const purchaseColumns = [
-    { key: "lpo_no", label: "LPO", accessor: (r) => lpoRowDisplayNumber(r) },
-    { key: "order_date", label: "Date", accessor: (r) => formatShortDate(r.order_date) },
-    { key: "status_name", label: "Status", accessor: (r) => r.status_name ?? "—" },
-    { key: "total_amount", label: "Amount", accessor: (r) => formatReportKes(r.total_amount), align: "right" },
-    { key: "balance_due", label: "Balance", accessor: (r) => formatReportKes(r.balance_due), align: "right" },
-  ];
-
-  const paymentColumns = [
-    { key: "date_paid", label: "Date", accessor: (r) => formatShortDate(r.date_paid) },
-    { key: "payment_method", label: "Method", accessor: (r) => r.payment_method ?? "—" },
-    { key: "reference_number", label: "Reference", accessor: (r) => r.reference_number ?? "—" },
-    { key: "amount_paid", label: "Amount", accessor: (r) => formatReportKes(r.amount_paid), align: "right" },
-  ];
-
+  const creditNotes = useMemo(() => data?.credit_notes ?? [], [data?.credit_notes]);
   const statementRows = useMemo(
-    () => [
-      {
-        section: "Goods purchased",
-        records: `${purchases.length} LPOs`,
-        amount: formatReportKes(stats?.total_purchases ?? 0),
-      },
-      {
-        section: "Payments",
-        records: `${payments.length} payments`,
-        amount: formatReportKes(stats?.total_paid ?? 0),
-      },
-    ],
-    [payments.length, purchases.length, stats],
+    () =>
+      buildSupplierStatementRows({
+        purchases,
+        payments,
+        creditNotes,
+        currentBalance: supplier?.current_balance ?? 0,
+      }),
+    [creditNotes, payments, purchases, supplier],
+  );
+  const statementColumns = useMemo(
+    () =>
+      STATEMENT_COLUMN_DEFINITIONS.map((column) => ({
+        ...column,
+        accessor: (row) => {
+          const value = row[column.key];
+          if (column.key === "date" || column.key === "paymentDate") {
+            return value ? formatShortDate(value, generalSettings()) : "";
+          }
+          if (column.amount) {
+            return value == null ? "" : formatReportKes(value, generalSettings());
+          }
+          return value ?? "";
+        },
+      })),
+    [generalSettings],
   );
 
   const branding = useMemo(
@@ -128,12 +121,12 @@ export function SupplierStatementScreen() {
           `Balance due: ${formatReportKes(supplier.current_balance ?? 0)}`,
         ],
       }),
-      columns: normalizeExportColumns(SUMMARY_COLUMNS),
+      columns: normalizeExportColumns(statementColumns),
       rows: statementRows,
       branding,
       generalSettings: generalSettings(),
     });
-  }, [branding, generalSettings, statementRows, supplier]);
+  }, [branding, generalSettings, statementColumns, statementRows, supplier]);
 
   return (
     <ReportPageShell
@@ -149,7 +142,7 @@ export function SupplierStatementScreen() {
         appliedSupplierId
           ? {
               filename: `supplier-statement-${appliedSupplierId}`,
-              columns: SUMMARY_COLUMNS,
+              columns: statementColumns,
               getRows: async () => statementRows,
               meta: {
                 extraLines: supplier
@@ -195,34 +188,73 @@ export function SupplierStatementScreen() {
       {supplier ? (
         <>
           <div className="mb-4 theme-panel rounded-xl border p-4 text-sm">
-            <p className="font-semibold text-slate-900">{supplier.supplier_name}</p>
-            <p className="mt-1 text-slate-500">
-              {supplier.phone ? `Phone: ${supplier.phone}` : null}
-              {supplier.email ? ` · ${supplier.email}` : null}
-            </p>
-            <p className="mt-2 text-sm text-slate-700">
-              <span className="font-medium text-slate-600">Payment terms:</span>{" "}
-              {supplier.terms_of_payment ?? "—"}
-            </p>
-            <Link href={`/suppliers/${supplier.id}`} className="mt-2 inline-block text-[#185FA5] hover:underline">
-              Open supplier profile
-            </Link>
+            <div className="mb-1 flex justify-end">
+              <Link
+                href={`/suppliers/${supplier.id}`}
+                className="text-[#185FA5] hover:underline"
+              >
+                Open supplier profile
+              </Link>
+            </div>
+            <div className="text-center">
+              <h2 className="text-lg font-semibold uppercase tracking-wide text-slate-900">
+                {supplier.supplier_name}
+              </h2>
+              <p className="mt-1 text-slate-500">
+                {[supplier.phone, supplier.email].filter(Boolean).join(" · ") || "Supplier statement"}
+              </p>
+              <p className="mt-1 text-slate-500">
+                Payment terms: {supplier.terms_of_payment || "—"}
+              </p>
+            </div>
           </div>
 
-          <ReportKpiGrid items={kpis} />
-
-          <div className="mt-6 space-y-6">
-            <div>
-              <h2 className="mb-2 text-sm font-semibold text-slate-900">Statement totals</h2>
-              <ReportTable columns={SUMMARY_COLUMNS} rows={statementRows} emptyLabel="No statement totals" />
-            </div>
-            <div>
-              <h2 className="mb-2 text-sm font-semibold text-slate-900">Purchase details (LPO)</h2>
-              <ReportTable columns={purchaseColumns} rows={purchases} emptyLabel="No purchases on record" />
-            </div>
-            <div>
-              <h2 className="mb-2 text-sm font-semibold text-slate-900">Payments</h2>
-              <ReportTable columns={paymentColumns} rows={payments} emptyLabel="No payments on record" />
+          <div className="overflow-hidden rounded-xl border border-slate-300 bg-white">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1100px] border-collapse text-sm">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-800">
+                    {STATEMENT_COLUMN_DEFINITIONS.map((column) => (
+                      <th
+                        key={column.key}
+                        className={`border border-slate-300 px-3 py-2 text-left font-semibold ${column.align === "right" ? "text-right" : ""}`}
+                      >
+                        {column.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {statementRows.map((row, index) => (
+                    <tr
+                      key={`${row.type}-${row.sortDate ?? row.date}-${row.invoiceNo}-${index}`}
+                      className={
+                        row.type === "month-total"
+                          ? "bg-blue-200 font-semibold text-slate-900"
+                          : row.type === "opening"
+                            ? "bg-slate-50 font-medium"
+                            : "text-slate-700"
+                      }
+                    >
+                      {statementColumns.map((column) => (
+                        <td
+                          key={column.key}
+                          className={`border border-slate-300 px-3 py-2 ${column.align === "right" ? "text-right tabular-nums" : ""} ${column.wrap ? "whitespace-normal" : "whitespace-nowrap"}`}
+                        >
+                          {column.accessor(row)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                  {!statementRows.length ? (
+                    <tr>
+                      <td colSpan={STATEMENT_COLUMN_DEFINITIONS.length} className="px-4 py-8 text-center text-slate-500">
+                        No supplier transactions on record.
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              </table>
             </div>
           </div>
         </>

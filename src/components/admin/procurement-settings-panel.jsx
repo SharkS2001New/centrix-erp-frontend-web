@@ -118,6 +118,12 @@ export function ProcurementSettingsPanel({ saving, setSaving, setError, setMessa
               checked={form.auto_email_supplier_on_lpo}
               onChange={(v) => setForm((f) => ({ ...f, auto_email_supplier_on_lpo: v }))}
             />
+            <Toggle
+              label="LPO line prices include VAT"
+              description="Turn off to enter line prices before VAT; VAT is added to the LPO total. Existing LPOs retain their saved price mode."
+              checked={form.lpo_cost_price_includes_vat}
+              onChange={(v) => setForm((f) => ({ ...f, lpo_cost_price_includes_vat: v }))}
+            />
           </div>
         )}
         <div className="mt-6">

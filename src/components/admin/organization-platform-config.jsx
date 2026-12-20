@@ -518,6 +518,7 @@ export function defaultSalesPlatformState(deploymentProfile = "wholesale_retail"
   const defaults = {
     service_sales_enabled: false,
     casual_earnings_enabled: false,
+    lpo_cost_price_includes_vat: true,
     show_checkout_on_create_order: defaultBackofficeCheckoutOnCreate(deploymentProfile),
     as_mobile_new_order_pending: false,
     show_pos_checkout_on_create: true,
@@ -531,6 +532,7 @@ export function defaultSalesPlatformState(deploymentProfile = "wholesale_retail"
     serialized_inventory_enabled: false,
     show_product_code_on_receipt: false,
     enable_centrix_as_mobile: true,
+    as_mobile_approvals_enabled: false,
     as_mobile_allow_org_switch: false,
     as_mobile_home_cards: defaultAsMobileHomeCards(),
     as_mobile_auto_generate_product_code: true,
@@ -644,6 +646,7 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
     )
       ? Boolean(apiPayload.casual_earnings_enabled)
       : false,
+    lpo_cost_price_includes_vat: apiPayload.lpo_cost_price_includes_vat !== false,
     show_checkout_on_create_order: Boolean(apiPayload.show_checkout_on_create_order ?? true),
     as_mobile_new_order_pending: Boolean(apiPayload.as_mobile_new_order_pending ?? false),
     show_pos_checkout_on_create: posCheckout,
@@ -662,6 +665,7 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
     show_product_code_on_receipt: Boolean(apiPayload.show_product_code_on_receipt),
     enable_product_mixtures: Boolean(apiPayload.enable_product_mixtures),
     enable_centrix_as_mobile: apiPayload.enable_centrix_as_mobile !== false,
+    as_mobile_approvals_enabled: Boolean(apiPayload.as_mobile_approvals_enabled ?? false),
     as_mobile_allow_org_switch: Boolean(apiPayload.as_mobile_allow_org_switch),
     as_mobile_home_cards: asMobileHomeCardsFromApi(apiPayload.as_mobile_home_cards),
     as_mobile_auto_generate_product_code:
@@ -943,12 +947,13 @@ export function OrganizationPlatformSalesSettings({
   deploymentProfile = "wholesale_retail",
   allowInactiveApplications = false,
   includeServiceSalesToggle = false,
+  showLpoPriceMode = false,
 }) {
   const salesEnabled = allowInactiveApplications || Boolean(enabledModules.sales);
   const spaAppEnabled = Boolean(enabledModules.spa);
   const mobileOrdersEnabled = salesPlatform?.enable_mobile_orders !== false;
   const description =
-    "Platform-only checkout mode for backoffice, mobile application access, and payment integrations.";
+    "Platform-only settings for sales behavior, LPO pricing, mobile access, and payment integrations.";
 
   function patch(partial) {
     onChange?.({ ...salesPlatform, ...partial });
@@ -957,7 +962,20 @@ export function OrganizationPlatformSalesSettings({
   const showBackofficeCheckout = salesPlatform?.show_checkout_on_create_order !== false;
 
   return (
-    <PlatformFormSection title="Sales behaviour" description={description}>
+    <PlatformFormSection title="Sales and purchasing behaviour" description={description}>
+      {showLpoPriceMode ? (
+        <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Purchasing / LPO
+          </p>
+          <Toggle
+            label="LPO line prices include VAT"
+            description="On keeps the normal VAT-inclusive price entry. Turn it off for this organization to enter line prices before VAT; VAT is added to the LPO total."
+            checked={salesPlatform?.lpo_cost_price_includes_vat !== false}
+            onChange={(value) => patch({ lpo_cost_price_includes_vat: value })}
+          />
+        </div>
+      ) : null}
       {!salesEnabled ? (
         <>
           <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
@@ -1106,6 +1124,13 @@ export function OrganizationPlatformSalesSettings({
               description="When on, this organization can use the Centrix AS Mobile outlet app (login channel CentrixAsMobile). When off, staff cannot sign in to that app even if their role has AS Mobile access. Independent of Field Mobile (Enable mobile orders above)."
               checked={salesPlatform?.enable_centrix_as_mobile !== false}
               onChange={(v) => patch({ enable_centrix_as_mobile: v })}
+            />
+            <Toggle
+              label="Show Approvals module in Centrix AS Mobile"
+              description="When enabled, the Approvals module appears on the mobile app home screen. Off by default."
+              checked={Boolean(salesPlatform?.as_mobile_approvals_enabled)}
+              disabled={salesPlatform?.enable_centrix_as_mobile === false}
+              onChange={(v) => patch({ as_mobile_approvals_enabled: v })}
             />
             <Toggle
               label="Save new Centrix AS Mobile orders as pending"
@@ -2405,6 +2430,7 @@ export function OrganizationConfigTabs({
           enabledModules={enabledModules}
           deploymentProfile={deploymentProfile}
           includeServiceSalesToggle={mode === "manage"}
+          showLpoPriceMode={mode === "manage"}
         />
       ) : null}
 

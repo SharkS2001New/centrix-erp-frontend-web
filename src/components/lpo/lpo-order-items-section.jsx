@@ -14,7 +14,7 @@ import {
   computeLpoTotals,
   formatLpoAmount,
   formatLpoKes,
-  sanitizeLpoWholeNumber,
+  sanitizeLpoCostPrice,
 } from "./lpo-shared";
 import { StockTakeCountInputs } from "@/components/inventory/stock-take-count-inputs";
 import { uomStockTakeLevels } from "@/lib/uom-packaging";
@@ -26,12 +26,17 @@ export function LpoOrderItemsSection({
   onChange,
   uomById,
   vatById,
+  costPriceIncludesVat = true,
+  vatEnabled = true,
   readOnly = false,
 }) {
   const confirm = useConfirm();
   const [selectedLineIndex, setSelectedLineIndex] = useState(null);
 
-  const totals = useMemo(() => computeLpoTotals(lines), [lines]);
+  const totals = useMemo(
+    () => computeLpoTotals(lines, { costPriceIncludesVat, vatEnabled }),
+    [costPriceIncludesVat, lines, vatEnabled],
+  );
 
   function updateLine(index, patch) {
     onChange(lines.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -171,7 +176,9 @@ export function LpoOrderItemsSection({
                   </th>
                   <th className="whitespace-nowrap px-2 py-2 text-right">
                     <span className="block">Cost price</span>
-                    <span className="block font-normal text-slate-500">(VAT-inclusive)</span>
+                    <span className="block font-normal text-slate-500">
+                      ({costPriceIncludesVat ? "VAT-inclusive" : "VAT-exclusive"})
+                    </span>
                   </th>
                   <th className="whitespace-nowrap px-2 py-2 text-right">
                     <span className="block">Amount</span>
@@ -189,7 +196,10 @@ export function LpoOrderItemsSection({
                 ) : (
                   lines.map((line, index) => {
                     const uom = uomById.get(line.unit_id);
-                    const { gross } = computeLpoLineTotals(line);
+                    const { gross, net } = computeLpoLineTotals(line, {
+                      costPriceIncludesVat,
+                      vatEnabled,
+                    });
                     const rowSelected = selectedLineIndex === index;
                     const countsFlat = {};
                     const orderCounts =
@@ -253,22 +263,22 @@ export function LpoOrderItemsSection({
                           <input
                             type="number"
                             min="0"
-                            step="1"
-                            inputMode="numeric"
+                            step="0.01"
+                            inputMode="decimal"
                             className={`${inputClassName()} w-24 shrink-0 text-right`}
                             value={line.cost_price}
                             onChange={(e) =>
                               updateLine(index, {
-                                cost_price: sanitizeLpoWholeNumber(e.target.value),
+                                cost_price: sanitizeLpoCostPrice(e.target.value),
                               })
                             }
                             onClick={(e) => e.stopPropagation()}
                             readOnly={readOnly}
-                            title="VAT-inclusive supplier price per full package — updates product last cost when PO is saved"
+                            title={`${costPriceIncludesVat ? "VAT-inclusive" : "VAT-exclusive"} supplier price per full package`}
                           />
                         </td>
                         <td className="px-2 py-2 text-right align-middle font-medium tabular-nums text-slate-900">
-                          {formatLpoAmount(gross)}
+                          {formatLpoAmount(costPriceIncludesVat ? gross : net)}
                         </td>
                       </tr>
                     );
@@ -282,9 +292,11 @@ export function LpoOrderItemsSection({
         <div className="mt-3 flex items-end justify-between gap-4 border-t border-slate-200 pt-3">
           <p className="text-xs text-slate-500">
             Enter quantity at each packaging level from UOM settings (e.g. bags, outers, kg).
-            Cost is per full package and VAT-inclusive.
+            Cost is per full package and {costPriceIncludesVat ? "VAT-inclusive" : "VAT-exclusive"}.
           </p>
           <div className="text-right">
+            <p className="text-sm text-slate-600">Subtotal (ex-VAT): {formatLpoKes(totals.subtotal)}</p>
+            <p className="text-sm text-slate-600">VAT: {formatLpoKes(totals.vat)}</p>
             <p className="text-lg font-bold text-slate-900">TOTAL: {formatLpoKes(totals.total)}</p>
           </div>
         </div>
