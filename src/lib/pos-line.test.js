@@ -285,15 +285,16 @@ describe("retail package-only sales", () => {
   it("converts a selected package quantity to base stock and restores it for edits", () => {
     expect(productSellsRetailPackagesOnly(carton)).toBe(true);
     expect(retailPackageOnlyMeasureOptions(carton)).toEqual([
-      { level: "full", label: "carton" },
+      { level: "small", label: "piece" },
       { level: "middle", label: "dozen" },
     ]);
 
     const dozen = resolvePosQuantity("1", carton, null, false, "middle");
-    const fullCarton = resolvePosQuantity("1", carton, null, false, "full");
+    const wholesaleCarton = resolvePosQuantity("1", carton, null, true);
     expect(dozen.baseQty).toBe(12);
     expect(dozen.packagingLabel).toBe("dozen");
-    expect(fullCarton.baseQty).toBe(24);
+    expect(wholesaleCarton.baseQty).toBe(24);
+    expect(wholesaleCarton.packagingLabel).toBe("carton");
     expect(posEntryQtyFromCartLine(
       { quantity: 12, on_wholesale_retail: 1, retail_measure_level: "middle" },
       carton,
@@ -352,14 +353,21 @@ describe("retail package quantity selection", () => {
   };
 
   it("uses configured package choices whenever organization-level selection is enabled", () => {
-    expect(retailPackageQuantityOptions(product, retailPackage)).toHaveLength(3);
+    expect(retailPackageQuantityOptions(product, retailPackage).map((option) => option.unit))
+      .toEqual(["small", "middle"]);
+    expect(
+      retailPackageQuantityOptions(product, {
+        ...retailPackage,
+        sell_retail_packages_only: true,
+      }).map((option) => option.unit),
+    ).toEqual(["small", "middle"]);
     expect(
       retailPackageQuantityOptions(product, {
         ...retailPackage,
         enable_retail_package_quantity_selection: false,
         organization_retail_package_selling_enabled: true,
       }),
-    ).toHaveLength(3);
+    ).toHaveLength(2);
     expect(
       retailPackageQuantityOptions(
         { ...product, sell_on_retail: false },
@@ -410,14 +418,20 @@ describe("retail package quantity selection", () => {
     expect(posCartLineEntryUnitLabel(savedPackageLine, product, disabledPackage)).toBe("piece");
   });
 
-  it("defaults to small units, or full packages for package-only products", () => {
+  it("defaults to small units, or middle packages for package-only products", () => {
     expect(defaultRetailPackageQuantityUnit(product, retailPackage)).toBe("small");
     expect(
       defaultRetailPackageQuantityUnit(
         { ...product, retail_package: { sell_retail_packages_only: true } },
         retailPackage,
       ),
-    ).toBe("full");
+    ).toBe("middle");
+    expect(
+      defaultRetailPackageQuantityUnit(
+        { ...product, retail_package: { sell_retail_packages_only: true } },
+        { quantity_options: [{ unit: "small", label: "piece", units_per_package: 1 }] },
+      ),
+    ).toBeNull();
   });
 
   it("converts package counts for stock and price while retaining the selected label", () => {
@@ -436,16 +450,9 @@ describe("retail package quantity selection", () => {
     expect(dozen.qtyLabel).toBe("2 dozen");
     expect(dozen.uomLabel).toBe("dozen");
 
-    const carton = resolvePosQuantity(
-      "1",
-      product,
-      retailPackage,
-      false,
-      "full",
-      "full",
-    );
-    expect(carton.baseQty).toBe(24);
-    expect(carton.measureLevel).toBe("full");
+    expect(
+      retailPackageQuantityOptions(product, retailPackage).map((option) => option.unit),
+    ).toEqual(["small", "middle"]);
   });
 
   it("prices selected packages from the overall wholesale price plus configured tier markup", () => {
@@ -463,7 +470,7 @@ describe("retail package quantity selection", () => {
           min_qty: 13,
           max_qty: 24,
           measure_level: "full",
-          price_mode: "retail",
+          price_mode: "wholesale",
           markup_price: 15,
         },
       ],
@@ -479,15 +486,15 @@ describe("retail package quantity selection", () => {
     const carton = computePosLine({
       product,
       entryQty: "1",
-      sellWholesale: false,
+      sellWholesale: true,
       retailPackage: tieredPackage,
-      retailQuantityUnit: "full",
     });
 
     expect(dozen.lineAmount).toBe(1210);
     expect(dozen.displayUnitPrice).toBe(1210);
-    expect(carton.lineAmount).toBe(2430);
-    expect(carton.displayUnitPrice).toBe(2430);
+    expect(carton.baseQty).toBe(24);
+    expect(carton.lineAmount).toBe(2415);
+    expect(carton.displayUnitPrice).toBe(2415);
   });
 
   it("preserves the selected package when repricing a saved retail cart line", () => {

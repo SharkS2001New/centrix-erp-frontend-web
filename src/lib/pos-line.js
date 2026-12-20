@@ -100,8 +100,8 @@ export function productHasRetailTiers(retailPackage) {
 export function retailPackageOnlyMeasureOptions(product) {
   const uom = product?.uom ?? null;
   const options = [];
-  if (uomHasFullPack(uom)) {
-    options.push({ level: "full", label: fullPackageLabel(uom) });
+  if (!uomIsFullPackageOnly(uom)) {
+    options.push({ level: "small", label: smallPackagingLabel(uom) });
   }
   if (uomHasMiddlePack(uom)) {
     options.push({ level: "middle", label: measureLevelLabel(uom, "middle") });
@@ -146,7 +146,7 @@ export function retailPackageQuantityOptions(
 
   const options = (Array.isArray(settings?.quantity_options) ? settings.quantity_options : [])
     .filter((option) =>
-      ["small", "middle", "full"].includes(String(option?.unit ?? "")) &&
+      ["small", "middle"].includes(String(option?.unit ?? "")) &&
       String(option?.label ?? "").trim() !== "" &&
       Number(option?.units_per_package) > 0,
     )
@@ -168,14 +168,15 @@ export function defaultRetailPackageQuantityUnit(
   retailPackageSellingEnabled = true,
 ) {
   const options = retailPackageQuantityOptions(product, retailPackage, retailPackageSellingEnabled);
-  const preferredUnit = productSellsRetailPackagesOnly(
+  const packagesOnly = productSellsRetailPackagesOnly(
     product,
     retailPackage,
     retailPackageSellingEnabled,
-  )
-    ? "full"
-    : "small";
-  return options.find((option) => option.unit === preferredUnit)?.unit ??
+  );
+  if (packagesOnly) {
+    return options.find((option) => option.unit === "middle")?.unit ?? null;
+  }
+  return options.find((option) => option.unit === "small")?.unit ??
     options[0]?.unit ??
     null;
 }
