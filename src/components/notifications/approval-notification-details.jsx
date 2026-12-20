@@ -60,6 +60,30 @@ function isLpoApproval(item) {
   return item?.type === "approval" && item?.action_request?.type === "lpo_approval";
 }
 
+function branchTransferItems(item) {
+  if (item?.action_request?.type !== "branch_stock_transfer_acceptance") return [];
+  const items = item.action_request.payload?.items;
+  return Array.isArray(items)
+    ? items.filter((entry) => entry && typeof entry === "object" && !Array.isArray(entry))
+    : [];
+}
+
+function branchTransferItemLabel(item) {
+  const name = String(item.product_name ?? item.name ?? "").trim();
+  const code = String(item.product_code ?? item.code ?? "").trim();
+  const product = name && code && name !== code ? `${name} (${code})` : name || code || "Item";
+  const quantity = Number(item.quantity);
+  const quantityLabel =
+    item.quantity !== null &&
+    item.quantity !== undefined &&
+    String(item.quantity).trim() !== "" &&
+    Number.isFinite(quantity)
+      ? quantity.toLocaleString()
+      : "";
+
+  return quantityLabel ? `${quantityLabel} × ${product}` : product;
+}
+
 export function isLpoApprovalNotification(item) {
   return isLpoApproval(item);
 }
@@ -172,16 +196,36 @@ export function ApprovalNotificationDetails({ item }) {
   const proof = approvalProof(item);
   const showDiscountTable = isDiscountApproval(item);
   const showLpoSummary = isLpoApproval(item);
+  const transferItems = branchTransferItems(item);
   const discountRevisionSubmitted = isDiscountRevisionSubmitted(item);
   const revisionConfirmationMessage = discountRevisionConfirmationMessage(item);
 
-  if (!reason && !proof && !showDiscountTable && !showLpoSummary && !discountRevisionSubmitted) {
+  if (
+    !reason &&
+    !proof &&
+    !showDiscountTable &&
+    !showLpoSummary &&
+    transferItems.length === 0 &&
+    !discountRevisionSubmitted
+  ) {
     return null;
   }
 
   return (
     <div className="mt-2 space-y-2 rounded-md bg-[var(--theme-surface-muted)] px-3 py-2 text-xs">
       {showLpoSummary ? <LpoApprovalSummary item={item} /> : null}
+      {transferItems.length > 0 ? (
+        <div>
+          <p className="font-medium text-slate-700 dark:text-slate-200">Transfer items</p>
+          <ol className="mt-1 list-decimal space-y-1 pl-5 text-slate-600 dark:text-slate-300">
+            {transferItems.map((transferItem, index) => (
+              <li key={`${transferItem.product_code ?? transferItem.product_name ?? "item"}-${index}`}>
+                {branchTransferItemLabel(transferItem)}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
       {showDiscountTable ? (
         <>
           <DiscountApprovalItemsTable item={item} />

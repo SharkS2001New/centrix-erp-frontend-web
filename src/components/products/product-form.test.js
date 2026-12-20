@@ -40,6 +40,23 @@ const areaUom = {
 };
 
 describe("intermediary wholesale product price", () => {
+  it("omits the product cost price when the editor lacks visibility permission", () => {
+    const form = {
+      ...EMPTY_PRODUCT_FORM,
+      product_code: "PRIVATE-COST",
+      product_name: "Private cost item",
+      subcategory_id: "1",
+      unit_id: "1",
+      unit_price: "25",
+      last_cost_price: "12",
+      vat_id: "1",
+    };
+
+    expect(
+      buildProductBody(form, pieceUom, { includeCostPrice: false }),
+    ).not.toHaveProperty("last_cost_price");
+  });
+
   it("round-trips an optional intermediary price without changing legacy product defaults", () => {
     const form = {
       ...EMPTY_PRODUCT_FORM,

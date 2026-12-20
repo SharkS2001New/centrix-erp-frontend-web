@@ -190,20 +190,23 @@ export function productSampleImportData(
   hotelCatalogue = false,
   styleSizeCatalogue = false,
   intermediaryPriceEnabled = false,
+  includeCostPrice = true,
 ) {
-  if (hotelCatalogue) {
-    return { headers: MENU_SAMPLE_HEADERS, row: MENU_SAMPLE_ROW, rows: null };
-  }
   const filterColumns = (headers, row) => headers.reduce(
     (result, header, index) => {
       if ((!includeShelfLocation && header === "shelf_location")
-        || (!intermediaryPriceEnabled && header === "intermediary_price")) return result;
+        || (!intermediaryPriceEnabled && header === "intermediary_price")
+        || (!includeCostPrice && header === "last_cost_price")) return result;
       result.headers.push(header);
       result.row.push(row[index]);
       return result;
     },
     { headers: [], row: [] },
   );
+  if (hotelCatalogue) {
+    const filtered = filterColumns(MENU_SAMPLE_HEADERS, MENU_SAMPLE_ROW);
+    return { headers: filtered.headers, row: filtered.row, rows: null };
+  }
   if (styleSizeCatalogue) {
     const filtered = filterColumns(STYLE_SIZE_SAMPLE_HEADERS, STYLE_SIZE_SAMPLE_ROWS[0]);
     const rows = STYLE_SIZE_SAMPLE_ROWS.map((row) =>
@@ -246,10 +249,19 @@ function ExportIcon() {
   );
 }
 
-function ExportModal({ open, onClose, totalCount, exportSearchParams, exportColumns, hotelCatalogue = false }) {
+function ExportModal({
+  open,
+  onClose,
+  totalCount,
+  exportSearchParams,
+  exportColumns,
+  hotelCatalogue = false,
+  canViewCostPrice = false,
+}) {
   const { runBackgroundTask } = useBackgroundTasks();
   const [error, setError] = useState(null);
-  const columns = exportColumns?.length ? exportColumns : PRODUCT_CATALOG_EXPORT_COLUMNS;
+  const columns = (exportColumns?.length ? exportColumns : PRODUCT_CATALOG_EXPORT_COLUMNS)
+    .filter((column) => canViewCostPrice || column.key !== "last_cost_price");
   const entity = hotelCatalogue ? "menu product" : "product";
   const entityPlural = hotelCatalogue ? "menu products" : "products";
 
@@ -346,6 +358,7 @@ function ImportModal({
   branchRequired,
   allowBranchSelection,
   allowBranchAssignment,
+  canViewCostPrice = false,
 }) {
   const inputRef = useRef(null);
   const { user } = useAuth();
@@ -371,8 +384,15 @@ function ImportModal({
       styleSizeCatalogue,
       intermediaryPriceEnabled,
       extraAttributes: productAttributes,
-    }),
-    [includeShelfLocation, hotelCatalogue, styleSizeCatalogue, intermediaryPriceEnabled, productAttributes],
+    }).filter((column) => canViewCostPrice || column.key !== "last_cost_price"),
+    [
+      includeShelfLocation,
+      hotelCatalogue,
+      styleSizeCatalogue,
+      intermediaryPriceEnabled,
+      productAttributes,
+      canViewCostPrice,
+    ],
   );
 
   useEffect(() => {
@@ -424,6 +444,7 @@ function ImportModal({
           hotelCatalogue,
           styleSizeCatalogue,
           intermediaryPriceEnabled,
+          canViewCostPrice,
         );
     const dynamicColumns = importColumns.filter((column) => column.key.startsWith("extra_attribute__"));
     const headers = assignmentSample
@@ -853,7 +874,11 @@ export function ProductImportExport({
   hotelCatalogue = false,
   branches = [],
 }) {
-  const { user, organization, capabilities, isOrgWide } = useAuth();
+  const { user, organization, capabilities, isOrgWide, hasPermission, isOrgAdmin } = useAuth();
+  const canViewCostPrice =
+    Boolean(isOrgAdmin) ||
+    Boolean(user?.is_super_admin) ||
+    hasPermission("catalogue.cost_price.view");
   const includeShelfLocation = isProductShelfLocationEnabled(capabilities);
   const styleSizeCatalogue = !hotelCatalogue && isStyleSizeCatalogue(capabilities, organization);
   const intermediaryPriceEnabled = Boolean(
@@ -916,6 +941,7 @@ export function ProductImportExport({
         branchRequired={branchRequired}
         allowBranchSelection={allowBranchSelection}
         allowBranchAssignment={allowBranchAssignment}
+        canViewCostPrice={canViewCostPrice}
       />
       <ExportModal
         open={exportOpen}
@@ -924,6 +950,7 @@ export function ProductImportExport({
         exportSearchParams={exportSearchParams}
         exportColumns={exportColumns}
         hotelCatalogue={hotelCatalogue}
+        canViewCostPrice={canViewCostPrice}
       />
     </>
   );

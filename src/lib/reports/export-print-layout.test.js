@@ -4,6 +4,7 @@ import {
   normalizeExportColumns,
   resolveReportPrintLandscape,
 } from "@/lib/reports/export";
+import { reportDetailMetaLines } from "@/lib/reports/report-branding";
 
 describe("resolveReportPrintLandscape", () => {
   it("uses landscape for 6+ table columns", () => {
@@ -89,5 +90,32 @@ describe("buildReportPrintHtml statement layout", () => {
     expect(html).toContain('class="wrap"');
     expect(html).toContain("UGBTQZ0GUY,UGBOIA0JBG");
     expect(html).toContain('class="num"');
+  });
+});
+
+describe("reportDetailMetaLines branding", () => {
+  it("keeps the organization name visible when the header displays only a logo", () => {
+    expect(
+      reportDetailMetaLines(
+        {
+          organizationName: "Centrix Wellness",
+          title: "Sales report",
+          branchLine: "Branch: Westlands",
+        },
+        { showHeader: true, display: "logo" },
+      ),
+    ).toEqual(["Centrix Wellness", "Sales report", "Branch: Westlands"]);
+  });
+
+  it("does not duplicate the organization name when the header shows its name", () => {
+    expect(
+      reportDetailMetaLines(
+        {
+          organizationName: "Centrix Wellness",
+          title: "Sales report",
+        },
+        { showHeader: true, display: "logo_and_name" },
+      ),
+    ).toEqual(["Sales report"]);
   });
 });

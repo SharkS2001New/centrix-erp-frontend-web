@@ -98,6 +98,14 @@ export function applyGlobalBranchToUrl(url, branchId, method = "GET", searchPara
     return url;
   }
 
+  const isOrganizationCasualPaymentsRequest =
+    path === "/sales/service-laborer-payments" ||
+    path === "/sales/service-laborers" ||
+    /^\/sales\/service-laborers\/\d+\/payments$/.test(path);
+  if (isOrganizationCasualPaymentsRequest && url.searchParams.get("scope") === "organization") {
+    return url;
+  }
+
   if (requestMethod === "POST" && path.split("/").filter(Boolean).length > 2) {
     return url;
   }

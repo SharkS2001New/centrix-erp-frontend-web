@@ -2,7 +2,17 @@ import { formatCustomerKes } from "@/components/customers/customer-form";
 
 /** Outstanding AR from customer record (API may also validate from invoices). */
 export function customerOutstandingBalance(customer) {
-  return Math.max(0, Number(customer?.current_balance ?? 0));
+  const balance = Number(customer?.current_balance ?? 0);
+  return Number.isFinite(balance) ? Math.max(0, balance) : 0;
+}
+
+/** Amount by which a customer's positive balance exceeds their configured limit. */
+export function customerCreditExceededBy(customer) {
+  const limit = Number(customer?.credit_limit ?? 0);
+  if (!Number.isFinite(limit) || limit <= 0) return 0;
+
+  const excess = customerOutstandingBalance(customer) - limit;
+  return excess > 0.009 ? excess : 0;
 }
 
 /** Remaining credit headroom when a limit is configured (> 0). Null = no limit set. */

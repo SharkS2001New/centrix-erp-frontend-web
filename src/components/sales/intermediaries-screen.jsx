@@ -11,7 +11,7 @@ import { SalesRepStockAllocationDialog } from "@/components/inventory/sales-rep-
 import { FilterToolbar, inputClassName } from "@/components/catalog/catalog-shared";
 import { fetchBranchesCached } from "@/lib/reference-data-cache";
 import { formatReportKes } from "@/lib/reports/format";
-import { availableStockLocations } from "@/lib/inventory-settings";
+import { availableSalesStockLocations } from "@/lib/inventory-settings";
 
 function localDateInputValue(date = new Date()) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
@@ -628,7 +628,7 @@ export function IntermediariesScreen() {
           branchId={branchId}
           organizationId={organizationId}
           product={allocationProduct}
-          locations={availableStockLocations(capabilities)}
+          locations={availableSalesStockLocations(capabilities)}
           initialUserId={selectedId}
           onClose={() => setAllocationProduct(null)}
           onChanged={() => {

@@ -43,7 +43,7 @@ export function ProductsCodeEditScreen() {
   const params = useParams();
   const { abortSignal } = useTabPaneActive();
   const { workspaceId } = useTabWorkspace();
-  const { capabilities, user, isOrgWide } = useAuth();
+  const { capabilities, user, isOrgWide, hasPermission, isOrgAdmin } = useAuth();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
   const serializedInventoryEnabled = Boolean(
     capabilities?.module_settings?.sales?.serialized_inventory_enabled,
@@ -340,6 +340,10 @@ export function ProductsCodeEditScreen() {
         includeShelfLocation,
         hotelCatalogue,
         intermediaryPriceEnabled,
+        includeCostPrice:
+          Boolean(isOrgAdmin) ||
+          Boolean(user?.is_super_admin) ||
+          hasPermission("catalogue.cost_price.view"),
       });
       await apiRequest(`/products/${encodeURIComponent(productCode)}`, {
         method: "PUT",

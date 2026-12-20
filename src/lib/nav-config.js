@@ -289,7 +289,7 @@ const NAV_SECTION_DEFINITIONS = [
       {
         href: "/sales/labourers",
         label: "Labourers",
-        permission: "sales.create",
+        permissionAny: ["sales.create", "centrix_as_mobile.orders_card.create"],
         requireServiceSales: true,
       },
     ],

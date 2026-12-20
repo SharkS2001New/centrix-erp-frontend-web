@@ -331,7 +331,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const deletedMode = mode === "deleted";
   const router = useAppRouter();
   const confirm = useConfirm();
-  const { capabilities, organization, user, isOrgWide } = useAuth();
+  const { capabilities, organization, user, isOrgWide, hasPermission, isOrgAdmin } = useAuth();
   const salesSettings = mergeSalesSettings(capabilities?.module_settings);
   const retailPricingEnabled = Boolean(salesSettings.enable_retail_pricing);
   const intermediaryPriceEnabled = Boolean(salesSettings.sales_rep_stock_enabled);
@@ -339,6 +339,10 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
   const { showBranchFilter } = useBranchScope();
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
+  const canViewCostPrice =
+    Boolean(isOrgAdmin) ||
+    Boolean(user?.is_super_admin) ||
+    hasPermission("catalogue.cost_price.view");
   const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
   const availableLocations = useMemo(() => availableStockLocations(capabilities), [capabilities]);
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
@@ -561,6 +565,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       visibleColumnIds
         .filter((id) => {
           if (id === "branch" && !hasMultipleBranches) return false;
+          if (id === "cost_price" && !canViewCostPrice) return false;
           if (id === "intermediary_price" && !intermediaryPriceEnabled) return false;
           if (id === "shop") return availableLocations.includes("shop");
           if (id === "store") return availableLocations.includes("store");
@@ -591,13 +596,16 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       intermediaryPriceEnabled,
       stockLabels,
       hasMultipleBranches,
+      canViewCostPrice,
     ],
   );
   const exportColumns = useMemo(
     () =>
       productExportColumnsFromVisibleIds(
         visibleColumnIds.filter((id) =>
-          id === "intermediary_price" && !intermediaryPriceEnabled
+          id === "cost_price" && !canViewCostPrice
+            ? false
+            : id === "intermediary_price" && !intermediaryPriceEnabled
             ? false
             : id === "branch" && !hasMultipleBranches
             ? false
@@ -616,6 +624,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       retailPricingEnabled,
       intermediaryPriceEnabled,
       hasMultipleBranches,
+      canViewCostPrice,
       productAttributeDefinitions,
     ],
   );
@@ -623,6 +632,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
     () =>
       productColumns.map((col) => {
         if (col.id === "branch" && !hasMultipleBranches) return null;
+        if (col.id === "cost_price" && !canViewCostPrice) return null;
         if (col.id === "intermediary_price" && !intermediaryPriceEnabled) return null;
         if (col.id === "shop" && !availableLocations.includes("shop")) return null;
         if (col.id === "store" && !availableLocations.includes("store")) return null;
@@ -641,6 +651,7 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
       stockLabels,
       hasMultipleBranches,
       productColumns,
+      canViewCostPrice,
     ],
   );
 

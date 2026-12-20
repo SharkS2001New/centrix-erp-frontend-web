@@ -32,6 +32,17 @@ const unpaidMobileSale = {
 };
 
 describe("sale receipt payment rows", () => {
+  it("uses the sale cashier username in the served-by footer", () => {
+    const html = buildSaleReceiptHtml({
+      ...unpaidMobileSale,
+      cashier_name: "Jane Cashier",
+      cashier: { username: "jane.cashier", full_name: "Jane Cashier" },
+    });
+
+    expect(html).toContain("You were served by: jane.cashier");
+    expect(html).not.toContain("You were served by: Jane Cashier");
+  });
+
   it("prints the selected size in the product description", () => {
     const sale = enrichSaleLinesForQtyPrint(
       {

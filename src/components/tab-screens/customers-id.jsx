@@ -1,7 +1,7 @@
 "use client";
 
 import { notifyError } from "@/lib/notify";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { apiRequest, ApiError } from "@/lib/api";
@@ -16,7 +16,9 @@ import {
 } from "@/components/customers/customer-form";
 import { CustomerShopImageDisplay } from "@/components/customers/customer-shop-image-display";
 import { CollectCustomerPaymentModal } from "@/components/customers/collect-customer-payment-modal";
+import { CustomerBalanceDiscountForm } from "@/components/customers/customer-balance-discount-form";
 import { hasValidCustomerLocation } from "@/lib/customer-location";
+import { customerCreditExceededBy } from "@/lib/customer-credit";
 import {
   groupMixtureSaleLinesForDisplay,
   indexProductsByCode,
@@ -37,6 +39,7 @@ export function CustomersIdScreen() {
   const canCollectPayment = canManagePayments({ hasPermission });
 
   const [customer, setCustomer] = useState(null);
+  const balanceDiscountRef = useRef(null);
   const [branchName, setBranchName] = useState(null);
   const [routeName, setRouteName] = useState(null);
   const [productByCode, setProductByCode] = useState({});
@@ -47,6 +50,7 @@ export function CustomersIdScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [showCollectPayment, setShowCollectPayment] = useState(false);
+  const creditLimitExceededBy = customerCreditExceededBy(customer);
   const loadData = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
@@ -163,6 +167,20 @@ export function CustomersIdScreen() {
                 Collect payment
               </button>
             ) : null}
+            {hasPermission("customers.manage") ? (
+              <button
+                type="button"
+                onClick={() =>
+                  balanceDiscountRef.current?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "center",
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Adjust balance
+              </button>
+            ) : null}
             <Link
               href={`/accounting/customer-invoices?customer=${customer.customer_num}`}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -237,6 +255,21 @@ export function CustomersIdScreen() {
                 </dd>
               </div>
             </dl>
+
+            {hasPermission("customers.manage") ? (
+              <div id="customer-balance-discount" ref={balanceDiscountRef}>
+                <CustomerBalanceDiscountForm customer={customer} onSuccess={setCustomer} />
+              </div>
+            ) : null}
+
+            {creditLimitExceededBy > 0 ? (
+              <p
+                role="alert"
+                className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+              >
+                Credit limit exceeded by {formatCustomerKes(creditLimitExceededBy)}.
+              </p>
+            ) : null}
 
             {hasValidCustomerLocation(customer.latitude, customer.longitude) ? (
               <div className="mt-6 border-t border-slate-200 pt-5">

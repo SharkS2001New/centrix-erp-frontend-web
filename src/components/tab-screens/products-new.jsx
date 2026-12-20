@@ -39,7 +39,7 @@ import { defaultProductBranchId } from "@/lib/catalog-scope";
 import { isImportableImageUrl } from "@/components/products/product-image-field";
 
 export function ProductsNewScreen() {
-  const { capabilities, organization, user, isOrgWide } = useAuth();
+  const { capabilities, organization, user, isOrgWide, hasPermission, isOrgAdmin } = useAuth();
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
   const styleSizeCatalogue = isStyleSizeCatalogue(capabilities, organization);
@@ -270,6 +270,10 @@ export function ProductsNewScreen() {
         includeShelfLocation,
         hotelCatalogue,
         intermediaryPriceEnabled,
+        includeCostPrice:
+          Boolean(isOrgAdmin) ||
+          Boolean(user?.is_super_admin) ||
+          hasPermission("catalogue.cost_price.view"),
       });
       const res = await apiRequest("/products", { method: "POST", body });
       const saved = res.data ?? res;

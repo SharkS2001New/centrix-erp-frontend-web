@@ -40,6 +40,7 @@ import { isServiceSalesEnabled, mergeSalesSettings } from "@/lib/sales-settings"
 import { useTabWorkspace } from "@/contexts/tab-workspace-context";
 import { isProductShelfLocationEnabled } from "@/lib/distribution-settings";
 import { isLoadTonnageEnabled } from "@/lib/loading-sheet-print-settings";
+import { P } from "@/lib/permission-codes";
 import { availableStockLocations } from "@/lib/inventory-settings";
 import {
   activeProductBranches,
@@ -273,7 +274,7 @@ export function productToForm(product, retailPackage = null, uom = null) {
   };
 }
 
-export function buildProductBody(form, uom = null, { allowDiscounts = true, openingStockBranchId = null, includeShelfLocation = false, hotelCatalogue = false, intermediaryPriceEnabled = false, includeExtraAttributes = true } = {}) {
+export function buildProductBody(form, uom = null, { allowDiscounts = true, openingStockBranchId = null, includeShelfLocation = false, hotelCatalogue = false, intermediaryPriceEnabled = false, includeExtraAttributes = true, includeCostPrice = true } = {}) {
   const isService = !hotelCatalogue && Boolean(form.is_service);
   const amountMode = !hotelCatalogue && !isService && Boolean(form.sell_by_amount);
   const manageStock = isService ? false : amountMode ? Boolean(form.manage_stock) : true;
@@ -295,7 +296,9 @@ export function buildProductBody(form, uom = null, { allowDiscounts = true, open
         }
       : {}),
     last_selling_price: unitPrice,
-    last_cost_price: isService ? null : parseDecimalInput(form.last_cost_price),
+    ...(includeCostPrice
+      ? { last_cost_price: isService ? null : parseDecimalInput(form.last_cost_price) }
+      : {}),
     discount_type: "percentage",
     discount_percentage: 0,
     discount_value: 0,
@@ -709,7 +712,7 @@ export const ProductFormFields = memo(function ProductFormFields({
   onImageUrlChange,
   onImageRemove,
 }) {
-  const { capabilities, user, isOrgWide, isOrgAdmin } = useAuth();
+  const { capabilities, user, isOrgWide, isOrgAdmin, hasPermission } = useAuth();
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
@@ -721,9 +724,15 @@ export const ProductFormFields = memo(function ProductFormFields({
   const canViewCostPrice =
     Boolean(isOrgAdmin) ||
     Boolean(user?.is_super_admin) ||
-    Boolean(capabilities?.permissions?.["products.manage"]);
+    hasPermission(P.catalogue.cost_price.view);
   const salesRepStockEnabled = Boolean(salesSettings.sales_rep_stock_enabled);
   const serviceSalesEnabled = isServiceSalesEnabled(capabilities);
+  const sellByAmountEnabled =
+    !serviceSalesEnabled &&
+    Boolean(
+      salesSettings.enable_sell_by_amount ??
+        salesSettings.enable_retail_pricing,
+    );
   const retailControlVisibility = productRetailControlVisibility({
     retailPricingEnabled,
     retailPackageSellingEnabled,
@@ -775,7 +784,7 @@ export const ProductFormFields = memo(function ProductFormFields({
           : "unit";
   const smallLabel = selectedUom ? smallPackagingLabel(selectedUom) : hotelCatalogue ? "serving" : "unit";
   const amountSalesAvailable = Boolean(
-    selectedUom,
+    selectedUom && (sellByAmountEnabled || form.sell_by_amount),
   );
 
   const suggestedUom = useMemo(() => {
@@ -1108,7 +1117,7 @@ export const ProductFormFields = memo(function ProductFormFields({
                   <input
                     type="checkbox"
                     checked={Boolean(form.sell_by_amount)}
-                    disabled={Boolean(form.track_imei)}
+                    disabled={Boolean(form.track_imei) || (!sellByAmountEnabled && !form.sell_by_amount)}
                     onChange={(e) => {
                       onChange("sell_by_amount", e.target.checked);
                       if (e.target.checked) onChange("sell_retail_packages_only", false);
@@ -1118,7 +1127,11 @@ export const ProductFormFields = memo(function ProductFormFields({
                   />
                   <span>
                     <span className="block font-medium">Sell by customer-entered amount</span>
-                    <span className="mt-0.5 block text-xs text-slate-500">Replace wholesale/retail unit pricing with the minimum amount and quantity pair.</span>
+                    <span className="mt-0.5 block text-xs text-slate-500">
+                      {sellByAmountEnabled
+                        ? "Replace wholesale/retail unit pricing with the minimum amount and quantity pair."
+                        : "This existing product uses sell-by-amount, which is currently disabled for the organization."}
+                    </span>
                   </span>
                 </label>
               ) : null}
@@ -1222,7 +1235,7 @@ export const ProductFormFields = memo(function ProductFormFields({
         </Field>
       ) : null}
 
-      {!form.is_service && !form.sell_by_amount ? (
+      {canViewCostPrice && !form.is_service && !form.sell_by_amount ? (
         <Field label={`Cost price per ${packLabel} (KES)`}>
           <input
             type="text"

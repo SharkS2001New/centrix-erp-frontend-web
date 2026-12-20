@@ -44,9 +44,12 @@ const emptyForm = {
 
 export function StyleProductForm({ styleCode = null, addSizeOnly = false }) {
   const router = useAppRouter();
-  const { user, capabilities, hasPermission } = useAuth();
+  const { user, capabilities, hasPermission, isOrgAdmin } = useAuth();
   const vatEnabled = isVatEnabled(capabilities?.module_settings);
-  const canViewCostPrice = hasPermission("products.manage");
+  const canViewCostPrice =
+    Boolean(isOrgAdmin) ||
+    Boolean(user?.is_super_admin) ||
+    hasPermission("catalogue.cost_price.view");
   const [form, setForm] = useState(emptyForm);
   const [refs, setRefs] = useState({ subcategories: [], uoms: [], vats: [], suppliers: [], branches: [] });
   const [sizeOptions, setSizeOptions] = useState([]);
@@ -217,7 +220,12 @@ export function StyleProductForm({ styleCode = null, addSizeOnly = false }) {
         style_code: form.style_code.trim() || undefined,
         sizes: form.sizes,
         unit_price: Number(form.unit_price) || 0,
-        last_cost_price: form.last_cost_price === "" ? null : Number(form.last_cost_price),
+        ...(canViewCostPrice
+          ? {
+              last_cost_price:
+                form.last_cost_price === "" ? null : Number(form.last_cost_price),
+            }
+          : {}),
         subcategory_id: Number(form.subcategory_id),
         unit_id: Number(form.unit_id),
         vat_id: vatId,

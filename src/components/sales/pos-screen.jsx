@@ -56,6 +56,7 @@ import {
   posCartLineEntryUnitLabel,
   posQuantityFieldMeta,
   productSellsByAmount,
+  shouldUseMixtureForBelowMinimumAmount,
   retailPackageQuantityOptions,
   resolvePosQuantity,
   posStockDeductionHint,
@@ -125,6 +126,7 @@ import { PosAdvisedDiscountPanel } from "./pos-advised-discount-panel";
 import {
   DiscountApprovalReasonDialog,
 } from "@/components/sales/discount-approval-reason-dialog";
+import { PosSearchableSelect } from "@/components/sales/pos-searchable-select";
 import {
   isKraDeviceConfigured,
   isStkPushEnabled,
@@ -2696,6 +2698,20 @@ export function PosScreen({ standalone = false }) {
       active = false;
     };
   }, [orderBranchIdValue, selectedProduct, serviceSalesEnabled]);
+
+  const serviceLaborerOptions = useMemo(
+    () =>
+      serviceLaborers.map((laborer) => {
+        const name = String(laborer.full_name || "Labourer");
+        const phone = String(laborer.phone || "");
+        return {
+          value: String(laborer.id),
+          label: phone ? `${name} (${phone})` : name,
+          searchText: `${name} ${phone}`,
+        };
+      }),
+    [serviceLaborers],
+  );
 
   const posUiDraftValue = useMemo(
     () => ({
@@ -10685,8 +10701,22 @@ export function PosScreen({ standalone = false }) {
       const minimumAmount = Number(productForAdd.sell_by_amount_price ?? 0);
       const enteredAmount = Number(entryQtyRaw);
       if (!Number.isFinite(enteredAmount) || enteredAmount < minimumAmount) {
+        if (shouldUseMixtureForBelowMinimumAmount({
+          mixturesEnabled: productMixturesEnabled,
+          product: productForAdd,
+          amount: enteredAmount,
+          minimumAmount,
+        })) {
+          addSelectedProductToMixture(enteredAmount);
+          releaseCartLineMutationGate();
+          return;
+        }
         releaseCartLineMutationGate();
-        setStatusMessage(`Minimum sale amount is ${formatSaleKes(minimumAmount)}.`);
+        setStatusMessage(
+          productMixturesEnabled && productForAdd.track_imei
+            ? "IMEI-tracked devices cannot be added as mixture components."
+            : `Minimum sale amount is ${formatSaleKes(minimumAmount)}.`,
+        );
         return;
       }
     }
@@ -11047,14 +11077,20 @@ export function PosScreen({ standalone = false }) {
       });
   }
 
-  function addSelectedProductToMixture() {
+  function addSelectedProductToMixture(amountOverride = null) {
     if (!productMixturesEnabled) {
       setStatusMessage("Product mixtures are not enabled for this organization.");
       return;
     }
     const product = selectedProductRef.current ?? selectedProduct;
-    const amount = Number(qtyInputRef.current?.value ?? lineForm.quantity);
+    const amount = Number(
+      amountOverride ?? qtyInputRef.current?.value ?? lineForm.quantity,
+    );
     lineFormQtyCommitRef.current = null;
+    if (product?.track_imei) {
+      setStatusMessage("IMEI-tracked devices cannot be added as mixture components.");
+      return;
+    }
     if (!productSellsByAmount(product) || !Number.isFinite(amount) || amount <= 0) {
       setStatusMessage("Enter a positive amount for this mixture component.");
       return;
@@ -11076,7 +11112,11 @@ export function PosScreen({ standalone = false }) {
       },
     ]);
     setLineForm((current) => ({ ...current, quantity: "" }));
-    setStatusMessage(`${product.product_name ?? product.name} added to mixture. Select another amount-based product or finish the mixture.`);
+    setStatusMessage(
+      mixtureDraft.length > 0
+        ? `${product.product_name ?? product.name} added to mixture. Add another amount-based product or finish the mixture.`
+        : `${product.product_name ?? product.name} added as the first mixture component. Select another amount-based product to continue.`,
+    );
   }
 
   async function finishMixture() {
@@ -19930,28 +19970,26 @@ export function PosScreen({ standalone = false }) {
             {isConfiguredService(selectedProduct) ? (
               <div className="col-span-2 space-y-1">
                 <PosLabel>Labourer</PosLabel>
-                <select
-                  className={fieldInput}
+                <PosSearchableSelect
                   value={lineForm.service_laborer_id ?? ""}
-                  disabled={busy || serviceLaborersLoading}
-                  required
-                  onChange={(event) =>
+                  onChange={(value) =>
                     setLineForm((previous) => ({
                       ...previous,
-                      service_laborer_id: event.target.value,
+                      service_laborer_id: value,
                     }))
                   }
-                >
-                  <option value="">
-                    {serviceLaborersLoading ? "Loading labourers…" : "Select labourer"}
-                  </option>
-                  {serviceLaborers.map((laborer) => (
-                    <option key={laborer.id} value={String(laborer.id)}>
-                      {laborer.full_name}
-                      {laborer.phone ? ` (${laborer.phone})` : ""}
-                    </option>
-                  ))}
-                </select>
+                  options={serviceLaborerOptions}
+                  placeholder="Select labourer"
+                  searchPlaceholder="Search by name or phone"
+                  minSearchLength={0}
+                  emptyLabel="No labourers found"
+                  idleSearchLabel="Type a name or phone number"
+                  inputClassName={fieldInput}
+                  loading={serviceLaborersLoading}
+                  disabled={busy}
+                  required
+                  aria-label="Labourer"
+                />
                 {serviceLaborersError ? (
                   <p className="text-[10px] text-red-700">{serviceLaborersError}</p>
                 ) : null}
@@ -20341,7 +20379,10 @@ export function PosScreen({ standalone = false }) {
                     </button>
                   </div>
                 </div>
-              ) : productMixturesEnabled && productSellsByAmount(selectedProduct) && !editingLineId ? (
+              ) : productMixturesEnabled &&
+                productSellsByAmount(selectedProduct) &&
+                !selectedProduct?.track_imei &&
+                !editingLineId ? (
                 <button
                   type="button"
                   disabled={busy || lineBusy || addLineBlocked}

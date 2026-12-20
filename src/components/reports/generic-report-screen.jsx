@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { apiRequest } from "@/lib/api"
@@ -44,6 +44,7 @@ import { formatReportCell, formatReportKes } from "@/lib/reports/format";
 import { isInventoryQtyField, isLpoPackQtyField } from "@/lib/inventory-qty-display";
 import { ReportKpiGrid } from "@/components/reports/report-screen-shared";
 import { ReportCellLink } from "@/components/reports/report-cell-link";
+import { SalesByUserOrdersPanel } from "@/components/reports/sales-by-user-orders-panel";
 import { AiInsightPanel } from "@/components/ai/ai-insight-panel";
 import {
   CatalogPageShell,
@@ -135,6 +136,7 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
         },
   );
   const [branches, setBranches] = useState([]);
+  const [expandedCashierGroup, setExpandedCashierGroup] = useState(null);
   const showBranchFilter =
     isOrgAdministrator(user, capabilities) && branches.length > 1;
   const [aiOpen, setAiOpen] = useState(false);
@@ -226,11 +228,18 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
   ]);
 
   function handlePageSizeChange(next) {
+    setExpandedCashierGroup(null);
     setPageSize(next);
     setPage(1);
   }
 
+  function handlePageChange(next) {
+    setExpandedCashierGroup(null);
+    setPage(next);
+  }
+
   function applyFilters() {
+    setExpandedCashierGroup(null);
     setPage(1);
     setApplied({
       fromDate,
@@ -473,19 +482,60 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row, idx) => (
-                  <tr key={row.id ?? idx} className="border-b border-slate-100 last:border-b-0">
-                    {columns.map((col) => (
-                      <td key={col} className="whitespace-nowrap px-4 py-2.5 text-slate-800">
-                        <ReportCellLink
-                          columnKey={col}
-                          row={row}
-                          value={col === "product_name" ? reportProductLabel(row) : row[col]}
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                {rows.map((row, idx) => {
+                  const cashierId = String(row.cashier_id ?? "");
+                  const channel = String(row.channel ?? "");
+                  const cashierGroupKey = cashierId ? `${cashierId}:${channel}` : null;
+                  const expanded = cashierGroupKey === expandedCashierGroup;
+                  return (
+                    <Fragment key={row.id ?? cashierGroupKey ?? idx}>
+                      <tr className="border-b border-slate-100 last:border-b-0">
+                        {columns.map((col) => (
+                          <td key={col} className="whitespace-nowrap px-4 py-2.5 text-slate-800">
+                            {reportKey === "sales-by-user" &&
+                            col === "salesperson" &&
+                            cashierGroupKey ? (
+                              <button
+                                type="button"
+                                aria-expanded={expanded}
+                                onClick={() =>
+                                  setExpandedCashierGroup((current) =>
+                                    current === cashierGroupKey ? null : cashierGroupKey,
+                                  )
+                                }
+                                className="font-medium text-[#185FA5] hover:underline"
+                              >
+                                {formatCell(col, row[col], row)}
+                                <span className="ml-1 text-xs text-slate-500">
+                                  {expanded ? "Hide orders" : "View orders"}
+                                </span>
+                              </button>
+                            ) : (
+                              <ReportCellLink
+                                columnKey={col}
+                                row={row}
+                                value={col === "product_name" ? reportProductLabel(row) : row[col]}
+                              />
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                      {expanded ? (
+                        <tr className="border-b border-slate-100 bg-slate-50">
+                          <td colSpan={columns.length} className="px-4 py-3">
+                            <SalesByUserOrdersPanel
+                              key={cashierGroupKey}
+                              cashierId={cashierId}
+                              channel={channel}
+                              fromDate={applied.fromDate}
+                              toDate={applied.toDate}
+                            />
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
               </tbody>
               {Object.keys(footerTotals).length ? (
                 <tfoot>
@@ -506,7 +556,7 @@ export function GenericReportScreen({ reportKey, label, apiPath, subtitle }) {
           totalPages={totalPages}
           total={total}
           pageSize={pageSize}
-          onChange={setPage}
+          onChange={handlePageChange}
           onPageSizeChange={handlePageSizeChange}
           pageSizeOptions={pageSizeOptions}
         />

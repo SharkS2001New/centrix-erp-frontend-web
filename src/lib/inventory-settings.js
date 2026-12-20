@@ -23,13 +23,20 @@ export function isSerializedInventoryEnabled(source) {
 }
 
 export function availableStockLocations(source) {
+  const sales = salesSettingsFrom(source);
+  if (sales && Object.prototype.hasOwnProperty.call(sales, "enable_store_stock")) {
+    return settingEnabled(sales.enable_store_stock) ? ["shop", "store"] : ["shop"];
+  }
+
+  return availableSalesStockLocations(source);
+}
+
+export function availableSalesStockLocations(source) {
+  const sales = salesSettingsFrom(source);
   if (String(source?.deployment_profile ?? "").trim().toLowerCase() === "small_shop") {
     return ["shop"];
   }
-
-  const sales = salesSettingsFrom(source);
   if (!sales) return ["shop", "store"];
-
   if (settingEnabled(sales.retail_shop_wholesale_store_stock)) return ["shop", "store"];
 
   const allowShop =
@@ -37,7 +44,6 @@ export function availableStockLocations(source) {
       ? settingEnabled(sales.allow_sell_from_shop)
       : true;
   const allowStore = settingEnabled(sales.allow_sell_from_store);
-
   if (allowShop && allowStore) return ["shop", "store"];
   if (allowStore) return ["store"];
   return ["shop"];
@@ -68,6 +74,7 @@ export const STOCK_ALERT_MODE_OPTIONS = [
 
 export function inventoryFormFromApi(res) {
   const inv = res?.inventory ?? {};
+  const enableRetailPricing = Boolean(inv.enable_retail_pricing);
   const form = {
     default_receive_location: inv.default_receive_location === "shop" ? "shop" : "store",
     default_pos_sale_location: inv.default_pos_sale_location === "store" ? "store" : "shop",
@@ -75,8 +82,13 @@ export function inventoryFormFromApi(res) {
       inv.default_distribution_sale_location === "shop" ? "shop" : "store",
     allow_sell_from_shop: Boolean(inv.allow_sell_from_shop),
     allow_sell_from_store: Boolean(inv.allow_sell_from_store),
-    enable_retail_pricing: Boolean(inv.enable_retail_pricing),
+    ...(Object.prototype.hasOwnProperty.call(inv, "enable_store_stock")
+      ? { enable_store_stock: Boolean(inv.enable_store_stock) }
+      : {}),
+    enable_retail_pricing: enableRetailPricing,
     enable_retail_package_selling: Boolean(inv.enable_retail_package_selling),
+    enable_sell_by_amount:
+      enableRetailPricing && (inv.enable_sell_by_amount == null ? true : Boolean(inv.enable_sell_by_amount)),
     retail_shop_wholesale_store_stock: Boolean(inv.retail_shop_wholesale_store_stock),
     allow_negative_stock: Boolean(inv.allow_negative_stock),
     stock_alert_mode: ["per_product", "global", "both"].includes(inv.stock_alert_mode)
@@ -114,6 +126,9 @@ export function inventoryPayloadFromForm(form) {
     enable_retail_package_selling: Boolean(
       form.enable_retail_pricing && form.enable_retail_package_selling,
     ),
+    enable_sell_by_amount: Boolean(
+      form.enable_retail_pricing && form.enable_sell_by_amount,
+    ),
     retail_shop_wholesale_store_stock: Boolean(form.retail_shop_wholesale_store_stock),
     allow_negative_stock: Boolean(form.allow_negative_stock),
     stock_alert_mode: form.stock_alert_mode,
@@ -122,6 +137,9 @@ export function inventoryPayloadFromForm(form) {
     branch_transfer_acceptance_enabled: Boolean(form.branch_transfer_acceptance_enabled),
     damage_write_off_approval_enabled: Boolean(form.damage_write_off_approval_enabled),
   };
+  if (typeof form.enable_store_stock === "boolean") {
+    payload.enable_store_stock = form.enable_store_stock;
+  }
   if (form.global_low_stock_threshold !== "") {
     payload.global_low_stock_threshold = Number(form.global_low_stock_threshold) || 0;
   } else {

@@ -540,6 +540,9 @@ function cardDraft(offer, modules = []) {
       ? String(offer.plan.renewal_price)
       : (yearly ? String(price ?? "") : ""),
     renewal_enabled: offer.plan.renewal_enabled !== false,
+    grace_period_days: offer.plan.grace_period_days != null
+      ? String(offer.plan.grace_period_days)
+      : "0",
     installment_interval_months: offer.plan.installment_interval_months != null
       ? String(offer.plan.installment_interval_months)
       : "1",
@@ -612,6 +615,7 @@ function ManagedPlanCard({ offer, modules = [], saving, onSave, onRemove, onPrev
     offer.plan.yearly_price,
     offer.plan.renewal_price,
     offer.plan.renewal_enabled,
+    offer.plan.grace_period_days,
     offer.plan.installment_interval_months,
     offer.plan.installment_amount,
     offer.plan.seat_limit,
@@ -762,6 +766,15 @@ function ManagedPlanCard({ offer, modules = [], saving, onSave, onRemove, onPrev
                   onChange={(event) => setDraft((current) => ({ ...current, installment_amount: event.target.value }))}
                 />
               </label>
+              <label className="block">
+                <span className="theme-subtext text-xs">Annual renewal after installments are complete (KES)</span>
+                <input
+                  className={`${fieldClass} mt-1 text-sm font-medium`}
+                  inputMode="decimal"
+                  value={draft.renewal_price}
+                  onChange={(event) => setDraft((current) => ({ ...current, renewal_price: event.target.value }))}
+                />
+              </label>
               <p className="theme-subtext text-xs sm:col-span-2">
                 {formatBillingMoney(annualTotal, offer.currency)} total per year. Each payment grants access for its interval.
               </p>
@@ -806,6 +819,20 @@ function ManagedPlanCard({ offer, modules = [], saving, onSave, onRemove, onPrev
           onChange={(event) => setDraft((current) => ({ ...current, trial_days: event.target.value }))}
         />
         <span className="theme-subtext mt-1 block text-xs">When a shop is put on trial of this package, the trial cannot exceed this many days. After that they move to the free plan.</span>
+      </label>
+      <label className="mt-3 block">
+        <span className="theme-subtext text-xs">Grace period after payment due date</span>
+        <select
+          className={`${fieldClass} mt-1 w-40 text-sm font-medium`}
+          value={draft.grace_period_days}
+          onChange={(event) => setDraft((current) => ({ ...current, grace_period_days: event.target.value }))}
+        >
+          {[0, 1, 2, 3].map((days) => (
+            <option key={days} value={days}>
+              {days === 0 ? "No grace period" : `${days} ${days === 1 ? "day" : "days"}`}
+            </option>
+          ))}
+        </select>
       </label>
       <label className="mt-3 block">
         <span className="theme-subtext text-xs">Plan card button text</span>

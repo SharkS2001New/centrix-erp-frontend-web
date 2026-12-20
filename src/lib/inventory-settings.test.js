@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   availableStockLocations,
+  availableSalesStockLocations,
   defaultStockLocation,
   inventoryFormFromApi,
   inventoryPayloadFromForm,
@@ -72,6 +73,47 @@ describe("stock location settings", () => {
     ).toEqual(["shop"]);
   });
 
+  it("allows explicit store stock independently of the sales source and preserves legacy defaults", () => {
+    const legacy = inventoryFormFromApi({
+      inventory: {
+        allow_sell_from_shop: true,
+        allow_sell_from_store: false,
+      },
+    });
+    expect(legacy.enable_store_stock).toBeUndefined();
+    expect(inventoryPayloadFromForm(legacy)).not.toHaveProperty("enable_store_stock");
+
+    const enabled = inventoryFormFromApi({
+      inventory: {
+        allow_sell_from_shop: true,
+        allow_sell_from_store: false,
+        enable_store_stock: true,
+      },
+    });
+    expect(availableStockLocations(enabled)).toEqual(["shop", "store"]);
+    expect(availableSalesStockLocations(enabled)).toEqual(["shop"]);
+    expect(inventoryPayloadFromForm(enabled).enable_store_stock).toBe(true);
+
+    const disabled = inventoryFormFromApi({
+      inventory: {
+        allow_sell_from_shop: true,
+        allow_sell_from_store: false,
+        enable_store_stock: false,
+      },
+    });
+    expect(availableStockLocations(disabled)).toEqual(["shop"]);
+    expect(inventoryPayloadFromForm(disabled).enable_store_stock).toBe(false);
+  });
+
+  it("allows small-shop organizations to opt in to Store stock explicitly", () => {
+    expect(
+      availableStockLocations({
+        deployment_profile: "small_shop",
+        module_settings: { sales: { enable_store_stock: true } },
+      }),
+    ).toEqual(["shop", "store"]);
+  });
+
   it("treats string false values as disabled location settings", () => {
     expect(
       availableStockLocations({
@@ -120,6 +162,29 @@ describe("stock location settings", () => {
         ...form,
         enable_retail_pricing: false,
       }).enable_retail_package_selling,
+    ).toBe(false);
+  });
+
+  it("enables sell by amount by default with retail pricing and allows opting out", () => {
+    const form = inventoryFormFromApi({
+      inventory: { enable_retail_pricing: true },
+    });
+    expect(form.enable_sell_by_amount).toBe(true);
+    expect(inventoryPayloadFromForm(form).enable_sell_by_amount).toBe(true);
+
+    expect(
+      inventoryPayloadFromForm({
+        ...form,
+        enable_sell_by_amount: false,
+      }).enable_sell_by_amount,
+    ).toBe(false);
+    expect(
+      inventoryFormFromApi({
+        inventory: {
+          enable_retail_pricing: true,
+          enable_sell_by_amount: false,
+        },
+      }).enable_sell_by_amount,
     ).toBe(false);
   });
 });

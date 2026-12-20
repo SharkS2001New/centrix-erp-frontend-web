@@ -131,8 +131,9 @@ export function UserDetailModal({
           <div className="mt-6">
             <h3 className="text-sm font-medium text-slate-900">Permissions</h3>
             <p className="mt-1 text-xs text-slate-500">
-              Permissions start from the user&apos;s role. Uncheck a role permission to revoke it for this user only,
-              or check extra boxes to grant additional rights. Modules this user can open follow these permissions.
+              {user.is_admin
+                ? "Organization administrator accounts do not use per-user permission overrides."
+                : "Permissions start from the user's role. Uncheck a role permission to revoke it for this user only, or check extra boxes to grant additional rights. Modules this user can open follow these permissions."}
             </p>
 
             {permLoading ? (

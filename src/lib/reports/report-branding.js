@@ -239,7 +239,10 @@ export function reportDetailMetaLines(meta, branding) {
     meta.printedLine,
   ].filter(Boolean);
 
-  if (branding?.showHeader && lines.length) {
+  const organizationNameInHeader =
+    branding?.showHeader &&
+    (branding.display === "name" || branding.display === "logo_and_name");
+  if (organizationNameInHeader && lines.length) {
     return lines.slice(1);
   }
 

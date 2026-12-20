@@ -115,6 +115,26 @@ describe("global branch scope", () => {
     expect(authUrl.searchParams.has("branch_id")).toBe(false);
   });
 
+  it("does not override explicit organization scope for casual payment history", () => {
+    const summaryUrl = new URL(
+      "https://example.test/api/v1/sales/service-laborer-payments?scope=organization",
+    );
+    const detailUrl = new URL(
+      "https://example.test/api/v1/sales/service-laborers/21/payments?scope=organization",
+    );
+    const laborerListUrl = new URL(
+      "https://example.test/api/v1/sales/service-laborers?scope=organization",
+    );
+
+    applyGlobalBranchToUrl(summaryUrl, 7);
+    applyGlobalBranchToUrl(detailUrl, 7);
+    applyGlobalBranchToUrl(laborerListUrl, 7);
+
+    expect(summaryUrl.searchParams.has("branch_id")).toBe(false);
+    expect(detailUrl.searchParams.has("branch_id")).toBe(false);
+    expect(laborerListUrl.searchParams.has("branch_id")).toBe(false);
+  });
+
   it("does not apply branch scope to update requests", () => {
     const url = new URL("https://example.test/api/v1/orders/21");
 

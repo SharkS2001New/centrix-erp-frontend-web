@@ -18,7 +18,6 @@ import {
   escapeHtml,
   formatThermalPrintAmount,
   resolveSaleDocumentStoreContact,
-  resolveSaleOrderCreatorName,
   saleReceiptDocumentTitle,
   saleDocumentDiscountTotals,
   shouldShowPrintDiscountColumn,
@@ -275,6 +274,39 @@ function buildReceiptFooterHtml(documentFooterText, organizationName, context = 
   return `${bodyHtml}${poweredBy}`;
 }
 
+function saleCashierUsername(sale, preparedBy, user) {
+  const candidates = [
+    sale?.cashier_username,
+    sale?.placed_by_username,
+    sale?.created_by_username,
+    sale?.cashier?.username,
+    sale?.cashier_user?.username,
+    sale?.created_by_user?.username,
+    sale?.user?.username,
+    sale?.cashier?.login,
+    sale?.cashier_user?.login,
+    sale?.user?.login,
+    typeof preparedBy === "object" ? preparedBy?.username : null,
+    user?.username,
+    user?.login,
+    typeof preparedBy === "string" ? preparedBy : null,
+    sale?.created_by_name,
+    sale?.cashier_name,
+    sale?.placed_by_name,
+    sale?.created_by_user?.full_name,
+    sale?.cashier_user?.full_name,
+    sale?.cashier?.full_name,
+    sale?.user?.full_name,
+    typeof preparedBy === "object" ? preparedBy?.full_name : null,
+    typeof preparedBy === "object" ? preparedBy?.name : null,
+    user?.full_name,
+    user?.name,
+  ];
+  return candidates.find(
+    (value) => (typeof value === "string" || typeof value === "number") && String(value).trim(),
+  )?.toString().trim() ?? "—";
+}
+
 export function buildSaleReceiptHtml(
   sale,
   {
@@ -371,18 +403,7 @@ export function buildSaleReceiptHtml(
     moduleSettings,
   });
   const tillNo = sale.pos_terminal_id ?? sale.branch_id ?? branch?.id ?? "1";
-  const servedByName = (() => {
-    // Prefer the sale cashier / order creator — not the reprinting login.
-    const fromSale = resolveSaleOrderCreatorName(sale, preparedBy);
-    if (fromSale !== "—") return fromSale;
-    return (
-      user?.full_name ??
-      user?.name ??
-      user?.username ??
-      user?.login ??
-      "—"
-    );
-  })();
+  const servedByName = saleCashierUsername(sale, preparedBy, user);
 
   const discountTotals = saleDocumentDiscountTotals({
     items,

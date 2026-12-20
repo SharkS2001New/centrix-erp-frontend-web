@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useAuth } from "@/contexts/auth-context";
+import { useBranchScope } from "@/hooks/use-branch-scope";
+import { useGlobalBranchName } from "@/hooks/use-global-branch-name";
 import { useBackgroundTasks } from "@/contexts/background-task-context";
 import { FILTER_RESET_BTN_CLASS } from "@/components/catalog/catalog-shared";
 import {
@@ -48,6 +50,8 @@ export function ReportExportToolbar({
   onAnalyzeWithAi = null,
 }) {
   const { organization, generalSettings } = useAuth();
+  const { branches, effectiveBranchId, multiBranch } = useBranchScope();
+  const cachedBranchName = useGlobalBranchName(effectiveBranchId);
   const { runBackgroundTask, busy: backgroundBusy } = useBackgroundTasks();
   const [busy, setBusy] = useState(false);
   const [exportError, setExportError] = useState(null);
@@ -57,6 +61,13 @@ export function ReportExportToolbar({
   const organizationName =
     organization?.org_name ?? organization?.name ?? meta.organizationName ?? "";
   const branding = resolveReportBranding({ organization, generalSettings: generalSettings() });
+  const selectedBranchName =
+    branches.find((branch) => String(branch.id) === String(effectiveBranchId))?.branch_name ??
+    cachedBranchName;
+  const resolvedBranchName =
+    meta.branchName ||
+    selectedBranchName ||
+    (multiBranch && !effectiveBranchId ? "All branches" : "");
 
   async function runExport(kind) {
     if (!columns?.length) return;
@@ -82,6 +93,7 @@ export function ReportExportToolbar({
         subtitle,
         printedAt: reportPrintedAt(),
         ...meta,
+        branchName: resolvedBranchName,
       });
 
       if (!exportSource && getRows) {

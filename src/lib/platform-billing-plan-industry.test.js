@@ -250,4 +250,19 @@ describe("commercialTermsFromPlan", () => {
     expect(emptyPlanForm().yearly_billing).toBe("one_time");
     expect(emptyPlanForm().renewal_enabled).toBe(true);
   });
+
+  it("keeps installment renewal separate from installment amount and caps grace days", () => {
+    const payload = planFormToPayload(emptyPlanForm({
+      interval: "annual",
+      yearly_billing: "installments",
+      installment_interval_months: "6",
+      installment_amount: "12000",
+      renewal_price: "18000",
+      grace_period_days: "5",
+    }));
+
+    expect(payload.yearly_price).toBe(24000);
+    expect(payload.renewal_price).toBe(18000);
+    expect(payload.grace_period_days).toBe(3);
+  });
 });

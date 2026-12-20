@@ -517,6 +517,7 @@ export function defaultSalesPlatformState(deploymentProfile = "wholesale_retail"
 
   const defaults = {
     service_sales_enabled: false,
+    casual_earnings_enabled: false,
     show_checkout_on_create_order: defaultBackofficeCheckoutOnCreate(deploymentProfile),
     as_mobile_new_order_pending: false,
     show_pos_checkout_on_create: true,
@@ -637,6 +638,12 @@ export function salesPlatformFromApi(apiPayload, deploymentProfile = "wholesale_
     : legacyCheckout;
   return {
     service_sales_enabled: Boolean(apiPayload.service_sales_enabled),
+    casual_earnings_enabled: Object.prototype.hasOwnProperty.call(
+      apiPayload,
+      "casual_earnings_enabled",
+    )
+      ? Boolean(apiPayload.casual_earnings_enabled)
+      : false,
     show_checkout_on_create_order: Boolean(apiPayload.show_checkout_on_create_order ?? true),
     as_mobile_new_order_pending: Boolean(apiPayload.as_mobile_new_order_pending ?? false),
     show_pos_checkout_on_create: posCheckout,
@@ -968,12 +975,21 @@ export function OrganizationPlatformSalesSettings({
       ) : (
         <div className="space-y-3">
           {includeServiceSalesToggle ? (
-            <Toggle
-              label="Enable service selling"
-              description="Allow service products, labourer selection, and service materials in Backoffice, POS, and Centrix mobile for this organization."
-              checked={Boolean(salesPlatform?.service_sales_enabled)}
-              onChange={(v) => patch({ service_sales_enabled: v })}
-            />
+            <>
+              <Toggle
+                label="Enable service selling"
+                description="Allow service products, labourer selection, and service materials in Backoffice, POS, and Centrix mobile for this organization."
+                checked={Boolean(salesPlatform?.service_sales_enabled)}
+                onChange={(v) => patch({ service_sales_enabled: v })}
+              />
+              <Toggle
+                label="Enable casual earnings"
+                description="Allow daily casual-labour earnings and weekly wage settlements for this organization. Requires service selling."
+                checked={Boolean(salesPlatform?.casual_earnings_enabled)}
+                disabled={!salesPlatform?.service_sales_enabled}
+                onChange={(v) => patch({ casual_earnings_enabled: v })}
+              />
+            </>
           ) : null}
           <Toggle
             label="Backoffice Create order uses checkout"

@@ -381,6 +381,7 @@ export function emptyPlanForm(overrides = {}) {
     first_payment_price: "",
     renewal_price: "",
     renewal_enabled: true,
+    grace_period_days: "0",
     monthly_price: "",
     yearly_price: "",
     installment_interval_months: "1",
@@ -420,6 +421,7 @@ export function planRecordToForm(record) {
     first_payment_price: first != null ? String(first) : "",
     renewal_price: renewal != null ? String(renewal) : "",
     renewal_enabled: record.renewal_enabled !== false,
+    grace_period_days: record.grace_period_days != null ? String(record.grace_period_days) : "0",
     monthly_price: record.monthly_price != null ? String(record.monthly_price) : "",
     yearly_price: record.yearly_price != null ? String(record.yearly_price) : "",
     installment_interval_months: record.installment_interval_months != null
@@ -476,7 +478,7 @@ export function planFormToPayload(form) {
     ? form.renewal_enabled !== false
     : true;
   const renewal = yearlyBilling === "installments"
-    ? installmentAmount
+    ? (optionalMoney(form.renewal_price) ?? yearlyPrice ?? 0)
     : yearlyBilling === "subscription"
       ? (yearlyPrice ?? 0)
       : yearlyBilling === "one_time" && !renewalEnabled
@@ -501,6 +503,7 @@ export function planFormToPayload(form) {
     first_payment_price: first,
     renewal_price: renewal,
     renewal_enabled: renewalEnabled,
+    grace_period_days: Math.min(3, Math.max(0, Number(form.grace_period_days) || 0)),
     installment_interval_months: yearlyBilling === "installments" ? installmentMonths : null,
     installment_amount: yearlyBilling === "installments" ? installmentAmount : null,
     monthly_price: optionalMoney(form.monthly_price),

@@ -8,7 +8,11 @@ import { AdminBreadcrumb } from "@/components/admin/admin-breadcrumb";
 import { AdminGuard } from "@/components/admin/admin-guard";
 import { PasswordInput } from "@/components/auth/password-input";
 import { UserDetailModal } from "@/components/admin/user-detail-modal";
-import { UserPermissionMatrix, toggleUserPermissionOverride } from "@/components/admin/user-permission-matrix";
+import {
+  canEditUserPermissionOverrides,
+  UserPermissionMatrix,
+  toggleUserPermissionOverride,
+} from "@/components/admin/user-permission-matrix";
 import { RbacHelpButton } from "@/components/admin/rbac-help";
 import { RbacHelpDialog } from "@/components/admin/rbac-help";
 import { permissionIdSet } from "@/lib/permission-ids";
@@ -668,7 +672,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
   }
 
   async function savePermissions() {
-    if (!viewUser?.id || !canEditUser) return;
+    if (!viewUser?.id || !canEditUserPermissionOverrides(viewUser, canEditUser)) return;
     setPermSaving(true);
     setPermError(null);
     try {
@@ -775,13 +779,15 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
       }
       if (editing) {
         const updated = await apiRequest(adminPath(`/users/${editing.id}`), { method: "PUT", body });
-        await apiRequest(adminPath(`/users/${editing.id}/permissions`), {
-          method: "PUT",
-          body: {
-            granted_permission_ids: [...grantedIds],
-            denied_permission_ids: [...deniedIds],
-          },
-        });
+        if (canEditUserPermissionOverrides(editing, canEditUser)) {
+          await apiRequest(adminPath(`/users/${editing.id}/permissions`), {
+            method: "PUT",
+            body: {
+              granted_permission_ids: [...grantedIds],
+              denied_permission_ids: [...deniedIds],
+            },
+          });
+        }
         // Role / admin demotion invalidates sessions server-side; refresh own caps immediately
         // when editing yourself (before the 15s version poll).
         if (editing.id === user?.id) {
@@ -1064,8 +1070,8 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
           onClose={() => setViewUser(null)}
           onTogglePermission={togglePermission}
           onSavePermissions={savePermissions}
-          canEditPermissions={canEditUser}
-          readOnlyPermissions={!canEditUser}
+          canEditPermissions={canEditUserPermissionOverrides(viewUser, canEditUser)}
+          readOnlyPermissions={!canEditUserPermissionOverrides(viewUser, canEditUser)}
         />
 
         <FormDrawer
@@ -1332,7 +1338,9 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
                 <div className="min-w-0">
                   <p className="mb-1 text-sm font-medium text-slate-800">Permissions</p>
                   <p className="text-xs text-slate-500">
-                    {hospitalityPosEnabled
+                    {editing.is_admin
+                      ? "Organization administrator permissions are read-only; per-user overrides do not apply."
+                      : hospitalityPosEnabled
                       ? "Role permissions decide which hotel modules this user can open. Grant extra rights or deny role permissions for this user only."
                       : "Starts from the role. Uncheck to revoke for this user, or check extra boxes to grant more."}
                   </p>
@@ -1355,6 +1363,7 @@ export function AdminUsersScreen({ basePath = "/admin" }) {
                   grantedIds={grantedIds}
                   deniedIds={deniedIds}
                   onToggle={toggleDrawerPermission}
+                  readOnly={!canEditUserPermissionOverrides(editing, canEditUser)}
                 />
               )}
             </div>

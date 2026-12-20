@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { apiRequest, ApiError } from "@/lib/api";
 import {
   STOCK_ALERT_MODE_OPTIONS,
+  availableStockLocations,
   singleStockLocation,
   stockLocationOptionsFor,
   inventoryFormFromApi,
@@ -14,6 +15,7 @@ import { SettingsSubTabBar, useSettingsSectionUrl } from "@/components/admin/set
 import { useSettingsApi, useSettingsAfterSave, useSettingsGet } from "@/contexts/settings-api-context";
 import { useAuth } from "@/contexts/auth-context";
 import { isHospitalityIndustry } from "@/lib/org-settings-tabs";
+import { isServiceSalesEnabled } from "@/lib/sales-settings";
 
 function Toggle({ checked, onChange, label, description, disabled = false }) {
   return (
@@ -40,6 +42,7 @@ function Toggle({ checked, onChange, label, description, disabled = false }) {
 export function InventorySettingsPanel({ saving, setSaving, setError, setMessage, onAfterSave }) {
   const { capabilities } = useAuth();
   const hospitality = isHospitalityIndustry(capabilities);
+  const serviceSalesEnabled = isServiceSalesEnabled(capabilities);
   const { settingsPath } = useSettingsApi();
   const afterSave = useSettingsAfterSave(onAfterSave);
   const getSettings = useSettingsGet();
@@ -112,6 +115,9 @@ export function InventorySettingsPanel({ saving, setSaving, setError, setMessage
             global_low_stock_threshold: payload.global_low_stock_threshold,
             default_receive_location: payload.default_receive_location,
             branch_transfer_acceptance_enabled: payload.branch_transfer_acceptance_enabled,
+            ...(Object.prototype.hasOwnProperty.call(payload, "enable_store_stock")
+              ? { enable_store_stock: payload.enable_store_stock }
+              : {}),
           }
         : payload;
       const res = await apiRequest(settingsPath("inventory"), {
@@ -206,6 +212,11 @@ export function InventorySettingsPanel({ saving, setSaving, setError, setMessage
                   enable_retail_package_selling: v
                     ? current.enable_retail_package_selling
                     : false,
+                  enable_sell_by_amount: v
+                    ? current.enable_retail_pricing
+                      ? current.enable_sell_by_amount
+                      : !serviceSalesEnabled
+                    : false,
                   retail_shop_wholesale_store_stock: v
                     ? current.retail_shop_wholesale_store_stock
                     : false,
@@ -237,6 +248,17 @@ export function InventorySettingsPanel({ saving, setSaving, setError, setMessage
                 })
               }
             />
+            {!serviceSalesEnabled ? (
+              <Toggle
+                label="Enable sell by amount"
+                description="Allow products to be configured for customer-entered amount sales. Enabled by default with retail pricing."
+                checked={form.enable_sell_by_amount}
+                disabled={!form.enable_retail_pricing}
+                onChange={(v) =>
+                  setForm((current) => ({ ...current, enable_sell_by_amount: v }))
+                }
+              />
+            ) : null}
             <Toggle
               label="Allow negative stock"
               description="Allow selling products even if stock goes below zero."
@@ -312,6 +334,20 @@ export function InventorySettingsPanel({ saving, setSaving, setError, setMessage
 
             {activeTab === "locations" ? (
           <div className="space-y-3">
+            <Toggle
+              label="Enable stocks in store"
+              description="Use Store as a second inventory location across receiving, stock adjustments, products, transfers, stock takes, and reports. Sales source settings remain separate."
+              checked={
+                typeof form.enable_store_stock === "boolean"
+                  ? form.enable_store_stock
+                  : availableStockLocations(form).includes("store")
+              }
+              disabled={
+                form.allow_sell_from_store ||
+                form.retail_shop_wholesale_store_stock
+              }
+              onChange={(v) => patchStockSource({ enable_store_stock: v })}
+            />
             <Field label="Default receive location">
               <SearchableSelect
   className={inputClassName()}

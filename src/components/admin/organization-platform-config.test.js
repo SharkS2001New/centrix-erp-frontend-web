@@ -172,6 +172,10 @@ describe("OrganizationModuleToggles", () => {
 
     expect(markup).toContain("Enable service selling");
     expect(markup).toContain("service products, labourer selection, and service materials");
+    expect(markup).toContain("Enable casual earnings");
+    expect(markup.indexOf("Enable casual earnings")).toBeGreaterThan(
+      markup.indexOf("Enable service selling"),
+    );
   });
 
   it("keeps service selling out of setup-type Sales behaviour defaults", () => {
@@ -330,6 +334,9 @@ describe("defaultSalesPlatformState", () => {
     expect(defaultSalesPlatformState("small_shop").service_sales_enabled).toBe(false);
     expect(salesPlatformFromApi({}).service_sales_enabled).toBe(false);
     expect(salesPlatformFromApi({ service_sales_enabled: true }).service_sales_enabled).toBe(true);
+    expect(defaultSalesPlatformState("small_shop").casual_earnings_enabled).toBe(false);
+    expect(salesPlatformFromApi({}).casual_earnings_enabled).toBe(false);
+    expect(salesPlatformFromApi({ casual_earnings_enabled: true }).casual_earnings_enabled).toBe(true);
   });
 
   it("keeps duplicate product-name imports disabled unless configured", () => {

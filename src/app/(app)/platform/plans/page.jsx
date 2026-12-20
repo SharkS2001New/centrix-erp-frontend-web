@@ -444,7 +444,11 @@ export default function PlatformPlansPage() {
                   />
                 </label>
                 <label className="block text-sm">
-                  <span className="mb-1 block text-xs font-medium text-slate-600">Renewal price (KES)</span>
+                  <span className="mb-1 block text-xs font-medium text-slate-600">
+                    {form.yearly_billing === "installments"
+                      ? "Annual renewal after installments are complete (KES)"
+                      : "Renewal price (KES)"}
+                  </span>
                   <input
                     type="number"
                     min="0"
@@ -461,6 +465,22 @@ export default function PlatformPlansPage() {
                   />
                 </label>
               </div>
+              <label className="block text-sm sm:max-w-xs">
+                <span className="mb-1 block text-xs font-medium text-slate-600">Grace period after payment due date</span>
+                <SearchableSelect
+                  className={inputClass}
+                  value={form.grace_period_days ?? "0"}
+                  nativeEvent
+                  onChange={(e) => setForm((f) => ({ ...f, grace_period_days: e.target.value }))}
+                  options={[0, 1, 2, 3].map((days) => ({
+                    value: String(days),
+                    label: days === 0 ? "No grace period" : `${days} ${days === 1 ? "day" : "days"}`,
+                  }))}
+                />
+                <span className="mt-1 block text-xs text-slate-500">
+                  Access remains available during this period. After it ends, the platform&apos;s unpaid-access policy applies.
+                </span>
+              </label>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block text-sm">
                   <span className="mb-1 block text-xs font-medium text-slate-600">Monthly Paybill (KES)</span>

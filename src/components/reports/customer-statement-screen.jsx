@@ -27,6 +27,8 @@ import {
 } from "@/components/reports/report-screen-shared";
 import { AiAnalyzeButton, AiInsightPanel } from "@/components/ai/ai-insight-panel";
 import { getReportsDefaultDateRange } from "@/lib/sales-settings";
+import { customerCreditExceededBy } from "@/lib/customer-credit";
+import { customerStatementAdjustmentRows } from "@/lib/reports/customer-statement-adjustments";
 
 export function CustomerStatementScreen() {
   const searchParams = useSearchParams();
@@ -111,6 +113,7 @@ export function CustomerStatementScreen() {
         amount: debit,
       });
     }
+    rest.push(...customerStatementAdjustmentRows(data.balance_adjustments));
     for (const note of data.credit_notes ?? []) {
       const credit = Number(note.total_amount) || 0;
       const cnNo = note.credit_note_no ?? note.return_no ?? `CN-${note.id}`;
@@ -180,6 +183,10 @@ export function CustomerStatementScreen() {
 
   const outstanding = summary?.outstanding_balance ?? customer?.current_balance ?? 0;
   const creditLimit = summary?.credit_limit ?? customer?.credit_limit ?? 0;
+  const creditLimitExceededBy = customerCreditExceededBy({
+    credit_limit: creditLimit,
+    current_balance: outstanding,
+  });
 
   const columns = useMemo(
     () => [
@@ -345,6 +352,14 @@ export function CustomerStatementScreen() {
               {customer.kra_pin ? <p className="text-sm text-slate-500">KRA PIN: {customer.kra_pin}</p> : null}
             </div>
           </div>
+          {creditLimitExceededBy > 0 ? (
+            <p
+              role="alert"
+              className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+            >
+              Credit limit exceeded by {formatReportKes(creditLimitExceededBy)}.
+            </p>
+          ) : null}
           <ReportKpiGrid
             items={[
               { id: "outstanding", label: "Outstanding Balance", value: formatReportKes(outstanding) },

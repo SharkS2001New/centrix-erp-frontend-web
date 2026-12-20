@@ -54,6 +54,25 @@ export function productSellsByAmount(product) {
   return value === true || value === 1 || value === "1";
 }
 
+export function shouldUseMixtureForBelowMinimumAmount({
+  mixturesEnabled,
+  product,
+  amount,
+  minimumAmount,
+}) {
+  const enteredAmount = Number(amount);
+  const minimum = Number(minimumAmount);
+  return Boolean(
+    mixturesEnabled &&
+      productSellsByAmount(product) &&
+      !product?.track_imei &&
+      Number.isFinite(enteredAmount) &&
+      enteredAmount > 0 &&
+      Number.isFinite(minimum) &&
+      enteredAmount < minimum,
+  );
+}
+
 /** Wholesale-only products always price as wholesale even when F12 retail is on. */
 export function effectivePosSellWholesale(sellWholesale, product) {
   if (productSellsByAmount(product)) return false;

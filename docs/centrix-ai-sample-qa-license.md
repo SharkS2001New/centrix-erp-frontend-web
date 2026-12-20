@@ -39,7 +39,7 @@ Also covered after backend deploy via Platform → AI training → **Install fou
 **A: Call get_organization_license; answer with days_remaining and expires_at.**  
 
 **Q: Subscription renewal — when is it due?**  
-**A: Call get_organization_license; the due/expiry date is expires_at (and renewal_price if present).**  
+**A: Call get_organization_license; the payment due date is expires_at (and renewal_price if present). If in_grace_period is true, access remains available until grace_ends_at.**
 
 **Q: Has our Centrix licence already expired?**  
-**A: Call get_organization_license. If expired is true or days_remaining < 0 or status expired/missing, say yes and that access needs renewal by a Centrix administrator.**  
+**A: Call get_organization_license. If in_grace_period is true, explain that payment is overdue but access remains available until grace_ends_at. Otherwise, if expired is true, days_remaining < 0, or status is expired/missing, say access needs renewal by a Centrix administrator.**

@@ -155,7 +155,14 @@ function buildPriceHistoryParams({
 }
 
 export function PriceHistoryScreen() {
-  const { user } = useAuth();
+  const { user, hasPermission, isOrgAdmin } = useAuth();
+  const canViewCostPrice =
+    Boolean(isOrgAdmin) ||
+    Boolean(user?.is_super_admin) ||
+    hasPermission("catalogue.cost_price.view");
+  const exportColumns = canViewCostPrice
+    ? PRICE_HISTORY_EXPORT_COLUMNS
+    : PRICE_HISTORY_EXPORT_COLUMNS.filter((column) => column.key !== "cost_price");
   const [records, setRecords] = useState([]);
   const [totalRecords, setTotalRecords] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -259,7 +266,7 @@ export function PriceHistoryScreen() {
             title="Price history"
             filename="price-history"
             apiPath="/price-history"
-            columns={PRICE_HISTORY_EXPORT_COLUMNS}
+            columns={exportColumns}
             totalCount={totalRecords}
             getSearchParams={() =>
               buildPriceHistoryParams({
@@ -391,7 +398,9 @@ export function PriceHistoryScreen() {
                             <th className="py-2 pr-3">Changed at</th>
                             <th className="py-2 pr-3">Old price</th>
                             <th className="py-2 pr-3">New price</th>
-                            <th className="py-2 pr-3">Cost</th>
+                            {canViewCostPrice ? (
+                              <th className="py-2 pr-3">Cost</th>
+                            ) : null}
                             <th className="py-2 pr-3">Discount</th>
                             <th className="py-2">Changed by</th>
                           </tr>
@@ -418,9 +427,11 @@ export function PriceHistoryScreen() {
                                 <span className="font-mono">{formatKes(row.new_price)}</span>{" "}
                                 <PriceDelta delta={row.delta} />
                               </td>
-                              <td className="py-2.5 pr-3 font-mono text-slate-700">
-                                {formatKes(row.cost_price)}
-                              </td>
+                              {canViewCostPrice ? (
+                                <td className="py-2.5 pr-3 font-mono text-slate-700">
+                                  {formatKes(row.cost_price)}
+                                </td>
+                              ) : null}
                               <td className="py-2.5 pr-3">{formatDiscount(row.discount_pct)}</td>
                               <td className="py-2.5">
                                 <span className="inline-flex items-center text-slate-700">

@@ -200,7 +200,12 @@ function readStoredColumnIds() {
 
 export function InventoryStockScreen() {
   const { user, capabilities, organization, hasPermission } = useAuth();
-  const canViewStockValuation = hasPermission(P.reports.stock_valuation.view);
+  const canViewCostPrice =
+    Boolean(user?.is_admin) ||
+    Boolean(user?.is_super_admin) ||
+    hasPermission("catalogue.cost_price.view");
+  const canViewStockValuation =
+    canViewCostPrice && hasPermission(P.reports.stock_valuation.view);
   const globalBranchId = useGlobalBranchId();
   const { showBranchFilter } = useBranchScope();
   const { workspaceId } = useTabWorkspace();
@@ -539,6 +544,12 @@ export function InventoryStockScreen() {
   const labeledColumns = useMemo(
     () =>
       STOCK_COLUMNS.filter((col) => {
+        if (
+          !canViewCostPrice &&
+          ["shop_value", "store_value", "profit_margin"].includes(col.id)
+        ) {
+          return false;
+        }
         if (col.id === "shop" || col.id === "shop_value") return availableLocationSet.has("shop");
         if (col.id === "store" || col.id === "store_value") return availableLocationSet.has("store");
         return true;
@@ -567,7 +578,7 @@ export function InventoryStockScreen() {
         if (col.id === "store_value") return { ...col, label: stockLabels.storeCost };
         return col;
       }),
-    [availableLocationSet, hotelCatalogue, repStockEnabled, stockLabels],
+    [availableLocationSet, hotelCatalogue, repStockEnabled, stockLabels, canViewCostPrice],
   );
   const visibleColumns = labeledColumns.filter((c) => visibleColumnIds.includes(c.id));
   const exportColumns = useMemo(

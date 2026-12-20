@@ -20,6 +20,7 @@ import {
   retailPackageOnlyMeasureOptions,
   retailPackageQuantityOptions,
   resolvePosQuantity,
+  shouldUseMixtureForBelowMinimumAmount,
 } from "@/lib/pos-line";
 
 const sugarUom = {
@@ -55,6 +56,31 @@ const sugarRetailPackage = {
     },
   ],
 };
+
+describe("below-minimum amount mixture", () => {
+  const product = { sell_by_amount: true, sell_by_amount_price: 100 };
+
+  it("uses a positive below-minimum amount as a mixture component when enabled", () => {
+    expect(
+      shouldUseMixtureForBelowMinimumAmount({
+        mixturesEnabled: true,
+        product,
+        amount: 25,
+        minimumAmount: 100,
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["disabled", { mixturesEnabled: false, product, amount: 25, minimumAmount: 100 }],
+    ["not amount-priced", { mixturesEnabled: true, product: {}, amount: 25, minimumAmount: 100 }],
+    ["IMEI-tracked", { mixturesEnabled: true, product: { ...product, track_imei: true }, amount: 25, minimumAmount: 100 }],
+    ["zero amount", { mixturesEnabled: true, product, amount: 0, minimumAmount: 100 }],
+    ["minimum reached", { mixturesEnabled: true, product, amount: 100, minimumAmount: 100 }],
+  ])("does not use a mixture for %s", (_label, input) => {
+    expect(shouldUseMixtureForBelowMinimumAmount(input)).toBe(false);
+  });
+});
 
 describe("F12 qty Enter keeps typed quantity", () => {
   it("retail session uses typed qty as kg (never × conversion factor)", () => {

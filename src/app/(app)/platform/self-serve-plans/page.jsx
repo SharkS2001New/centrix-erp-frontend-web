@@ -42,6 +42,7 @@ function previewPlan(plan, discount) {
     yearly_price: plan.yearly_price,
     renewal_price: plan.renewal_price,
     renewal_enabled: plan.renewal_enabled !== false,
+    grace_period_days: plan.grace_period_days ?? 0,
     installment_interval_months: plan.installment_interval_months,
     installment_amount: plan.installment_amount,
     seat_limit: plan.seat_limit,
@@ -101,6 +102,7 @@ function emptyForm() {
     price: "",
     renewal_enabled: true,
     renewal_price: "5000",
+    grace_period_days: "0",
     installment_interval_months: "1",
     installment_amount: "",
     seat_limit: "1",
@@ -141,6 +143,7 @@ function recordToForm(plan, catalog) {
       ? String(plan.renewal_price)
       : (yearly ? String(plan.yearly_price ?? "") : ""),
     renewal_enabled: plan.renewal_enabled !== false,
+    grace_period_days: plan.grace_period_days != null ? String(plan.grace_period_days) : "0",
     installment_interval_months: plan.installment_interval_months != null
       ? String(plan.installment_interval_months)
       : "1",
@@ -202,7 +205,9 @@ function formToPayload(form) {
   const renewal = !yearly
     ? amount
     : yearlyBilling === "installments"
-      ? installmentAmount
+      ? (form.renewal_price !== "" && form.renewal_price != null
+        ? Number(form.renewal_price)
+        : amount)
       : yearlyBilling === "subscription"
         ? amount
         : renewalEnabled && form.renewal_price !== "" && form.renewal_price != null
@@ -231,6 +236,7 @@ function formToPayload(form) {
     first_payment_price: yearlyBilling === "installments" ? installmentAmount : amount,
     renewal_price: Number.isFinite(renewal) ? renewal : amount,
     renewal_enabled: renewalEnabled,
+    grace_period_days: Math.min(3, Math.max(0, Number(form.grace_period_days) || 0)),
     installment_interval_months: yearlyBilling === "installments" ? installmentMonths : null,
     installment_amount: yearlyBilling === "installments" ? installmentAmount : null,
     monthly_price: yearly ? null : amount,
@@ -423,6 +429,11 @@ export default function SelfServePlansPage() {
       notifyError("Enter a renewal price greater than 0, or turn off yearly renewal.");
       return;
     }
+    if (form.interval === "yearly" && form.yearly_billing === "installments"
+      && !(Number(form.renewal_price) > 0)) {
+      notifyError("Enter an annual renewal price greater than 0.");
+      return;
+    }
     setSaving(true);
     try {
       const payload = formToPayload(form);
@@ -541,6 +552,12 @@ export default function SelfServePlansPage() {
       notifyError("Enter a renewal price greater than 0, or turn off yearly renewal.");
       return;
     }
+    if ((source.interval === "yearly" || source.interval === "annual")
+      && draft.yearly_billing === "installments"
+      && !(Number(draft.renewal_price) > 0)) {
+      notifyError("Enter an annual renewal price greater than 0.");
+      return;
+    }
     setSavingCardId(source.id);
     try {
       const payload = formToPayload({
@@ -549,6 +566,7 @@ export default function SelfServePlansPage() {
         description: draft.description,
         price: String(amount),
         renewal_price: draft.renewal_price ?? "",
+        grace_period_days: draft.grace_period_days ?? "0",
         renewal_enabled: draft.renewal_enabled !== false,
         seat_limit: draft.seat_limit ?? "1",
         minimum_seat_count: draft.minimum_seat_count ?? "1",
@@ -1159,6 +1177,15 @@ export default function SelfServePlansPage() {
                             onChange={(e) => setForm((f) => ({ ...f, installment_amount: e.target.value }))}
                           />
                         </label>
+                        <label className="block text-sm">
+                          <span className="mb-1 block text-xs font-medium text-slate-600">Annual renewal after installments are complete (KES)</span>
+                          <input
+                            className={inputClass}
+                            inputMode="decimal"
+                            value={form.renewal_price}
+                            onChange={(e) => setForm((f) => ({ ...f, renewal_price: e.target.value }))}
+                          />
+                        </label>
                         <p className="text-xs text-slate-500">
                           Annual total: {formatBillingMoney(
                             (Number(form.installment_amount) || 0) * (12 / (Number(form.installment_interval_months) || 1)),
@@ -1177,6 +1204,20 @@ export default function SelfServePlansPage() {
               ) : (
                 <p className="text-xs text-slate-500">The monthly price is the renewal amount for subscriptions.</p>
               )}
+              <label className="block text-sm sm:max-w-xs">
+                <span className="mb-1 block text-xs font-medium text-slate-600">Grace period after payment due date</span>
+                <SearchableSelect
+                  className={inputClass}
+                  value={form.grace_period_days}
+                  nativeEvent
+                  onChange={(e) => setForm((f) => ({ ...f, grace_period_days: e.target.value }))}
+                  options={[0, 1, 2, 3].map((days) => ({
+                    value: String(days),
+                    label: days === 0 ? "No grace period" : `${days} ${days === 1 ? "day" : "days"}`,
+                  }))}
+                />
+                <span className="mt-1 block text-xs text-slate-500">Access is preserved during this period; after it, the global unpaid-access policy applies.</span>
+              </label>
 
               <label className="block text-sm sm:max-w-xs">
                 <span className="mb-1 block text-xs font-medium text-slate-600">Seats on this package</span>

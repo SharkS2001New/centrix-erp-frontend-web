@@ -475,9 +475,13 @@ export function ProductsCodeScreen() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { capabilities, user } = useAuth();
+  const { capabilities, user, hasPermission, isOrgAdmin } = useAuth();
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
+  const canViewCostPrice =
+    Boolean(isOrgAdmin) ||
+    Boolean(user?.is_super_admin) ||
+    hasPermission("catalogue.cost_price.view");
   const retailPackageSellingEnabled = Boolean(
     mergeSalesSettings(capabilities?.module_settings).enable_retail_package_selling,
   );
@@ -1047,9 +1051,11 @@ export function ProductsCodeScreen() {
                     : `Wholesale prices per ${priceUnitLabel} — same unit used on LPO and invoices`
                 }
               >
-                <DetailItem label={`Cost price / ${priceUnitLabel}`}>
-                  {formatKes(enriched.last_cost_price)}
-                </DetailItem>
+                {canViewCostPrice ? (
+                  <DetailItem label={`Cost price / ${priceUnitLabel}`}>
+                    {formatKes(enriched.last_cost_price)}
+                  </DetailItem>
+                ) : null}
                 {sellByAmountPriceLabel ? (
                   <DetailItem label="Minimum sale price and quantity">
                     {sellByAmountPriceLabel}

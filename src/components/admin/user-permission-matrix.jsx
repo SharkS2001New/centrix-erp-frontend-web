@@ -277,3 +277,7 @@ export function toggleUserPermissionOverride(permId, roleIds, grantedIds, denied
 
   return { grantedIds: nextGranted, deniedIds: nextDenied };
 }
+
+export function canEditUserPermissionOverrides(user, canEditUsers) {
+  return Boolean(canEditUsers) && !Boolean(user?.is_admin);
+}

@@ -189,7 +189,11 @@ function enrichPriceSheetRows(builtRows) {
 }
 
 export function ProductPriceSheetScreen() {
-  const { capabilities, organization, user } = useAuth();
+  const { capabilities, organization, user, hasPermission, isOrgAdmin } = useAuth();
+  const canViewCostPrice =
+    Boolean(isOrgAdmin) ||
+    Boolean(user?.is_super_admin) ||
+    hasPermission("catalogue.cost_price.view");
   const retailPricingEnabled = Boolean(
     mergeSalesSettings(capabilities?.module_settings).enable_retail_pricing,
   );
@@ -340,8 +344,8 @@ export function ProductPriceSheetScreen() {
     () => rows.some((row) => row.last_cost_price != null && Number(row.last_cost_price) > 0),
     [rows],
   );
-  const showCost = hasCostRows && printColumns.unitCost;
-  const showMargins = hasCostRows && columns.wholesale;
+  const showCost = canViewCostPrice && hasCostRows && printColumns.unitCost;
+  const showMargins = canViewCostPrice && hasCostRows && columns.wholesale;
 
   const visibleColumnCount =
     1 +
@@ -386,8 +390,8 @@ export function ProductPriceSheetScreen() {
         groups: printGroups,
         columns: printCols,
       organizationName: organization?.org_name ?? capabilities?.profile_label ?? "",
-        showCost: printHasCost && printColumns.unitCost,
-        showMargins: printHasCost && printCols.wholesale,
+        showCost: canViewCostPrice && printHasCost && printColumns.unitCost,
+        showMargins: canViewCostPrice && printHasCost && printCols.wholesale,
     });
     await printHtmlDocument(html, {
       jobType: "price_sheet",
@@ -520,10 +524,12 @@ export function ProductPriceSheetScreen() {
           </button>
         </div>
                     <ul className="max-h-72 space-y-1 overflow-y-auto">
-          {PRINT_COLUMN_OPTIONS.map((option) => {
+          {PRINT_COLUMN_OPTIONS.filter(
+            (option) => option.key !== "unitCost" || canViewCostPrice,
+          ).map((option) => {
             const available =
               option.key === "unitCost"
-                ? hasCostRows
+                ? canViewCostPrice && hasCostRows
                 : option.key === "packaging"
                   ? true
                   : Boolean(availableColumns[option.key]);

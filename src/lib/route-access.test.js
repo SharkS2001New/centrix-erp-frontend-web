@@ -66,6 +66,13 @@ describe("route-access", () => {
     expect(
       canAccessRoute(
         "/sales/labourers",
+        context((code) => code === "centrix_as_mobile.orders_card.create"),
+        { workspaceId: "backoffice" },
+      ),
+    ).toBe(true);
+    expect(
+      canAccessRoute(
+        "/sales/labourers",
         {
           ...context((code) => code === "sales.create"),
           capabilities: { ...enabledCapabilities, service_sales_enabled: false },
