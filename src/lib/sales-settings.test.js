@@ -9,6 +9,7 @@ import {
   orderListPrintAriaLabel,
   getPosSalesConfig,
   isServiceSalesEnabled,
+  isCasualEarningsEnabled,
   isDiscountApprovalEnabled,
   isDiscountApprovalEnabledForChannel,
   loadingListNavHref,
@@ -98,6 +99,30 @@ describe("organization service selling setting", () => {
 
     expect(form).not.toHaveProperty("service_sales_enabled");
     expect(salesOrganizationPayloadFromForm(form)).not.toHaveProperty("service_sales_enabled");
+  });
+});
+
+describe("organization casual earnings setting", () => {
+  it("requires service selling and preserves legacy enabled behavior", () => {
+    expect(isCasualEarningsEnabled({ service_sales_enabled: true })).toBe(true);
+    expect(
+      isCasualEarningsEnabled({
+        service_sales_enabled: true,
+        casual_earnings_enabled: false,
+      }),
+    ).toBe(false);
+    expect(
+      isCasualEarningsEnabled({
+        service_sales_enabled: false,
+        casual_earnings_enabled: true,
+      }),
+    ).toBe(false);
+    expect(
+      isCasualEarningsEnabled({
+        service_sales_enabled: true,
+        casual_earnings_enabled: true,
+      }),
+    ).toBe(true);
   });
 });
 

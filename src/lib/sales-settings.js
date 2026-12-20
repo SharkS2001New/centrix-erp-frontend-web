@@ -1404,6 +1404,16 @@ export function isServiceSalesEnabled(capabilities) {
   return enabled === true || enabled === 1 || enabled === "1";
 }
 
+export function isCasualEarningsEnabled(capabilities) {
+  if (!isServiceSalesEnabled(capabilities)) return false;
+  const enabled = capabilities?.casual_earnings_enabled;
+  if (enabled == null) return true;
+  return enabled === true ||
+    enabled === 1 ||
+    enabled === "1" ||
+    String(enabled).toLowerCase() === "true";
+}
+
 export function mergeSalesSettings(moduleSettings) {
   const sales = { ...SALES_DEFAULTS, ...(moduleSettings?.sales ?? {}) };
   sales.enable_vat = sales.enable_vat !== false;

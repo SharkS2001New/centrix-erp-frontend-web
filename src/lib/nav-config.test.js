@@ -117,6 +117,34 @@ describe("products navigation active state", () => {
     });
   });
 
+  describe("casual payments navigation", () => {
+    const item = navSections
+      .find((section) => section.id === "casual_payments")
+      .items.find((navItem) => navItem.href === "/sales/casual-payments");
+
+    it("shows a separate module only when service selling and casual earnings are enabled", () => {
+      expect(
+        isNavItemVisible(item, {
+          capabilities: {
+            service_sales_enabled: true,
+            casual_earnings_enabled: true,
+          },
+          hasPermission: () => true,
+        }),
+      ).toBe(true);
+
+      expect(
+        isNavItemVisible(item, {
+          capabilities: {
+            service_sales_enabled: true,
+            casual_earnings_enabled: false,
+          },
+          hasPermission: () => true,
+        }),
+      ).toBe(false);
+    });
+  });
+
   describe("size and style navigation", () => {
     const item = navSections
       .find((section) => section.id === "products")

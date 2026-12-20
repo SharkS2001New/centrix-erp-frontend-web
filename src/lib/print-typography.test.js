@@ -262,6 +262,7 @@ describe("org print typography settings", () => {
         ...sampleSale,
         order_num: 1001,
         order_total: 12820,
+        amount_paid: 12820,
         cash: 5000,
         mpesa_amount: 7820,
       },

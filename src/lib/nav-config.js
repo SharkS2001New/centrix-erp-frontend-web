@@ -12,6 +12,7 @@ import {
   shouldShowMobileFleetNav,
   isOrgMobileSalesEnabled,
   isServiceSalesEnabled,
+  isCasualEarningsEnabled,
   isVouchersEnabled,
   isRedeemablePointsEnabled,
   isVatEnabled,
@@ -75,7 +76,7 @@ function buildReportNavItems() {
   ];
 }
 
-/** @typedef {{ href: string, label: string, icon?: string, module?: string | null, moduleAny?: string[], permission?: string, permissionAny?: string[], exact?: boolean, excludePaths?: string[], ordersNav?: boolean, mobileOrdersNav?: boolean, requireTillFloat?: boolean, requireTillOperations?: boolean, requireIntermediaryStock?: boolean, requireIntermediaryManagement?: boolean, requireRetailPricing?: boolean, requireRetailPackageSelling?: boolean, requireAdmin?: boolean, requireOperationalModule?: boolean, superAdminOnly?: boolean, orgAdminOnly?: boolean, requireNativeAccounting?: boolean, requireExternalAccounting?: boolean, requireHrCashAdvances?: boolean, requireHrPayroll?: boolean, requireSalesVouchers?: boolean, requireRedeemablePoints?: boolean, requireKraDevice?: boolean, requirePlatformKra?: boolean, requirePlatformMpesa?: boolean, requirePlatformInvestors?: boolean, requireShopDebtors?: boolean, hideWhenRouteOnlyCustomers?: boolean, hideWhenCentrixPayments?: boolean, group?: string, reportKey?: string, requireLoadingListNav?: boolean, requireMobilePickingListNav?: boolean, requireMobileTripChartNav?: boolean, requireMobileFleetNav?: boolean, requireServiceSales?: boolean, requireHospitalityService?: string }} NavItem */
+/** @typedef {{ href: string, label: string, icon?: string, module?: string | null, moduleAny?: string[], permission?: string, permissionAny?: string[], exact?: boolean, excludePaths?: string[], ordersNav?: boolean, mobileOrdersNav?: boolean, requireTillFloat?: boolean, requireTillOperations?: boolean, requireIntermediaryStock?: boolean, requireIntermediaryManagement?: boolean, requireRetailPricing?: boolean, requireRetailPackageSelling?: boolean, requireAdmin?: boolean, requireOperationalModule?: boolean, superAdminOnly?: boolean, orgAdminOnly?: boolean, requireNativeAccounting?: boolean, requireExternalAccounting?: boolean, requireHrCashAdvances?: boolean, requireHrPayroll?: boolean, requireSalesVouchers?: boolean, requireRedeemablePoints?: boolean, requireKraDevice?: boolean, requirePlatformKra?: boolean, requirePlatformMpesa?: boolean, requirePlatformInvestors?: boolean, requireShopDebtors?: boolean, hideWhenRouteOnlyCustomers?: boolean, hideWhenCentrixPayments?: boolean, group?: string, reportKey?: string, requireLoadingListNav?: boolean, requireMobilePickingListNav?: boolean, requireMobileTripChartNav?: boolean, requireMobileFleetNav?: boolean, requireServiceSales?: boolean, requireCasualEarnings?: boolean, requireHospitalityService?: string }} NavItem */
 
 /** @typedef {{ id: string, label?: string, icon?: string, module?: string | null, collapsible?: boolean, superAdminOnly?: boolean, variant?: "link", requireUserMobileChannel?: boolean, requireOrgMobileSales?: boolean, requireHospitalityIndustry?: boolean, items: NavItem[] }} NavSection */
 
@@ -291,6 +292,20 @@ const NAV_SECTION_DEFINITIONS = [
         label: "Labourers",
         permissionAny: ["sales.create", "centrix_as_mobile.orders_card.create"],
         requireServiceSales: true,
+      },
+    ],
+  },
+  {
+    id: "casual_payments",
+    label: "Casual payments",
+    icon: "💵",
+    items: [
+      {
+        href: "/sales/casual-payments",
+        label: "Casual payments",
+        permissionAny: ["sales.create", "centrix_as_mobile.orders_card.create"],
+        requireServiceSales: true,
+        requireCasualEarnings: true,
       },
     ],
   },
@@ -1803,6 +1818,7 @@ export function isNavItemVisible(item, { isModuleEnabled, hasPermission, hasNavP
     )
   ) return false;
   if (item.requireServiceSales && !isServiceSalesEnabled(capabilities)) return false;
+  if (item.requireCasualEarnings && !isCasualEarningsEnabled(capabilities)) return false;
   if (item.requireReceiveBatchTracking && !isReceiveBatchTrackingEnabled(capabilities)) return false;
   if (item.requireMobileLoadingSheets && !shouldShowMobileLoadingSheets(capabilities)) return false;
   if (item.requireLoadingListNav && !shouldShowLoadingListNav(capabilities)) return false;
