@@ -39,6 +39,7 @@ export const WORKSPACE_SECTION_IDS = {
     "pricing_tax",
     "sales_orders",
     "service_laborers",
+    "casual_payments",
     "shop_debtors",
     "field_sales",
     "after_sales",

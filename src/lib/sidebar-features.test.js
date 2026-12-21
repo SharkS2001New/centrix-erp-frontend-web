@@ -132,6 +132,33 @@ describe("sidebar feature limits", () => {
     ).not.toContain("/admin/branches");
   });
 
+  it("includes service labourers and casual payments in the Backoffice sidebar", () => {
+    const capabilities = {
+      service_sales_enabled: true,
+      casual_earnings_enabled: true,
+      modules: { sales: true },
+    };
+    const context = {
+      capabilities,
+      hasPermission: () => true,
+      hasNavPermission: () => true,
+      isModuleEnabled: () => true,
+      isSuperAdmin: () => false,
+      user: {},
+      organization: {},
+    };
+    const backofficeNav = buildWorkspaceNavSections({
+      capabilities,
+      navContext: context,
+      workspaceId: "backoffice",
+      isSuperAdmin: context.isSuperAdmin,
+    });
+    const hrefs = backofficeNav.flatMap((section) => section.items.map((item) => item.href));
+
+    expect(hrefs).toContain("/sales/labourers");
+    expect(hrefs).toContain("/sales/casual-payments");
+  });
+
   it("provides a default-on entry for each configured sidebar link", () => {
     const features = normalizeSidebarFeatures(null);
 

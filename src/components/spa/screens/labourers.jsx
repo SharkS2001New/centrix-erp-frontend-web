@@ -73,7 +73,7 @@ export function ServiceLaborersScreen({
   casualPaymentsOnly = false,
 }) {
   const confirm = useConfirm();
-  const { isOrgWide, isOrgAdmin, capabilities } = useAuth();
+  const { isOrgWide, isOrgAdmin, hasPermission, capabilities } = useAuth();
   const casualEarningsSetting = capabilities?.casual_earnings_enabled;
   const casualPaymentsEnabled = enableCasualPayments && (
     casualEarningsSetting == null ||
@@ -86,6 +86,10 @@ export function ServiceLaborersScreen({
   const showBranchAssignment = casualPaymentsEnabled;
   const canManageOrgWide = isOrgWide();
   const canPayWholeOrg = isOrgWide() && isOrgAdmin();
+  const canPayCasuals = isOrgAdmin() ||
+    hasPermission("admin.manage") ||
+    hasPermission("accounting.manage") ||
+    hasPermission("centrix_as_mobile.casual_payouts.create");
   const [laborers, setLaborers] = useState([]);
   const [branches, setBranches] = useState([]);
   const [search, setSearch] = useState("");
@@ -395,6 +399,10 @@ export function ServiceLaborersScreen({
 
   async function openPayout(mode = "laborer", payoutWeek = null) {
     try {
+      if (!canPayCasuals) {
+        toast.error("You do not have permission to pay casual wages.");
+        return;
+      }
       if (paymentScope === "branch" && !branchId) {
         toast.error("Select a branch before recording a payout.");
         return;
@@ -581,6 +589,10 @@ export function ServiceLaborersScreen({
 
   async function savePayout(event) {
     event.preventDefault();
+    if (!canPayCasuals) {
+      toast.error("You do not have permission to pay casual wages.");
+      return;
+    }
     const amount = Number(payoutForm.amount);
     const available = payoutMode === "weekly"
       ? Number(selectedPayoutWeek?.summary?.available_to_pay || 0)
@@ -828,13 +840,15 @@ export function ServiceLaborersScreen({
                   <Button onClick={() => startDailyEarning(selectedLaborer, detailsWeekStart)}>
                     Record daily amount
                   </Button>
-                  <Button
-                    variant="teal"
-                    disabled={Number(paymentDetails.summary?.available_to_pay || 0) <= 0}
-                    onClick={() => void openPayout()}
-                  >
-                    Settle available wages
-                  </Button>
+                  {canPayCasuals ? (
+                    <Button
+                      variant="teal"
+                      disabled={Number(paymentDetails.summary?.available_to_pay || 0) <= 0}
+                      onClick={() => void openPayout()}
+                    >
+                      Settle available wages
+                    </Button>
+                  ) : null}
                 </div>
               ) : null}
             </section>
@@ -1166,7 +1180,7 @@ export function ServiceLaborersScreen({
                         Record payment
                       </Button>
                     ) : null}
-                    {Number(summary.available_to_pay || 0) > 0 ? (
+                    {canPayCasuals && Number(summary.available_to_pay || 0) > 0 ? (
                       <Button variant="teal" onClick={() => void openPayout("weekly", week)}>
                         Mark as Paid
                       </Button>
@@ -1359,13 +1373,15 @@ export function ServiceLaborersScreen({
                     <Button onClick={() => startDailyEarning(selectedLaborer)}>
                       Add daily amount
                     </Button>
-                    <Button
-                      variant="teal"
-                      disabled={Number(paymentDetails.summary?.available_to_pay || 0) <= 0}
-                      onClick={() => void openPayout()}
-                    >
-                      Settle available wages
-                    </Button>
+                    {canPayCasuals ? (
+                      <Button
+                        variant="teal"
+                        disabled={Number(paymentDetails.summary?.available_to_pay || 0) <= 0}
+                        onClick={() => void openPayout()}
+                      >
+                        Settle available wages
+                      </Button>
+                    ) : null}
                   </div>
                 ) : (
                   <p className="theme-subtext text-sm">
@@ -1476,7 +1492,7 @@ export function ServiceLaborersScreen({
           </form>
         </Modal>
       ) : null}
-      {showCasualPayments && payoutModalOpen && expenseOptions ? (
+      {showCasualPayments && canPayCasuals && payoutModalOpen && expenseOptions ? (
         <Modal
           title={payoutMode === "weekly"
             ? paymentScope === "organization"
