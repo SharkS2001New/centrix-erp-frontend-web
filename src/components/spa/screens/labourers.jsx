@@ -24,6 +24,7 @@ import {
   Table,
   inputClass,
   primaryLinkClass,
+  textAreaClass,
 } from "@/components/spa/ui";
 
 function mapLaborer(row) {
@@ -740,6 +741,7 @@ export function ServiceLaborersScreen({
       ? paymentDetails.earnings
       : [];
     const amountByDate = new Map();
+    const descriptionsByDate = new Map();
     for (const earning of earnings) {
       const date = String(earning.work_date || "").slice(0, 10);
       if (date) {
@@ -747,6 +749,12 @@ export function ServiceLaborersScreen({
           date,
           (amountByDate.get(date) || 0) + Number(earning.amount || 0),
         );
+        const description = String(earning.description || "").trim();
+        if (description) {
+          const descriptions = descriptionsByDate.get(date) || new Set();
+          descriptions.add(description);
+          descriptionsByDate.set(date, descriptions);
+        }
       }
     }
     const dailyRows = Array.from({ length: 7 }, (_, index) => {
@@ -757,6 +765,7 @@ export function ServiceLaborersScreen({
         key,
         label: date.toLocaleDateString(undefined, { weekday: "long" }),
         amount: amountByDate.get(key) || 0,
+        description: [...(descriptionsByDate.get(key) || [])].join(" · "),
       };
     });
     const weeklyStatus = paymentDetails
@@ -848,7 +857,12 @@ export function ServiceLaborersScreen({
                     {dailyRows.map((row) => (
                       <tr key={row.key} className="border-b last:border-b-0">
                         <td className="theme-heading px-3 py-2 font-medium">{row.label}</td>
-                        <td className="theme-subtext px-3 py-2">{formatDate(row.key)}</td>
+                        <td className="theme-subtext px-3 py-2">
+                          <span>{formatDate(row.key)}</span>
+                          {row.description ? (
+                            <span className="theme-subtext block text-xs">{row.description}</span>
+                          ) : null}
+                        </td>
                         <td className="theme-heading px-3 py-2 text-right">{money(row.amount)}</td>
                         <td className="px-3 py-2">
                           <Badge tone={row.amount > 0 ? statusTone : "slate"}>
@@ -1404,7 +1418,7 @@ export function ServiceLaborersScreen({
       ) : null}
       {showCasualPayments && paymentScope === "branch" && earningModalOpen ? (
         <Modal title="Record daily casual amount" onClose={() => setEarningModalOpen(false)}>
-          <form onSubmit={saveEarning} className="space-y-4">
+          <form onSubmit={saveEarning} className="space-y-5">
             <Field label="Labourer">
               <select
                 className={inputClass}
@@ -1446,9 +1460,11 @@ export function ServiceLaborersScreen({
               />
             </Field>
             <Field label="Note (optional)">
-              <input
-                className={inputClass}
+              <textarea
+                className={`${textAreaClass} min-h-24 resize-y`}
                 value={earningForm.description}
+                placeholder="Describe the work done by the casual"
+                rows={3}
                 onChange={(event) => setEarningForm((current) => ({ ...current, description: event.target.value }))}
                 maxLength={200}
               />
