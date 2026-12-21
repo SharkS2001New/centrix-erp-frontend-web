@@ -588,9 +588,10 @@ export function usePosOfflineSupport({
     };
   }, [enabled, catalogOnly, prepare, refreshCounts, probeCanFlushOutbox, flushOutboxNow]);
 
-  // Frequent stock overlay for Create Order + External POS device catalog search.
+  // External POS refreshes against the user's assigned branch; Create Order owns
+  // a separate branch-aware stock refresh in pos-screen.
   useEffect(() => {
-    if (!enabled || !fullyOnline) return undefined;
+    if (!enabled || !fullyOnline || catalogOnly) return undefined;
     if (typeof window === "undefined") return undefined;
     let cancelled = false;
     const tick = (force = false) => {
@@ -612,7 +613,7 @@ export function usePosOfflineSupport({
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [enabled, fullyOnline]);
+  }, [enabled, fullyOnline, catalogOnly]);
 
   // Finish an incomplete Z wipe if needed; do not wipe solely on cashier change.
   // Org change: force catalogue rewarm (TTL otherwise keeps the previous tenant's SKUs).

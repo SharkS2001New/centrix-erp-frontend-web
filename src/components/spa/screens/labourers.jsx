@@ -6,7 +6,10 @@ import { toast } from "@/lib/toast";
 import { useAuth } from "@/contexts/auth-context";
 import { useConfirm } from "@/lib/use-confirm";
 import {
+  casualLaborerWeekStatus,
   casualWeekStatus,
+  earningsForWeekday,
+  hasCasualWeekActivity,
   mondayOf,
   weeksForMonth,
 } from "@/lib/casual-payments";
@@ -57,6 +60,13 @@ function money(value) {
   return `KES ${Number.isFinite(amount) ? amount.toFixed(2) : "0.00"}`;
 }
 
+function payoutStatusTone(status) {
+  if (status === "Paid") return "green";
+  if (status === "Unpaid") return "amber";
+  if (status === "Partially paid") return "blue";
+  return "slate";
+}
+
 export function ServiceLaborersScreen({
   enableCasualPayments = false,
   casualPaymentsOnly = false,
@@ -91,8 +101,13 @@ export function ServiceLaborersScreen({
   );
   const [paymentWeeks, setPaymentWeeks] = useState([]);
   const [paymentScope, setPaymentScope] = useState("branch");
+  const [selectedWeekStart, setSelectedWeekStart] = useState("");
+  const [customDateOpen, setCustomDateOpen] = useState(false);
+  const [customDate, setCustomDate] = useState("");
+  const [selectedWeekday, setSelectedWeekday] = useState("");
   const [paymentDetails, setPaymentDetails] = useState(null);
   const [selectedLaborer, setSelectedLaborer] = useState(null);
+  const [laborerDetailsPage, setLaborerDetailsPage] = useState(null);
   const [selectedPayoutWeek, setSelectedPayoutWeek] = useState(null);
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
@@ -198,6 +213,22 @@ export function ServiceLaborersScreen({
       branch.is_active == null || !["0", "false"].includes(String(branch.is_active).toLowerCase()),
     ),
     [branches],
+  );
+  const weeksWithActivity = useMemo(
+    () => paymentWeeks.filter((week) => hasCasualWeekActivity(week.summary)),
+    [paymentWeeks],
+  );
+  const visiblePaymentWeeks = useMemo(
+    () => selectedWeekStart
+      ? weeksWithActivity.filter((week) => dateOnly(week.weekStart) === selectedWeekStart)
+      : weeksWithActivity,
+    [selectedWeekStart, weeksWithActivity],
+  );
+  const weekdayEntries = useMemo(
+    () => selectedWeekday
+      ? earningsForWeekday(visiblePaymentWeeks, selectedWeekday)
+      : [],
+    [selectedWeekday, visiblePaymentWeeks],
   );
 
   function startCreate() {
@@ -324,8 +355,20 @@ export function ServiceLaborersScreen({
     setWeekStart(new Date(detailsWeekStart));
     setSelectedLaborer(laborer);
     setPaymentDetails(null);
-    setPaymentModalOpen(true);
+    if (casualPaymentsOnly) {
+      setLaborerDetailsPage({
+        laborer,
+        weekStart: new Date(detailsWeekStart),
+      });
+    } else {
+      setPaymentModalOpen(true);
+    }
     await loadPaymentDetails(laborer.id, detailsWeekStart);
+  }
+
+  function closeLaborerDetails() {
+    setLaborerDetailsPage(null);
+    setPaymentDetails(null);
   }
 
   function startDailyEarning(laborer = null, earningWeekStart = weekStart) {
@@ -625,6 +668,235 @@ export function ServiceLaborersScreen({
     }
   }
 
+  function renderWeekdayPayments() {
+    if (!weekdayEntries.length) {
+      return (
+        <p className="theme-subtext mt-4 text-sm">
+          No labourer earnings found for this weekday in the selected month.
+        </p>
+      );
+    }
+    return weekdayEntries.map(({ week, day, laborers: dailyLaborers }) => (
+      <section
+        key={`${dateOnly(week.weekStart)}-${day.date}`}
+        className="theme-panel mt-4 rounded-lg border p-3"
+      >
+        <h3 className="theme-heading mb-3 font-semibold">
+          {day.day_name} · {formatDate(day.date)}
+        </h3>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[32rem] text-left text-sm">
+            <thead>
+              <tr className="theme-subtext border-b text-xs">
+                <th className="px-3 py-2">#</th>
+                <th className="px-3 py-2">Labourer</th>
+                <th className="px-3 py-2 text-right">Amount</th>
+                <th className="px-3 py-2">Week status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dailyLaborers.map((row, index) => {
+                const worker = week.data.find(
+                  (entry) => Number(entry.laborer_id) === Number(row.laborer_id),
+                );
+                const status = worker
+                  ? casualLaborerWeekStatus(worker)
+                  : "Unpaid";
+                return (
+                  <tr key={`${row.branch_id}-${row.laborer_id}`} className="border-b last:border-b-0">
+                    <td className="px-3 py-2">{index + 1}.</td>
+                    <td className="px-3 py-2">
+                      <button
+                        type="button"
+                        className="theme-heading font-medium underline-offset-2 hover:underline"
+                        onClick={() => openPayments({
+                          id: Number(row.laborer_id),
+                          fullName: String(row.full_name || "Labourer"),
+                          phone: String(worker?.phone || ""),
+                          active: worker?.is_active !== false,
+                        }, week.weekStart)}
+                      >
+                        {row.full_name || "Labourer"}
+                      </button>
+                      {paymentScope === "organization" && row.branch_name ? (
+                        <span className="theme-subtext ml-2 text-xs">{row.branch_name}</span>
+                      ) : null}
+                    </td>
+                    <td className="theme-heading px-3 py-2 text-right">{money(row.earned_total)}</td>
+                    <td className="px-3 py-2"><Badge tone={payoutStatusTone(status)}>{status}</Badge></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    ));
+  }
+
+  if (casualPaymentsOnly && laborerDetailsPage) {
+    const detailsWeekStart = laborerDetailsPage.weekStart;
+    const earnings = Array.isArray(paymentDetails?.earnings)
+      ? paymentDetails.earnings
+      : [];
+    const amountByDate = new Map();
+    for (const earning of earnings) {
+      const date = String(earning.work_date || "").slice(0, 10);
+      if (date) {
+        amountByDate.set(
+          date,
+          (amountByDate.get(date) || 0) + Number(earning.amount || 0),
+        );
+      }
+    }
+    const dailyRows = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(detailsWeekStart);
+      date.setDate(date.getDate() + index);
+      const key = dateOnly(date);
+      return {
+        key,
+        label: date.toLocaleDateString(undefined, { weekday: "long" }),
+        amount: amountByDate.get(key) || 0,
+      };
+    });
+    const weeklyStatus = paymentDetails
+      ? casualLaborerWeekStatus(paymentDetails.summary)
+      : "Loading";
+    const statusTone = weeklyStatus === "Paid"
+      ? "green"
+      : weeklyStatus === "Unpaid"
+        ? "amber"
+        : weeklyStatus === "Partially paid"
+          ? "blue"
+          : "slate";
+
+    return (
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button variant="ghost" onClick={closeLaborerDetails}>
+            ← Back to casual payments
+          </Button>
+          <PageHeader
+            title={laborerDetailsPage.laborer.fullName || "Labourer"}
+            detail={`Week of ${formatDate(dateOnly(detailsWeekStart))}`}
+          />
+        </div>
+        {paymentLoading ? (
+          <p className="theme-subtext py-8 text-center text-sm">Loading weekly details…</p>
+        ) : paymentDetails ? (
+          <>
+            <section className="theme-panel rounded-xl border p-4 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="theme-heading text-lg font-semibold">
+                    {paymentDetails.laborer?.full_name || laborerDetailsPage.laborer.fullName}
+                  </h2>
+                  <p className="theme-subtext mt-1 text-sm">
+                    {paymentDetails.laborer?.phone || laborerDetailsPage.laborer.phone || "No phone number"}
+                    {paymentScope === "organization" ? " · All branches" : ""}
+                  </p>
+                  <Badge tone={paymentDetails.laborer?.is_active ? "green" : "slate"}>
+                    {paymentDetails.laborer?.is_active ? "Active" : "Inactive"}
+                  </Badge>
+                </div>
+                <Badge tone={statusTone}>{weeklyStatus}</Badge>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  ["Earned", paymentDetails.summary?.earned_total],
+                  ["Paid", paymentDetails.summary?.paid_total],
+                  ["Pending", paymentDetails.summary?.pending_total],
+                  ["Available", paymentDetails.summary?.available_to_pay],
+                ].map(([label, amount]) => (
+                  <div key={label} className="theme-panel rounded-lg border p-3">
+                    <p className="theme-subtext text-xs">{label}</p>
+                    <p className="theme-heading mt-1 font-semibold">{money(amount)}</p>
+                  </div>
+                ))}
+              </div>
+              {paymentScope === "branch" ? (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button onClick={() => startDailyEarning(selectedLaborer, detailsWeekStart)}>
+                    Record daily amount
+                  </Button>
+                  <Button
+                    variant="teal"
+                    disabled={Number(paymentDetails.summary?.available_to_pay || 0) <= 0}
+                    onClick={() => void openPayout()}
+                  >
+                    Settle available wages
+                  </Button>
+                </div>
+              ) : null}
+            </section>
+            <section className="theme-panel rounded-xl border p-4 shadow-sm">
+              <h2 className="theme-heading mb-1 font-semibold">Weekly days and payout status</h2>
+              <p className="theme-subtext mb-3 text-xs">
+                Settlement status applies to the week; payouts are not allocated to individual days.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[34rem] text-left text-sm">
+                  <thead>
+                    <tr className="theme-subtext border-b text-xs">
+                      <th className="px-3 py-2">Day</th>
+                      <th className="px-3 py-2">Date</th>
+                      <th className="px-3 py-2 text-right">Amount earned</th>
+                      <th className="px-3 py-2">Week payout status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dailyRows.map((row) => (
+                      <tr key={row.key} className="border-b last:border-b-0">
+                        <td className="theme-heading px-3 py-2 font-medium">{row.label}</td>
+                        <td className="theme-subtext px-3 py-2">{formatDate(row.key)}</td>
+                        <td className="theme-heading px-3 py-2 text-right">{money(row.amount)}</td>
+                        <td className="px-3 py-2">
+                          <Badge tone={row.amount > 0 ? statusTone : "slate"}>
+                            {row.amount > 0 ? weeklyStatus : "No earnings"}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+            <section className="theme-panel rounded-xl border p-4 shadow-sm">
+              <h2 className="theme-heading mb-2 font-semibold">Weekly payout transactions</h2>
+              {paymentDetails.payouts.length ? (
+                <div className="divide-y">
+                  {paymentDetails.payouts.map((payout) => (
+                    <div key={payout.id} className="flex justify-between gap-3 py-2 text-sm">
+                      <div>
+                        <p className="theme-heading">{formatDate(payout.paid_on)}</p>
+                        <p className="theme-subtext">
+                          {payout.status === "pending" ? "Awaiting expense approval" : payout.status}
+                          {payout.payment_method_name ? ` · ${payout.payment_method_name}` : ""}
+                        </p>
+                      </div>
+                      <strong>{money(payout.amount)}</strong>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="theme-subtext text-sm">No payouts recorded for this week.</p>
+              )}
+            </section>
+          </>
+        ) : (
+          <Empty
+            title="Weekly details unavailable"
+            detail="Retry loading this labourer's weekly records."
+            action={<Button variant="ghost" onClick={() => void loadPaymentDetails(
+              laborerDetailsPage.laborer.id,
+              detailsWeekStart,
+            )}>Try again</Button>}
+          />
+        )}
+      </section>
+    );
+  }
+
   return (
     <div>
       <PageHeader
@@ -636,9 +908,12 @@ export function ServiceLaborersScreen({
         {casualPaymentsOnly ? (
           <Button
             disabled={!branchId || paymentScope !== "branch" || !laborers.some((laborer) => laborer.active)}
-            onClick={() => startDailyEarning()}
+            onClick={() => startDailyEarning(
+              null,
+              selectedWeekStart ? new Date(`${selectedWeekStart}T00:00:00`) : weekStart,
+            )}
           >
-            Record daily amount
+              Record payment
           </Button>
         ) : (
           <button type="button" className={primaryLinkClass} onClick={startCreate}>Add labourer</button>
@@ -659,7 +934,7 @@ export function ServiceLaborersScreen({
       ) : null}
       {showCasualPayments && !loadError ? (
         <section className="theme-panel mb-4 rounded-xl border p-4 shadow-sm">
-          <div className="grid gap-4 md:grid-cols-[minmax(14rem,1fr)_minmax(15rem,1fr)]">
+          <div className="grid gap-4 md:grid-cols-[minmax(14rem,1fr)_minmax(15rem,1fr)_minmax(14rem,1fr)]">
             <Field label="Weekly payment scope">
               <select
                 className={inputClass}
@@ -688,7 +963,13 @@ export function ServiceLaborersScreen({
               <div className="flex items-center gap-2">
                 <Button
                   variant="ghost"
-                  onClick={() => setMonthStart((current) => new Date(current.getFullYear(), current.getMonth() - 1, 1))}
+                  onClick={() => {
+                    const next = new Date(monthStart.getFullYear(), monthStart.getMonth() - 1, 1);
+                    setMonthStart(next);
+                    setWeekStart(mondayOf(next));
+                    setSelectedWeekStart("");
+                    setCustomDateOpen(false);
+                  }}
                   aria-label="Previous month"
                 >
                   ‹
@@ -698,31 +979,102 @@ export function ServiceLaborersScreen({
                   className={inputClass}
                   value={monthValue(monthStart)}
                   onChange={(event) => {
-                    if (event.target.value) setMonthStart(new Date(`${event.target.value}-01T00:00:00`));
+                    if (event.target.value) {
+                      const next = new Date(`${event.target.value}-01T00:00:00`);
+                      setMonthStart(next);
+                      setWeekStart(mondayOf(next));
+                      setSelectedWeekStart("");
+                      setCustomDateOpen(false);
+                    }
                   }}
                   aria-label="Choose a month"
                 />
                 <Button
                   variant="ghost"
-                  onClick={() => setMonthStart((current) => new Date(current.getFullYear(), current.getMonth() + 1, 1))}
+                  onClick={() => {
+                    const next = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1);
+                    setMonthStart(next);
+                    setWeekStart(mondayOf(next));
+                    setSelectedWeekStart("");
+                    setCustomDateOpen(false);
+                  }}
                   aria-label="Next month"
                 >
                   ›
                 </Button>
               </div>
             </Field>
+            <Field label="Week or custom date">
+              <select
+                className={inputClass}
+                value={customDateOpen ? "custom" : selectedWeekStart || "all"}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === "custom") {
+                    setSelectedWeekStart("");
+                    setCustomDateOpen(true);
+                  } else {
+                    setCustomDateOpen(false);
+                    setCustomDate("");
+                    setSelectedWeekStart(value === "all" ? "" : value);
+                    if (value !== "all") {
+                      setWeekStart(new Date(`${value}T00:00:00`));
+                    }
+                  }
+                }}
+              >
+                <option value="all">All active weeks</option>
+                {weeksWithActivity.map((week) => (
+                  <option key={dateOnly(week.weekStart)} value={dateOnly(week.weekStart)}>
+                    Week {week.weekNumber} · {casualWeekStatus(week.summary)}
+                  </option>
+                ))}
+                <option value="custom">Custom date…</option>
+              </select>
+              {customDateOpen ? (
+                <input
+                  type="date"
+                  className={`${inputClass} mt-2`}
+                  value={customDate}
+                  aria-label="Choose a custom date"
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (!value) return;
+                    const date = new Date(`${value}T00:00:00`);
+                    const start = mondayOf(date);
+                    setCustomDate(value);
+                    setWeekStart(start);
+                    setSelectedWeekStart(dateOnly(start));
+                    setMonthStart(new Date(date.getFullYear(), date.getMonth(), 1));
+                  }}
+                />
+              ) : null}
+            </Field>
+            <Field label="View payouts by">
+              <select
+                className={inputClass}
+                value={selectedWeekday}
+                onChange={(event) => setSelectedWeekday(event.target.value)}
+              >
+                <option value="">Weekly summaries</option>
+                <option value="1">Monday</option>
+                <option value="2">Tuesday</option>
+                <option value="3">Wednesday</option>
+                <option value="4">Thursday</option>
+                <option value="5">Friday</option>
+                <option value="6">Saturday</option>
+                <option value="7">Sunday</option>
+              </select>
+            </Field>
           </div>
-          {paymentWeeks.length ? paymentWeeks.map((week) => {
+          {selectedWeekday ? renderWeekdayPayments() : visiblePaymentWeeks.length ? visiblePaymentWeeks.map((week) => {
             const summary = week.summary;
-            const workers = week.data.filter((row) => Number(row.earned_total || 0) > 0);
+            const workers = week.data
+              .filter((row) => Number(row.earned_total || 0) > 0)
+              .sort((a, b) => String(a.full_name || "").localeCompare(String(b.full_name || "")));
             const status = casualWeekStatus(summary);
-            const statusClass = status === "Paid"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : status === "Unpaid"
-                ? "border-amber-200 bg-amber-50 text-amber-800"
-                : "theme-subtext border";
             return (
-              <details key={dateOnly(week.weekStart)} className="theme-panel mt-4 rounded-lg border p-3">
+              <details key={dateOnly(week.weekStart)} className="theme-panel mt-4 rounded-lg border p-4">
                 <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3">
                   <span>
                     <span className="theme-heading font-semibold">
@@ -732,70 +1084,80 @@ export function ServiceLaborersScreen({
                       Total payouts: <strong className="theme-heading">{money(summary.earned_total)}</strong>
                     </span>
                   </span>
-                  <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusClass}`}>
-                    {status}
-                  </span>
+                  <Badge tone={payoutStatusTone(status)}>{status}</Badge>
                   <span className="theme-subtext text-lg" aria-hidden="true">+</span>
                 </summary>
-                <div className="mt-3">
-                  {paymentScope === "branch" ? (
-                    <Button variant="ghost" onClick={() => startDailyEarning(null, week.weekStart)}>
-                      Record daily amount
-                    </Button>
-                  ) : null}
-                  <h4 className="theme-heading mb-2 mt-3 text-sm font-semibold">Labourers</h4>
+                <div className="mt-4">
                   {workers.length ? (
-                    <div className="divide-y">
-                      {workers.map((worker) => {
-                        const dailyAmounts = week.days.flatMap((day) =>
-                          (Array.isArray(day.laborers) ? day.laborers : [])
-                            .filter((row) => Number(row.laborer_id) === Number(worker.laborer_id))
-                            .map((row) => ({ ...row, day })),
-                        );
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[35rem] text-left text-sm">
+                        <thead>
+                          <tr className="theme-subtext border-b text-xs">
+                            <th className="px-3 py-2">#</th>
+                            <th className="px-3 py-2">Labourer</th>
+                            <th className="px-3 py-2 text-right">Amount earned</th>
+                            <th className="px-3 py-2 text-right">Available</th>
+                            <th className="px-3 py-2">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {workers.map((worker, index) => {
                         const laborer = {
                           id: Number(worker.laborer_id),
                           fullName: String(worker.full_name || "Labourer"),
+                          phone: String(worker.phone || ""),
+                          active: worker.is_active !== false && worker.is_active !== 0,
                         };
                         return (
-                          <details key={worker.laborer_id} className="py-2">
-                            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2">
-                              <span className="theme-heading font-medium">{worker.full_name}</span>
-                              <span className="text-sm">
-                                Earned {money(worker.earned_total)} · Available {money(worker.available_to_pay)}
-                              </span>
-                              <span className="theme-subtext text-lg" aria-hidden="true">+</span>
-                            </summary>
-                            <div className="mt-2 space-y-2 border-l pl-3">
-                              {dailyAmounts.map((row) => (
-                                <div
-                                  key={`${row.day.date}-${row.branch_id}-${row.laborer_id}`}
-                                  className="flex justify-between gap-3 text-sm"
-                                >
-                                  <span className="theme-subtext">
-                                    {row.day.day_name} · {formatDate(row.day.date)}
-                                    {paymentScope === "organization" && row.branch_name ? ` · ${row.branch_name}` : ""}
-                                  </span>
-                                  <strong className="theme-heading">{money(row.earned_total)}</strong>
-                                </div>
-                              ))}
-                              <Button variant="ghost" onClick={() => void openPayments(laborer, week.weekStart)}>
-                                View payment history
-                              </Button>
-                            </div>
-                          </details>
+                          <tr key={worker.laborer_id} className="border-b last:border-b-0">
+                            <td className="px-3 py-2">{index + 1}.</td>
+                            <td className="px-3 py-2">
+                              <button
+                                type="button"
+                                className="theme-heading font-medium underline-offset-2 hover:underline"
+                                onClick={() => void openPayments(laborer, week.weekStart)}
+                              >
+                                {worker.full_name}
+                              </button>
+                              <button
+                                type="button"
+                                className="theme-subtext ml-2 text-xs underline underline-offset-2"
+                                onClick={() => void openPayments(laborer, week.weekStart)}
+                              >
+                                Details
+                              </button>
+                            </td>
+                            <td className="theme-heading px-3 py-2 text-right">{money(worker.earned_total)}</td>
+                            <td className="px-3 py-2 text-right">{money(worker.available_to_pay)}</td>
+                            <td className="px-3 py-2">
+                              <Badge tone={payoutStatusTone(casualLaborerWeekStatus(worker))}>
+                                {casualLaborerWeekStatus(worker)}
+                              </Badge>
+                            </td>
+                          </tr>
                         );
                       })}
+                        </tbody>
+                      </table>
                     </div>
                   ) : (
                     <p className="theme-subtext text-sm">No daily casual amounts recorded for this week.</p>
                   )}
-                  {Number(summary.available_to_pay || 0) > 0 ? (
-                    <div className="mt-3">
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {paymentScope === "branch" ? (
+                      <Button
+                        variant="ghost"
+                        onClick={() => startDailyEarning(null, week.weekStart)}
+                      >
+                        Record payment
+                      </Button>
+                    ) : null}
+                    {Number(summary.available_to_pay || 0) > 0 ? (
                       <Button variant="teal" onClick={() => void openPayout("weekly", week)}>
                         Mark as Paid
                       </Button>
-                    </div>
-                  ) : null}
+                    ) : null}
+                  </div>
                   <p className="theme-subtext mt-3 text-xs">
                     Weekly payouts are recorded as expenses and may require approval.
                   </p>
@@ -816,7 +1178,13 @@ export function ServiceLaborersScreen({
               </details>
             );
           }) : (
-            <p className="theme-subtext mt-3 text-sm">Select a branch to view monthly earnings and payouts.</p>
+            <p className="theme-subtext mt-3 text-sm">
+              {paymentScope === "branch" && !branchId
+                ? "Select a branch to view monthly earnings and payouts."
+                : selectedWeekday
+                  ? `No labourer earnings found for ${["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][Number(selectedWeekday) - 1]}.`
+                  : "No earnings or payouts for the selected period. Use Record payment to add a daily amount."}
+            </p>
           )}
         </section>
       ) : null}

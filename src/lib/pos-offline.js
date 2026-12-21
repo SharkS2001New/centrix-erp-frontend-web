@@ -85,7 +85,9 @@ export const POS_OFFLINE_STOCK_TTL_MS = 60 * 1000;
 export const POS_OFFLINE_TARGET_OUTAGE_MS = 90 * 60 * 1000;
 
 const CATALOG_STOCK_OVERLAY_META_KEY = "catalog_stock_overlay_at";
+const CATALOG_STOCK_OVERLAY_SCOPE_META_KEY = "catalog_stock_overlay_scope";
 let catalogStockRefreshInFlight = null;
+let catalogStockRefreshScope = null;
 /** @type {Set<(info: object) => void>} */
 const catalogStockListeners = new Set();
 
@@ -130,18 +132,30 @@ function notifyPosOfflineCatalogStock(info) {
  */
 export async function refreshPosOfflineCatalogStock(options = {}) {
   const force = Boolean(options.force);
+  const organizationId =
+    getStoredOrganization()?.id ?? getStoredUser()?.organization_id ?? null;
+  const branchId = resolveCatalogStockBranchId(options.branchId);
+  const scopeKey = `${organizationId ?? "none"}:${branchId == null ? "all" : String(branchId)}`;
 
   // force:true must not join a stale in-flight that may have read a pre-warm /
   // pre-clear catalog. Wait it out, then start a fresh pass.
   for (let attempt = 0; attempt < 4; attempt += 1) {
     if (catalogStockRefreshInFlight) {
-      if (!force) return catalogStockRefreshInFlight;
+      if (!force && catalogStockRefreshScope === scopeKey) {
+        return catalogStockRefreshInFlight;
+      }
       await catalogStockRefreshInFlight.catch(() => null);
       continue;
     }
 
     const last = Number((await idbGetMeta(CATALOG_STOCK_OVERLAY_META_KEY)) ?? 0);
-    if (!force && last && Date.now() - last < POS_OFFLINE_STOCK_TTL_MS) {
+    const lastScope = String((await idbGetMeta(CATALOG_STOCK_OVERLAY_SCOPE_META_KEY)) ?? "");
+    if (
+      !force &&
+      lastScope === scopeKey &&
+      last &&
+      Date.now() - last < POS_OFFLINE_STOCK_TTL_MS
+    ) {
       // TTL says overlay ran recently, but some memory rows may still lack
       // branch_stock (partial overlay / pre-missingAsZero data).
       const sample = samplePosSearchCatalogProducts(40);
@@ -155,11 +169,14 @@ export async function refreshPosOfflineCatalogStock(options = {}) {
     }
 
     if (catalogStockRefreshInFlight) {
-      if (!force) return catalogStockRefreshInFlight;
+      if (!force && catalogStockRefreshScope === scopeKey) {
+        return catalogStockRefreshInFlight;
+      }
       await catalogStockRefreshInFlight.catch(() => null);
       continue;
     }
 
+    catalogStockRefreshScope = scopeKey;
     catalogStockRefreshInFlight = (async () => {
       const existing = await idbGetAllCatalog();
       if (!existing.length) {
@@ -167,11 +184,9 @@ export async function refreshPosOfflineCatalogStock(options = {}) {
         notifyPosOfflineCatalogStock(empty);
         return empty;
       }
-      const org = getStoredOrganization() ?? null;
-      const branchId = resolveCatalogStockBranchId(options.branchId);
-      const stockByCode = await fetchStockLevelsMap(org?.id ?? null, branchId).catch(() => null);
-      if (!stockByCode?.size) {
-        const none = { skipped: false, count: 0 };
+      const stockByCode = await fetchStockLevelsMap(organizationId, branchId).catch(() => null);
+      if (!stockByCode) {
+        const none = { skipped: false, count: 0, failed: true };
         notifyPosOfflineCatalogStock(none);
         return none;
       }
@@ -181,6 +196,7 @@ export async function refreshPosOfflineCatalogStock(options = {}) {
       await idbPutCatalogProducts(withStock);
       const overlayAt = Date.now();
       await idbSetMeta(CATALOG_STOCK_OVERLAY_META_KEY, overlayAt);
+      await idbSetMeta(CATALOG_STOCK_OVERLAY_SCOPE_META_KEY, scopeKey);
       const warmedAt = Number((await idbGetMeta("catalog_warmed_at")) ?? 0) || overlayAt;
       setPosSearchCatalog(withStock, { warmedAt });
       void persistPosSearchIndexSnapshot(warmedAt);
@@ -189,6 +205,7 @@ export async function refreshPosOfflineCatalogStock(options = {}) {
       return done;
     })().finally(() => {
       catalogStockRefreshInFlight = null;
+      catalogStockRefreshScope = null;
     });
 
     return catalogStockRefreshInFlight;

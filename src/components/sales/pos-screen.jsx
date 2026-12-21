@@ -4409,8 +4409,10 @@ export function PosScreen({ standalone = false }) {
       void refreshPosOfflineCatalogStock({ force, branchId }).catch(() => {});
     };
 
+    tick(false);
     // First stock overlay is awaited in prepare() on workspace open.
-    // Interval / tab-focus stay TTL-gated so Find never waits on a stock crawl.
+    // The branch-aware refresh above corrects the catalog when Create Order selects
+    // a branch other than the user's default. Interval / focus stay TTL-gated.
     const timer = window.setInterval(() => tick(false), POS_OFFLINE_STOCK_TTL_MS);
     const onFocus = () => tick(false);
     const onVisible = () => {
@@ -13504,10 +13506,15 @@ export function PosScreen({ standalone = false }) {
       // Unlock Scan/Add if a prior cart save left the mutation gate armed.
       cartCommitGenerationRef.current += 1;
       cartLineMutationGateRef.current = false;
-      // Refresh only clears the in-progress search/line entry and reloads product prices.
+      // Clear search, refresh live branch stock, and reload product prices.
       clearLineEntry();
       clearSwapChrome();
       swapCommitInFlightRef.current = false;
+      const branchId = productBranchParams?.branch_id ?? user?.branch_id ?? null;
+      const stockRefresh = await refreshPosOfflineCatalogStock({
+        force: true,
+        branchId,
+      });
       const codes = [
         ...new Set((cart?.lines ?? []).map((l) => l.product_code).filter(Boolean)),
       ];
@@ -13527,8 +13534,8 @@ export function PosScreen({ standalone = false }) {
         const updatedCount = applyLiveCartCatalogPrices(productMeta, { announce: false });
         setStatusMessage(
           updatedCount > 0
-            ? `Refreshed — ${updatedCount} cart price${updatedCount === 1 ? "" : "s"} updated.`
-            : "Refreshed — search cleared and prices updated.",
+            ? `Refreshed — ${updatedCount} cart price${updatedCount === 1 ? "" : "s"} updated${stockRefresh?.failed ? "; stock refresh failed." : "; stock refreshed."}`
+            : `Refreshed — search cleared and prices updated${stockRefresh?.failed ? "; stock refresh failed." : "; stock refreshed."}`,
         );
         if (updatedCount > 0) {
           posPriceUpdateToast(
@@ -13536,7 +13543,9 @@ export function PosScreen({ standalone = false }) {
           );
         }
       } else {
-        setStatusMessage("Refreshed — search cleared and prices updated.");
+        setStatusMessage(
+          `Refreshed — search cleared and prices updated${stockRefresh?.failed ? "; stock refresh failed." : "; stock refreshed."}`,
+        );
       }
       window.requestAnimationFrame(() => {
         searchInputRef.current?.focus({ preventScroll: true });
