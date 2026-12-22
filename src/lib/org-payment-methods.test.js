@@ -120,6 +120,20 @@ describe("filterPaymentMethodsForOrg", () => {
     ]);
   });
 
+  it("drops Cash when the Cash field is disabled", () => {
+    const filtered = filterPaymentMethodsForOrg(CATALOG, {
+      sales: {
+        enable_cash_amount: false,
+        enable_mpesa_amount: true,
+        enable_equity_bank: false,
+        enable_kcb_bank: false,
+        enable_other_bank: false,
+        enable_cheque: false,
+      },
+    });
+    expect(filtered.map((m) => m.method_code)).toEqual(["MPESA"]);
+  });
+
   it("drops M-Pesa when the field is disabled", () => {
     const filtered = filterPaymentMethodsForOrg(CATALOG, {
       sales: {

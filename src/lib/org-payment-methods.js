@@ -2,7 +2,7 @@
  * Organization payment methods for pickers and payment posting.
  *
  * Source of truth for which tenders appear: Settings → Sales → Recording payments
- * (M-Pesa / Equity / KCB / Other bank / Cheque field toggles).
+ * (Cash / M-Pesa / Equity / KCB / Other bank / Cheque field toggles).
  *
  * Catalog rows still come from Administration → Payment methods (`is_active`).
  * Use {@link filterPaymentMethodsForOrg} (or {@link listExpensePaymentMethods} for expenses).
@@ -106,7 +106,7 @@ export function resolveOrgPaymentMethodFlags(moduleSettings, options = {}) {
     payment.bankOptions.some((row) => row.value === "OTHER");
 
   return {
-    cash: true,
+    cash: sales.enable_cash_amount !== false,
     mpesa: mpesaOn,
     equity: equityOn,
     kcb: kcbOn,
@@ -120,7 +120,7 @@ export function resolveOrgPaymentMethodFlags(moduleSettings, options = {}) {
 
 /**
  * Filter active catalog rows to Settings → Sales → Recording payments toggles.
- * Cash is always included; M-Pesa / Equity / KCB / Other bank / Cheque follow the settings.
+ * Cash / M-Pesa / Equity / KCB / Other bank / Cheque follow the settings. Cash stays on unless disabled.
  *
  * @param {Array<object>|null|undefined} methods
  * @param {object|null} moduleSettings

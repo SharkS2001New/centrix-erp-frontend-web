@@ -33,6 +33,7 @@ export function SalePosPaymentPanel({
   const { user } = useAuth();
   const { floatSessionId: contextFloatSessionId, refreshActiveSession } = usePosSession();
   const [paymentMethods, setPaymentMethods] = useState([]);
+  const [methodsLoaded, setMethodsLoaded] = useState(false);
   const [methodsError, setMethodsError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -57,10 +58,16 @@ export function SalePosPaymentPanel({
       paymentStatus === "partial" ||
       paymentStatus === "pending_payment";
     // Collect payment on unpaid / partially paid orders — installments when org allows.
+    const cashListed = paymentMethods.some((method) => {
+      const code = String(method?.method_code ?? "").toUpperCase();
+      return code === "CASH" || code.includes("CASH");
+    });
     return {
       ...withMpesa,
       checkoutContext: "order_payment",
       allowPartialPayment: Boolean(withMpesa.allowPartialPayment && hasOutstanding),
+      enableCashAmount:
+        withMpesa.enableCashAmount !== false && (!methodsLoaded || cashListed),
     };
   }, [
     capabilities,
@@ -68,12 +75,15 @@ export function SalePosPaymentPanel({
     sale?.amount_paid,
     sale?.payment_status,
     balanceDue,
+    paymentMethods,
+    methodsLoaded,
   ]);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     setMethodsError(null);
+    setMethodsLoaded(false);
     apiRequest("/payment-methods", {
       searchParams: {
         per_page: 200,
@@ -93,6 +103,7 @@ export function SalePosPaymentPanel({
           },
         );
         setPaymentMethods(methods);
+        setMethodsLoaded(true);
         if (!methods.length) {
           setMethodsError(
             "No payment methods enabled. Turn them on under Settings → Sales → Recording payments.",
@@ -101,6 +112,7 @@ export function SalePosPaymentPanel({
       })
       .catch((e) => {
         setPaymentMethods([]);
+        setMethodsLoaded(true);
         setMethodsError(e instanceof ApiError ? e.message : "Could not load payment methods.");
       });
   }, [open, capabilities, sale?.branch_id]);

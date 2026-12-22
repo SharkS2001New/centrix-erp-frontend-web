@@ -89,7 +89,7 @@ const SYSTEM_PAYMENT_METHOD_CODES = new Set([
   "POINTS",
 ]);
 
-function CustomRecordingPaymentMethods() {
+function CustomRecordingPaymentMethods({ cashEnabled = true, onCashActiveChange }) {
   const { hasPermission } = useAuth();
   const canView =
     hasPermission(P.admin.settings.view) ||
@@ -112,14 +112,18 @@ function CustomRecordingPaymentMethods() {
       const response = await apiRequest("/payment-methods", {
         searchParams: { per_page: 200 },
       });
-      setMethods(
-        (response.data ?? []).filter(
-          (method) =>
-            !SYSTEM_PAYMENT_METHOD_CODES.has(
-              String(method.method_code ?? "").trim().toUpperCase(),
-            ),
-        ),
-      );
+      const rows = (response.data ?? []).filter((method) => {
+        const code = String(method.method_code ?? "").trim().toUpperCase();
+        if (code === "CASH") return true;
+        return !SYSTEM_PAYMENT_METHOD_CODES.has(code);
+      });
+      rows.sort((a, b) => {
+        const aCash = String(a.method_code ?? "").trim().toUpperCase() === "CASH" ? 0 : 1;
+        const bCash = String(b.method_code ?? "").trim().toUpperCase() === "CASH" ? 0 : 1;
+        if (aCash !== bCash) return aCash - bCash;
+        return String(a.method_name ?? "").localeCompare(String(b.method_name ?? ""));
+      });
+      setMethods(rows);
     } catch (e) {
       setError(
         e instanceof ApiError
@@ -149,6 +153,9 @@ function CustomRecordingPaymentMethods() {
           item.id === method.id ? { ...item, is_active: isActive } : item,
         ),
       );
+      if (String(method.method_code ?? "").trim().toUpperCase() === "CASH") {
+        onCashActiveChange?.(isActive);
+      }
     } catch (e) {
       setError(
         e instanceof ApiError
@@ -168,8 +175,9 @@ function CustomRecordingPaymentMethods() {
         <div>
           <h3 className="theme-heading text-sm font-medium">Custom payment methods</h3>
           <p className="theme-subtext mt-0.5 text-xs">
-            Active custom methods are available for payment recording. Branch-specific methods only
-            appear at their assigned branch.
+            Cash and active custom methods are available for payment recording. Turn Cash off when
+            the organization does not take cash. Branch-specific methods only appear at their
+            assigned branch.
           </p>
         </div>
         {canManage ? (
@@ -187,10 +195,13 @@ function CustomRecordingPaymentMethods() {
       {loading ? (
         <p className="theme-subtext text-sm">Loading custom payment methods…</p>
       ) : methods.length === 0 ? (
-        <p className="theme-subtext text-sm">No custom payment methods have been created.</p>
+        <p className="theme-subtext text-sm">No payment methods are available to enable.</p>
       ) : (
         <div className="space-y-2">
-          {methods.map((method) => (
+          {methods.map((method) => {
+            const isCash = String(method.method_code ?? "").trim().toUpperCase() === "CASH";
+            const enabled = isCash ? Boolean(method.is_active) && cashEnabled : Boolean(method.is_active);
+            return (
             <label
               key={method.id}
               className="flex items-start justify-between gap-4 rounded-lg border border-[var(--theme-border)] bg-white px-4 py-3"
@@ -208,18 +219,19 @@ function CustomRecordingPaymentMethods() {
               </span>
               <span className="flex shrink-0 items-center gap-2 text-sm">
                 <span className="theme-subtext">
-                  {method.is_active ? "Enabled" : "Disabled"}
+                  {enabled ? "Enabled" : "Disabled"}
                 </span>
                 <input
                   type="checkbox"
                   aria-label={`Enable ${method.method_name} for recording payments`}
-                  checked={Boolean(method.is_active)}
+                  checked={enabled}
                   disabled={!canEdit || updatingId === method.id}
                   onChange={(event) => toggle(method, event.target.checked)}
                 />
               </span>
             </label>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>
@@ -555,7 +567,18 @@ function PaymentFieldsTab({
         expenses, supplier payments, External POS checkout, and related forms.
         {hasPosSales ? " External POS also uses these fields for amount entry." : ""}
       </p>
-      <CustomRecordingPaymentMethods />
+      <Toggle
+        label="Cash amount field"
+        description="Turn off when this organization does not take cash. Collect payment, expenses, supplier payments, and External POS then stop offering Cash."
+        checked={salesForm.enable_cash_amount !== false}
+        onChange={(v) => setSalesForm((f) => ({ ...f, enable_cash_amount: v }))}
+      />
+      <CustomRecordingPaymentMethods
+        cashEnabled={salesForm.enable_cash_amount !== false}
+        onCashActiveChange={(active) =>
+          setSalesForm((f) => ({ ...f, enable_cash_amount: active }))
+        }
+      />
       {creditCheckoutEnabled ? (
         !hasCustomers ? (
           <p className="text-xs text-slate-500">

@@ -368,12 +368,15 @@ export function PosPaymentPanel({
     setPaymentDate(todayDateString());
     preferredMethodRef.current = "CASH";
     const cashPrefill = Math.max(0, Number(prefillCashAmount) || 0);
+    const cashOn = cfg.enableCashAmount !== false;
     setCashAmount(
-      adjustmentMode && total > 0
-        ? String(Math.ceil(total))
-        : cashPrefill > 0
-          ? String(cashPrefill)
-          : "0",
+      !cashOn
+        ? "0"
+        : adjustmentMode && total > 0
+          ? String(Math.ceil(total))
+          : cashPrefill > 0
+            ? String(cashPrefill)
+            : "0",
     );
     const mpesaPrefill = Math.max(0, Number(prefillMpesaAmount) || 0);
     setMpesaAmount(mpesaPrefill > 0 ? String(mpesaPrefill) : "0");
@@ -575,7 +578,7 @@ export function PosPaymentPanel({
     // Locked STK M-Pesa still counts as paid — full M-Pesa is the same as typed Equity / KCB / cash.
     const mpesaTender = paymentCfg.enableMpesaAmount ? parseDecimalInput(mpesaRaw) : 0;
     return (
-      parseDecimalInput(cashRaw) +
+      (paymentCfg.enableCashAmount === false ? 0 : parseDecimalInput(cashRaw)) +
       mpesaTender +
       bankTotal +
       (paymentCfg.showCheque ? parseDecimalInput(chequeRaw) : 0)
@@ -651,7 +654,10 @@ export function PosPaymentPanel({
 
   function primaryMethodCode(amounts = resolveTenderAmountsSnapshot()) {
     const parts = [
-      { code: "CASH", amount: parseDecimalInput(amounts.cashAmount) },
+      {
+        code: "CASH",
+        amount: cfg.enableCashAmount === false ? 0 : parseDecimalInput(amounts.cashAmount),
+      },
       {
         code: "MPESA",
         amount: cfg.enableMpesaAmount ? parseDecimalInput(amounts.mpesaAmount) : 0,
@@ -952,6 +958,10 @@ export function PosPaymentPanel({
   }
 
   function resolvePageDownCashPrefill() {
+    // Cash turned off under Recording payments — do not invent a cash tender.
+    if (cfg.enableCashAmount === false) {
+      return { nextCashStr: "0", paid: resolveEffectiveAmountPaid() };
+    }
     // Invoice / credit (I): cashier left tenders at 0 on purpose. Autofilling cash
     // to the bill total would flip is_credit_sale off and save the order as paid.
     if (!adjustmentMode && hasCreditCustomer) {
@@ -1178,7 +1188,7 @@ export function PosPaymentPanel({
     const key = e.key.length === 1 ? e.key.toLowerCase() : "";
     if (!key || !shouldAllowPaymentLetterShortcut()) return false;
 
-    if (key === "c") {
+    if (key === "c" && cfg.enableCashAmount !== false) {
       e.preventDefault();
       focusPaymentField(cashAmountRef, "CASH");
       return true;
@@ -1724,7 +1734,10 @@ export function PosPaymentPanel({
 
   useEffect(() => {
     if (!open || step !== "payment") return;
-    const focusCash = () => focusPaymentField(cashAmountRef, "CASH");
+    const focusCash = () => {
+      if (cfg.enableCashAmount === false) return;
+      focusPaymentField(cashAmountRef, "CASH");
+    };
     focusCash();
     const t0 = window.setTimeout(focusCash, 0);
     const t1 = window.setTimeout(focusCash, 50);
@@ -1732,7 +1745,7 @@ export function PosPaymentPanel({
       window.clearTimeout(t0);
       window.clearTimeout(t1);
     };
-  }, [open, step]);
+  }, [open, step, cfg.enableCashAmount]);
 
   useEffect(() => {
     if (!open || !cashOnlyOffline) return;
@@ -2580,6 +2593,7 @@ export function PosPaymentPanel({
               />
             </PosField>
           ) : null}
+          {cfg.enableCashAmount !== false ? (
           <PosField label="Cash amount (C)">
             <input
               ref={cashAmountRef}
@@ -2598,6 +2612,7 @@ export function PosPaymentPanel({
               }
             />
           </PosField>
+          ) : null}
           {cfg.enableMpesaAmount ? (
             <PosField label="M-Pesa amount (M)">
               <input
@@ -2853,7 +2868,7 @@ export function PosPaymentPanel({
             ? "Page Down — record entered amount"
             : "Page Down — complete payment",
           "Enter — fill remaining balance",
-          "C — cash",
+          cfg.enableCashAmount !== false ? "C — cash" : null,
           cfg.enableMpesaAmount ? "M — M-Pesa" : null,
           cfg.useBankSelect && cfg.showBankAmount ? "B — bank" : null,
           !cfg.useBankSelect && cfg.showEquityBank ? "E — Equity" : null,

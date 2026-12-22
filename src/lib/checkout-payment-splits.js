@@ -96,7 +96,10 @@ export function alignPaymentSplitsToPayNow(splits, targetTotal) {
 /** Build per-method tender lines for checkout / sale payment APIs. */
 export function buildCheckoutPaymentSplits(cfg, amounts) {
   const parts = [
-    { code: "CASH", amount: parseDecimalInput(amounts.cashAmount ?? 0) },
+    {
+      code: "CASH",
+      amount: cfg.enableCashAmount === false ? 0 : parseDecimalInput(amounts.cashAmount ?? 0),
+    },
     {
       code: "MPESA",
       amount: cfg.enableMpesaAmount ? parseDecimalInput(amounts.mpesaAmount ?? 0) : 0,

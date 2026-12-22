@@ -42,6 +42,7 @@ const SALES_DEFAULTS = {
   enable_barcode_scanner: false,
   enable_vat: true,
   default_tax_rate: 16,
+  enable_cash_amount: true,
   enable_mpesa_amount: true,
   enable_mpesa_code: false,
   enable_bank_select: false,
@@ -615,6 +616,7 @@ export const EMPTY_SALES_ORGANIZATION_FORM = {
   enable_barcode_scanner: false,
   enable_vat: true,
   default_tax_rate: "16",
+  enable_cash_amount: true,
   enable_mpesa_amount: true,
   enable_mpesa_code: false,
   enable_bank_select: false,
@@ -725,6 +727,7 @@ export function salesOrganizationFormFromApi(res) {
     enable_barcode_scanner: Boolean(sales.enable_barcode_scanner),
     enable_vat: sales.enable_vat !== false,
     default_tax_rate: String(sales.default_tax_rate ?? 16),
+    enable_cash_amount: sales.enable_cash_amount !== false,
     enable_mpesa_amount: Boolean(sales.enable_mpesa_amount),
     enable_mpesa_code: Boolean(sales.enable_mpesa_code),
     enable_bank_select: Boolean(sales.enable_bank_select),
@@ -1829,6 +1832,7 @@ export function getCheckoutPaymentConfig(moduleSettings, options = {}) {
   }
 
   return {
+    enableCashAmount: sales.enable_cash_amount !== false,
     enableMpesaAmount: Boolean(sales.enable_mpesa_amount),
     enableMpesaCode: Boolean(sales.enable_mpesa_code),
     useBankSelect,

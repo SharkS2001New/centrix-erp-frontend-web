@@ -82,6 +82,17 @@ describe("buildCheckoutPaymentSplits", () => {
       { method_code: "MPESA", amount: 300, reference_number: "ABC123" },
     ]);
   });
+
+  it("omits Cash when cash payments are disabled", () => {
+    const splits = buildCheckoutPaymentSplits(
+      { enableCashAmount: false, enableMpesaAmount: true, showCheque: false },
+      { cashAmount: "700", mpesaAmount: "300", mpesaCode: "ABC123" },
+    );
+
+    expect(splits).toEqual([
+      { method_code: "MPESA", amount: 300, reference_number: "ABC123" },
+    ]);
+  });
 });
 
 describe("annotateSaleWithReceiptTenders", () => {
