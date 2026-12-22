@@ -58,7 +58,11 @@ import {
   priceListToCsv,
 } from "@/lib/retail-pricing";
 import { formatMixedStockDisplay } from "@/lib/stock-uom";
-import { stockQuantityForDisplay } from "@/lib/inventory-stock-display";
+import {
+  formatStockAmountSummary,
+  formatStockQuantitySummary,
+  stockQuantityForDisplay,
+} from "@/lib/inventory-stock-display";
 import {
   ITEMS_CURRENTLY_IN_STOCK_HREF,
   ITEMS_CURRENTLY_IN_STOCK_LABEL,
@@ -70,18 +74,34 @@ import {
   usePageRowSelection,
 } from "@/components/catalog/table-row-selection";
 import { useListRefreshUi } from "@/lib/list-refresh-ui";
+import { stockLocationValue } from "@/lib/inventory-stock-display";
 import { SalesRepStockAllocationDialog } from "@/components/inventory/sales-rep-stock-allocation-dialog";
 import { SerializedStockImeiExpansion } from "@/components/inventory/serialized-stock-imei-expansion";
 
 const COLUMN_STORAGE_KEY = "centrix-erp-inventory-stock-columns";
+
+const EMPTY_STOCK_TOTALS = {
+  shop: 0,
+  store: 0,
+  all: 0,
+  shopCost: 0,
+  storeCost: 0,
+  costAll: 0,
+  stockShop: 0,
+  stockStore: 0,
+  allocatedShop: 0,
+  allocatedStore: 0,
+  availableShop: 0,
+  availableStore: 0,
+};
 
 const STOCK_COLUMNS = [
   { id: "product", label: "Product", defaultVisible: true, required: true },
   { id: "sku", label: "SKU", defaultVisible: false },
   { id: "shop", label: "Shop avail.", defaultVisible: true, align: "right" },
   { id: "store", label: "Store avail.", defaultVisible: true, align: "right" },
-  { id: "shop_value", label: "Shop cost", defaultVisible: true, align: "right" },
-  { id: "store_value", label: "Store cost", defaultVisible: true, align: "right" },
+  { id: "shop_value", label: "Shop value", defaultVisible: true, align: "right" },
+  { id: "store_value", label: "Store value", defaultVisible: true, align: "right" },
   { id: "profit_margin", label: "Profit margin", defaultVisible: false, align: "right" },
   { id: "reorder", label: "Reorder", defaultVisible: false, align: "right" },
   { id: "status", label: "Status", defaultVisible: true },
@@ -92,8 +112,8 @@ const STOCK_EXPORT_COLUMN_DEFS = {
   sku: { key: "product_code", label: "SKU" },
   shop: { key: "shop", label: "Shop available", align: "right" },
   store: { key: "store", label: "Store available", align: "right" },
-  shop_value: { key: "shop_value", label: "Shop cost", align: "right" },
-  store_value: { key: "store_value", label: "Store cost", align: "right" },
+  shop_value: { key: "shop_value", label: "Shop value", align: "right" },
+  store_value: { key: "store_value", label: "Store value", align: "right" },
   profit_margin: { key: "profit_margin", label: "Profit margin", align: "right" },
   reorder: { key: "reorder", label: "Reorder", align: "right" },
   status: { key: "status", label: "Status" },
@@ -120,10 +140,10 @@ function enrichStockRow(row) {
   const shopQty = Number(row.available_shop_quantity ?? shopOnHand);
   const storeQty = Number(row.available_store_quantity ?? storeOnHand);
   const totalBase = shopQty + storeQty;
-  // Stock value must match the qty columns (available): pack qty × cost price.
-  // Never trust on-hand cost when available is lower (reserved stock).
-  const shopValue = Math.round((shopQty / safeFactor) * Math.max(0, cost) * 100) / 100;
-  const storeValue = Math.round((storeQty / safeFactor) * Math.max(0, cost) * 100) / 100;
+  // Stock value must match the qty columns (available): pack qty × unit price.
+  // Never trust on-hand value when available is lower (reserved stock).
+  const shopValue = stockLocationValue(shopQty, safeFactor, sell);
+  const storeValue = stockLocationValue(storeQty, safeFactor, sell);
   const profitMargin = sell > 0 ? Math.round(((sell - cost) / sell) * 100) : null;
   const reorderPoint = Number(row.reorder_point ?? 0);
 
@@ -204,8 +224,7 @@ export function InventoryStockScreen() {
     Boolean(user?.is_admin) ||
     Boolean(user?.is_super_admin) ||
     hasPermission("catalogue.cost_price.view");
-  const canViewStockValuation =
-    canViewCostPrice && hasPermission(P.reports.stock_valuation.view);
+  const canViewStockValuation = hasPermission(P.reports.stock_valuation.view);
   const globalBranchId = useGlobalBranchId();
   const { showBranchFilter } = useBranchScope();
   const { workspaceId } = useTabWorkspace();
@@ -237,17 +256,7 @@ export function InventoryStockScreen() {
   const [retailPackages, setRetailPackages] = useState([]);
   const [totalStockRows, setTotalStockRows] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
-  const [costTotals, setCostTotals] = useState({
-    shop: 0,
-    store: 0,
-    all: 0,
-    stockShop: 0,
-    stockStore: 0,
-    allocatedShop: 0,
-    allocatedStore: 0,
-    availableShop: 0,
-    availableStore: 0,
-  });
+  const [costTotals, setCostTotals] = useState(EMPTY_STOCK_TOTALS);
   const [repAllocationsByProduct, setRepAllocationsByProduct] = useState({});
   const [repTotalsByUser, setRepTotalsByUser] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -416,7 +425,7 @@ export function InventoryStockScreen() {
           .catch(() => {});
       }
 
-      // Cost totals are expensive — load after first paint, same filters.
+      // Retail totals are expensive — load after first paint, same filters.
       void apiRequest("/reports/stock-on-hand", {
         searchParams: buildPageParams({
           page: 1,
@@ -433,25 +442,20 @@ export function InventoryStockScreen() {
         .then((summaryRes) => {
           const summary = summaryRes?.summary;
           if (!summary) {
-            setCostTotals({
-              shop: 0,
-              store: 0,
-              all: 0,
-              stockShop: 0,
-              stockStore: 0,
-              allocatedShop: 0,
-              allocatedStore: 0,
-              availableShop: 0,
-              availableStore: 0,
-            });
+            setCostTotals(EMPTY_STOCK_TOTALS);
             return;
           }
-          const shop = Number(summary.shop_cost_value) || 0;
-          const store = Number(summary.store_cost_value) || 0;
+          const shop = Number(summary.shop_retail_value) || 0;
+          const store = Number(summary.store_retail_value) || 0;
+          const shopCost = Number(summary.shop_cost_value) || 0;
+          const storeCost = Number(summary.store_cost_value) || 0;
           setCostTotals({
             shop,
             store,
-            all: Number(summary.total_cost_value ?? summary.cost_value) || shop + store,
+            all: Number(summary.total_retail_value ?? summary.retail_value) || shop + store,
+            shopCost,
+            storeCost,
+            costAll: Number(summary.total_cost_value ?? summary.cost_value) || shopCost + storeCost,
             stockShop: Number(summary.shop_quantity ?? 0),
             stockStore: Number(summary.store_quantity ?? 0),
             allocatedShop: Number(summary.rep_allocated_shop ?? 0),
@@ -465,17 +469,7 @@ export function InventoryStockScreen() {
         });
     } catch (e) {
       notifyError(e instanceof Error ? e.message : "Failed to load current stock");
-      setCostTotals({
-        shop: 0,
-        store: 0,
-        all: 0,
-        stockShop: 0,
-        stockStore: 0,
-        allocatedShop: 0,
-        allocatedStore: 0,
-        availableShop: 0,
-        availableStore: 0,
-      });
+      setCostTotals(EMPTY_STOCK_TOTALS);
     } finally {
       setListLoading(false);
     }
@@ -544,10 +538,7 @@ export function InventoryStockScreen() {
   const labeledColumns = useMemo(
     () =>
       STOCK_COLUMNS.filter((col) => {
-        if (
-          !canViewCostPrice &&
-          ["shop_value", "store_value", "profit_margin"].includes(col.id)
-        ) {
+        if (!canViewCostPrice && col.id === "profit_margin") {
           return false;
         }
         if (col.id === "shop" || col.id === "shop_value") return availableLocationSet.has("shop");
@@ -574,8 +565,8 @@ export function InventoryStockScreen() {
               : stockLabels.store,
           };
         }
-        if (col.id === "shop_value") return { ...col, label: stockLabels.shopCost };
-        if (col.id === "store_value") return { ...col, label: stockLabels.storeCost };
+        if (col.id === "shop_value") return { ...col, label: stockLabels.shopValue };
+        if (col.id === "store_value") return { ...col, label: stockLabels.storeValue };
         return col;
       }),
     [availableLocationSet, hotelCatalogue, repStockEnabled, stockLabels, canViewCostPrice],
@@ -611,8 +602,8 @@ export function InventoryStockScreen() {
                   : def.label,
             };
           }
-          if (col.id === "shop_value") return { ...def, label: stockLabels.shopCost };
-          if (col.id === "store_value") return { ...def, label: stockLabels.storeCost };
+          if (col.id === "shop_value") return { ...def, label: stockLabels.shopValue };
+          if (col.id === "store_value") return { ...def, label: stockLabels.storeValue };
           return def;
         })
         .filter(Boolean),
@@ -722,9 +713,13 @@ export function InventoryStockScreen() {
                           {formatMixedStockDisplay(rep.shop + rep.store, productUom, row.uomName).text} in stock
                         </span>
                         <span className="w-full text-right text-slate-500">
-                          Shop {formatMixedStockDisplay(rep.shop, productUom, row.uomName).text}
-                          {" · "}
-                          Store {formatMixedStockDisplay(rep.store, productUom, row.uomName).text}
+                          {availableLocationSet.has("shop")
+                            ? `${stockLabels.shop} ${formatMixedStockDisplay(rep.shop, productUom, row.uomName).text}`
+                            : null}
+                          {availableLocationSet.has("shop") && availableLocationSet.has("store") ? " · " : null}
+                          {availableLocationSet.has("store")
+                            ? `${stockLabels.store} ${formatMixedStockDisplay(rep.store, productUom, row.uomName).text}`
+                            : null}
                         </span>
                       </div>
                     ))}
@@ -733,9 +728,13 @@ export function InventoryStockScreen() {
                   <p className="text-slate-500">No stock allocated to reps.</p>
                 )}
                 <div className="mt-1 border-t border-slate-200 pt-1 text-slate-500">
-                  Unallocated branch stock: Shop {formatMixedStockDisplay(row.shop_quantity, productUom, row.uomName).text}
-                  {" · "}
-                  Store {formatMixedStockDisplay(row.store_quantity, productUom, row.uomName).text}
+                  Unallocated branch stock:{" "}
+                  {formatStockQuantitySummary(
+                    { shop: row.shop_quantity, store: row.store_quantity },
+                    availableLocations,
+                    (value) => formatMixedStockDisplay(value, productUom, row.uomName).text,
+                    stockLabels,
+                  )}
                 </div>
               </div>
             ) : null}
@@ -929,17 +928,12 @@ export function InventoryStockScreen() {
   }, [subcategories, categories]);
 
   const totals = costTotals;
-  const visibleTotalCost = availableLocationSet.has("shop") ? totals.shop : 0;
-  const combinedVisibleTotal =
-    visibleTotalCost + (availableLocationSet.has("store") ? totals.store : 0);
-  const allocatedTotal = totals.allocatedShop + totals.allocatedStore;
-  const availableTotal = totals.availableShop + totals.availableStore;
-  const totalStock = totals.stockShop + totals.stockStore;
+  const stockAmountLabels = { shop: stockLabels.shop, store: stockLabels.store };
 
   return (
     <InventoryPageShell
       title={ITEMS_CURRENTLY_IN_STOCK_LABEL}
-      subtitle="Quantities in packaging hierarchy — stock cost is available pack qty × cost price"
+      subtitle="Quantities in packaging hierarchy — purchasing cost uses cost price; selling price uses unit price"
       action={
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -1006,11 +1000,13 @@ export function InventoryStockScreen() {
             />
           </div>
         </Field>
-        <FilterSelect
-          value={locationFilter}
-          onChange={(e) => setLocationFilter(e.target.value)}
-          options={locationOptions}
-        />
+        {singleLocation ? null : (
+          <FilterSelect
+            value={locationFilter}
+            onChange={(e) => setLocationFilter(e.target.value)}
+            options={locationOptions}
+          />
+        )}
         <button
           type="button"
           onClick={() => generatePriceList()}
@@ -1059,24 +1055,57 @@ export function InventoryStockScreen() {
 
       {!tableLoading && pageSlice.length > 0 ? (
         <>
+          {canViewCostPrice && canViewStockValuation ? (
+            <p className="mb-1 text-xs text-slate-500">
+              Total purchasing cost of goods{listLoading ? " · updating…" : ""}
+              {availableLocations.length > 1 ? " — " : ": "}
+              {formatStockAmountSummary(
+                { shop: totals.shopCost, store: totals.storeCost },
+                availableLocations,
+                formatInventoryKes,
+                stockAmountLabels,
+              )}
+            </p>
+          ) : null}
           {canViewStockValuation ? (
             <p className="mb-2 text-xs text-slate-500">
-              Stock cost totals{listLoading ? " · updating…" : ""} —{" "}
-              {availableLocationSet.has("shop") ? `Shop: ${formatInventoryKes(totals.shop)} · ` : ""}
-              {availableLocationSet.has("store") ? `Store: ${formatInventoryKes(totals.store)} · ` : ""}
-              Combined: {formatInventoryKes(combinedVisibleTotal)}
+              Total selling price of goods{listLoading ? " · updating…" : ""}
+              {availableLocations.length > 1 ? " — " : ": "}
+              {formatStockAmountSummary(
+                { shop: totals.shop, store: totals.store },
+                availableLocations,
+                formatInventoryKes,
+                stockAmountLabels,
+              )}
             </p>
           ) : null}
           <p className="mb-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700">
-            Total stocks (filtered · base units): Shop {formatQty(totals.stockShop)}, Store{" "}
-            {formatQty(totals.stockStore)}, Combined {formatQty(totalStock)}.
+            Total stocks (filtered · base units):{" "}
+            {formatStockQuantitySummary(
+              { shop: totals.stockShop, store: totals.stockStore },
+              availableLocations,
+              formatQty,
+              stockAmountLabels,
+            )}
+            .
           </p>
           {repStockEnabled ? (
             <p className="mb-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
-              Of total stocks, allocated to reps: Shop {formatQty(totals.allocatedShop)}, Store{" "}
-              {formatQty(totals.allocatedStore)}, Combined {formatQty(allocatedTotal)} base units ·
-              Unallocated available: Shop {formatQty(totals.availableShop)}, Store{" "}
-              {formatQty(totals.availableStore)}, Combined {formatQty(availableTotal)} base units.
+              Of total stocks, allocated to reps:{" "}
+              {formatStockQuantitySummary(
+                { shop: totals.allocatedShop, store: totals.allocatedStore },
+                availableLocations,
+                formatQty,
+                stockAmountLabels,
+              )}{" "}
+              base units · Unallocated available:{" "}
+              {formatStockQuantitySummary(
+                { shop: totals.availableShop, store: totals.availableStore },
+                availableLocations,
+                formatQty,
+                stockAmountLabels,
+              )}{" "}
+              base units.
             </p>
           ) : null}
           {repStockEnabled && repTotalsByUser.length ? (
@@ -1084,8 +1113,13 @@ export function InventoryStockScreen() {
               Sales rep totals on this page:{" "}
               {repTotalsByUser.map((rep) => (
                 <span key={rep.user_id} className="mr-3 inline-block">
-                  {rep.name}: Shop {formatQty(rep.shop)} · Store {formatQty(rep.store)} · Total{" "}
-                  {formatQty(rep.shop + rep.store)}
+                  {rep.name}:{" "}
+                  {formatStockQuantitySummary(
+                    { shop: rep.shop, store: rep.store },
+                    availableLocations,
+                    formatQty,
+                    stockAmountLabels,
+                  )}
                 </span>
               ))}
             </p>

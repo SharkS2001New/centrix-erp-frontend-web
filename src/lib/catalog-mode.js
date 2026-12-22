@@ -275,6 +275,8 @@ export function catalogueStockColumnLabels(hotelCatalogue = false) {
       storeExport: "Storeroom stock",
       shopCost: "Outlet cost",
       storeCost: "Storeroom cost",
+      shopValue: "Outlet value",
+      storeValue: "Storeroom value",
       filterHint: "Outlet, storeroom, and stock filters use",
     };
   }
@@ -287,6 +289,8 @@ export function catalogueStockColumnLabels(hotelCatalogue = false) {
     storeExport: "Store stock",
     shopCost: "Shop cost",
     storeCost: "Store cost",
+    shopValue: "Shop value",
+    storeValue: "Store value",
     filterHint: "Shop, store, and stock filters use",
   };
 }
