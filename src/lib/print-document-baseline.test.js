@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { injectPrintDocumentBaseline } from "@/lib/print-document-baseline";
+import { injectPrintDocumentBaseline, prepareThermalPrintHtml } from "@/lib/print-document-baseline";
 import { buildReportPrintHtml, normalizeExportColumns } from "@/lib/reports/export";
 
 describe("print document baseline", () => {
@@ -55,5 +55,14 @@ describe("print document baseline", () => {
     const once = injectPrintDocumentBaseline("<html><head></head><body></body></html>");
     const twice = injectPrintDocumentBaseline(once);
     expect(twice.match(/centrix-print-baseline/g)?.length).toBe(1);
+  });
+
+  it("sizes thermal pages to an explicit 80mm box instead of auto height", () => {
+    const html = prepareThermalPrintHtml(
+      "<!DOCTYPE html><html><head></head><body class=\"centrix-print-thermal\"><div class=\"receipt\">Sale</div></body></html>",
+    );
+    expect(html).toMatch(/@page\s+centrix-thermal\s*\{[^}]*size:\s*80mm\s+297mm/);
+    expect(html).toContain("centrix-thermal-page-size-script");
+    expect(html).not.toContain("80mm auto");
   });
 });

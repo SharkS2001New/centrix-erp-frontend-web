@@ -107,7 +107,7 @@ function contactLines(receipt) {
 function receiptCss(paper) {
   const thermal = paper === "thermal";
   return `
-    @page { size: ${thermal ? "80mm auto" : "210mm 297mm"}; margin: 0; }
+    @page { size: ${thermal ? "80mm 297mm" : "210mm 297mm"}; margin: 0; }
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; background: #fff; color: #111; }
     body {

@@ -195,11 +195,11 @@ export function buildPosTillReportHtml({
 <head>
   <title>${escapeHtml(type)} Report</title>
   <style>
-    @page { size: ${THERMAL_PAPER_WIDTH_MM}mm auto; margin: 0; }
+    @page { size: ${THERMAL_PAPER_WIDTH_MM}mm 297mm; margin: 0; }
     * { box-sizing: border-box; }
     html, body { width: ${THERMAL_PAPER_WIDTH_MM}mm; max-width: ${THERMAL_PAPER_WIDTH_MM}mm; height: auto; min-height: 0; margin: 0 auto; padding: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     body { font-family: ${font}; color: #000; background: #fff; font-size: ${px(10)}; ${orgPrintInkStyles(generalSettings, "thermal")} }
-    .receipt { width: ${THERMAL_CONTENT_WIDTH_MM}mm; max-width: ${THERMAL_CONTENT_WIDTH_MM}mm; margin: 0 auto; padding: 0; box-sizing: border-box; page-break-inside: avoid; break-inside: avoid; overflow: visible; }
+    .receipt { width: ${THERMAL_CONTENT_WIDTH_MM}mm; max-width: ${THERMAL_CONTENT_WIDTH_MM}mm; margin: 0 auto; padding: 0; box-sizing: border-box; overflow: visible; }
     .org-name { text-align: center; font-size: ${hpx(13)}; font-weight: var(--print-w-header, 700); letter-spacing: .02em; line-height: 1.12; margin: 0 0 2px; word-break: break-word; overflow-wrap: anywhere; }
     .doc-title { text-align: center; font-size: ${px(11)}; font-weight: 700; letter-spacing: .08em; margin: 6px 0 4px; }
     .divider { border-top: 1px dashed #000; margin: 4px 0; page-break-inside: avoid; break-inside: avoid; }
@@ -218,10 +218,10 @@ export function buildPosTillReportHtml({
     .summary-table tr.amount-line-grand .amount-value { font-weight: 700; }
     .footer { margin-top: 8px; text-align: center; font-size: ${fpx(8)}; font-weight: var(--print-w-footer, 700); letter-spacing: normal; line-height: 1.3; page-break-inside: avoid; break-inside: avoid; word-break: break-word; overflow-wrap: anywhere; }
     @media print {
-      @page { size: ${THERMAL_PAPER_WIDTH_MM}mm auto; margin: 0 !important; }
+      @page { size: ${THERMAL_PAPER_WIDTH_MM}mm 297mm; margin: 0 !important; }
       html, body { width: ${THERMAL_PAPER_WIDTH_MM}mm !important; max-width: ${THERMAL_PAPER_WIDTH_MM}mm !important; height: auto !important; min-height: 0 !important; margin: 0 auto !important; padding: 0 !important; overflow: visible !important; page: centrix-thermal; }
       body { font-size: ${px(10, true)}; }
-      .receipt { width: ${THERMAL_CONTENT_WIDTH_MM}mm !important; max-width: ${THERMAL_CONTENT_WIDTH_MM}mm !important; margin: 0 auto !important; padding: 0 !important; overflow: visible !important; page-break-before: avoid !important; page-break-after: avoid !important; page-break-inside: avoid !important; break-before: avoid-page !important; break-after: avoid-page !important; break-inside: avoid-page !important; }
+      .receipt { width: ${THERMAL_CONTENT_WIDTH_MM}mm !important; max-width: ${THERMAL_CONTENT_WIDTH_MM}mm !important; margin: 0 auto !important; padding: 0 !important; overflow: visible !important; }
       .org-name { font-size: ${hpx(13, true)}; }
       .doc-title { font-size: ${px(11, true)}; }
       .meta { font-size: ${px(9, true)}; }

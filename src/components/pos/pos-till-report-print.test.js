@@ -163,7 +163,7 @@ describe("buildPosTillReportHtml", () => {
       generalSettings: general,
     });
 
-    expect(html).toContain(`size: ${THERMAL_PAPER_WIDTH_MM}mm auto`);
+    expect(html).toContain(`size: ${THERMAL_PAPER_WIDTH_MM}mm 297mm`);
     expect(html).toContain(`width: ${THERMAL_CONTENT_WIDTH_MM}mm`);
     expect(html).toContain('class="centrix-print-thermal"');
     expect(html).toContain(orgPrintFontFamilyFromSettings(general, "thermal"));
@@ -191,7 +191,7 @@ describe("buildPosTillReportHtml", () => {
     expect(html).not.toContain("Opening float + total sales");
     expect(html).toMatch(/<table class="summary-table">[\s\S]*Operating float[\s\S]*Payment summary[\s\S]*<\/table>/);
     expect(html).toContain("page: centrix-thermal");
-    expect(html).toContain("break-inside: avoid-page");
+    expect(html).toContain("size: 80mm 297mm");
   });
 
   it("marks Z reports as session closed", () => {

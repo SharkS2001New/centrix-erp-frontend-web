@@ -1,4 +1,8 @@
 import { injectPrintDocumentBaseline } from "@/lib/print-document-baseline";
+import {
+  applyThermalPageSize,
+  waitForPrintDocumentImages,
+} from "@/lib/thermal-print-page";
 
 export const PRINT_BLOCKED_MESSAGE =
   "Printing was blocked by your browser. Allow pop-ups for this site and try again.";
@@ -246,7 +250,20 @@ export function fillPrintWindow(
         resolve(false);
         return;
       }
-      void scheduleBrowserPrint(win, { settleTimeoutMs }).then(resolve);
+      void (async () => {
+        try {
+          const doc = win.document;
+          await waitForPrintDocumentImages(doc);
+          applyThermalPageSize(doc);
+        } catch {
+          // Cross-origin or closed iframe — print with the document CSS fallback.
+        }
+        if (win.closed || isAppTopWindow(win)) {
+          resolve(false);
+          return;
+        }
+        void scheduleBrowserPrint(win, { settleTimeoutMs }).then(resolve);
+      })();
     };
 
     loadHtmlIntoPrintTarget(win, htmlWithoutScript, triggerPrint);

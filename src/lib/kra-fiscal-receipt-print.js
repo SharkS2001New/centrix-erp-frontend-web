@@ -505,13 +505,13 @@ export function buildKraFiscalReceiptPrintDocument(receiptsHtml, { title = "KRA 
   <meta charset="utf-8" />
   <title>${escapeKraHtml(title)}</title>
   <style>
-    @page { size: 80mm auto; margin: 4mm; }
+    @page { size: 80mm 297mm; margin: 4mm; }
     html, body { margin: 0; padding: 0; background: #fff; }
     body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .kra-fiscal-receipt + .kra-fiscal-receipt { page-break-before: always; break-before: page; }
   </style>
 </head>
-<body>${body}</body>
+<body class="centrix-print-thermal-batch">${body}</body>
 </html>`;
 }
 

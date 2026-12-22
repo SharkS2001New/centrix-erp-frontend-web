@@ -207,9 +207,9 @@ namespace Centrix.PrintAgent.Services
 
             var pageHeightMm = EstimateThermalPageHeightMm(html);
             RenderAtHeight(executable, htmlPath, pdfPath, pageHeightMm);
-            if (CountPdfPages(pdfPath) > 1)
+            for (var attempt = 0; attempt < 4 && CountPdfPages(pdfPath) > 1 && pageHeightMm < 520; attempt++)
             {
-                pageHeightMm = Math.Min(520, (int)Math.Ceiling(pageHeightMm * 1.45) + 24);
+                pageHeightMm = Math.Min(520, (int)Math.Ceiling(pageHeightMm * 1.35) + 20);
                 RenderAtHeight(executable, htmlPath, pdfPath, pageHeightMm);
             }
 
@@ -327,11 +327,13 @@ namespace Centrix.PrintAgent.Services
 
             if (hasKraQr)
             {
-                mm += 28;
+                mm += 48;
             }
 
-            mm = (int)Math.Ceiling(mm * 1.14) + 12;
-            return Math.Max(80, Math.Min(480, mm));
+            // Tear-off feed after the eTIMS block, plus wrap slack for long header lines.
+            mm += 16;
+            mm = (int)Math.Ceiling(mm * 1.22) + 18;
+            return Math.Max(80, Math.Min(520, mm));
         }
 
         private static int Count(string source, string token)

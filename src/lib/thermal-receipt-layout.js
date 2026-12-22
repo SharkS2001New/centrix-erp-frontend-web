@@ -26,11 +26,12 @@ export function buildThermalReceiptCss({
   const fpx = printPx.footer;
 
   return `
-    @page { size: ${THERMAL_PAPER_WIDTH_MM}mm auto; margin: 0; }
+    /* Explicit mm height is applied at print time from content. Auto height is ignored by Chrome. */
+    @page { size: ${THERMAL_PAPER_WIDTH_MM}mm 297mm; margin: 0; }
     * { box-sizing: border-box; }
     html, body { width: ${THERMAL_PAPER_WIDTH_MM}mm; max-width: ${THERMAL_PAPER_WIDTH_MM}mm; height: auto; min-height: 0; margin: 0 auto; padding: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     body { font-family: ${font}; color: #000; background: #fff; font-size: ${px(10)}; ${orgPrintInkStyles(generalSettings, typographyVariant)} }
-    .receipt { width: ${THERMAL_CONTENT_WIDTH_MM}mm; max-width: ${THERMAL_CONTENT_WIDTH_MM}mm; margin: 0 auto; padding: 0; box-sizing: border-box; page-break-inside: avoid; break-inside: avoid; }
+    .receipt { width: ${THERMAL_CONTENT_WIDTH_MM}mm; max-width: ${THERMAL_CONTENT_WIDTH_MM}mm; margin: 0 auto; padding: 0; box-sizing: border-box; }
     .org-brand,
     .org-header { margin: 0; padding: 0; max-width: 100%; }
     .org-header--row { display: flex; align-items: center; gap: 4px; text-align: left; width: 100%; }
@@ -112,7 +113,7 @@ export function buildThermalReceiptCss({
     .footer-text { font-size: ${fpx(8)}; color: #000; margin-top: 3px; letter-spacing: normal; line-height: 1.3; font-weight: var(--print-w-footer, 700); word-break: break-word; overflow-wrap: anywhere; text-transform: none; }
     .footer-line-divider { margin: 3px 0; }
     .footer-powered-by { text-align: center; font-size: ${fpx(7)}; font-weight: var(--print-w-footer, 600); color: #000; margin-top: 2px; letter-spacing: normal; line-height: 1.25; word-break: break-word; overflow-wrap: anywhere; text-transform: none; }
-    .kra-etims-block { page-break-inside: avoid; break-inside: avoid; max-width: 100%; overflow: visible; box-sizing: border-box; }
+    .kra-etims-block { page-break-before: avoid; break-before: avoid; page-break-inside: avoid; break-inside: avoid; max-width: 100%; overflow: visible; box-sizing: border-box; }
     .kra-etims-caption { margin-top: 4px; font-size: ${px(8)}; font-weight: 700; color: #000; line-height: 1.35; text-align: center; padding: 0 1px; overflow-wrap: anywhere; word-break: break-word; }
     /* Extra feed after eTIMS QR so the cutter does not slice the compliance block. */
     .receipt-tearoff { display: block; height: 12mm; min-height: 12mm; width: 100%; page-break-inside: avoid; break-inside: avoid; }

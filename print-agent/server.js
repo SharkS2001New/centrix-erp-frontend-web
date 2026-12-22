@@ -11,7 +11,7 @@ const execFileAsync = promisify(execFile);
 
 const HOST = process.env.PRINT_AGENT_HOST ?? "127.0.0.1";
 const PORT = Number(process.env.PRINT_AGENT_PORT ?? 9247);
-const VERSION = "0.2.1";
+const VERSION = "0.2.2";
 
 const app = express();
 app.use((req, res, next) => {
@@ -111,11 +111,37 @@ async function htmlToPdf(html, outputPath, jobType = "receipt") {
     await page.setContent(html, { waitUntil: "networkidle" });
     const thermal = await isThermalJob(jobType, html);
     if (thermal) {
+      await page.evaluate(async () => {
+        const images = [...document.images];
+        await Promise.all(
+          images.map((img) =>
+            img.complete
+              ? Promise.resolve()
+              : new Promise((resolve) => {
+                  img.addEventListener("load", resolve, { once: true });
+                  img.addEventListener("error", resolve, { once: true });
+                }),
+          ),
+        );
+      });
+      const heightMm = await page.evaluate(() => {
+        const blocks = [...document.querySelectorAll(".receipt, .kra-fiscal-receipt, .sheet")];
+        const nodes = blocks.length ? blocks : [document.body];
+        const contentPx = Math.max(
+          1,
+          ...nodes.map((el) =>
+            Math.max(el.getBoundingClientRect().height || 0, el.scrollHeight || 0, el.offsetHeight || 0),
+          ),
+        );
+        return Math.max(40, Math.ceil(contentPx * (25.4 / 96)) + 4);
+      });
       await page.pdf({
         path: outputPath,
         width: "80mm",
+        height: `${heightMm}mm`,
         printBackground: true,
-        margin: { top: "4mm", right: "2mm", bottom: "4mm", left: "2mm" },
+        preferCSSPageSize: true,
+        margin: { top: "0", right: "0", bottom: "0", left: "0" },
       });
     } else {
       await page.pdf({

@@ -15,7 +15,7 @@ namespace Centrix.PrintAgent
     {
         private const string DefaultHost = "127.0.0.1";
         private const int DefaultPort = 9247;
-        private const string Version = "0.4.0";
+        private const string Version = "0.4.1";
 
         private static void Main(string[] args)
         {

@@ -4,6 +4,7 @@ import {
   DOCUMENT_PRINT_EDGE_BODY_TOP,
 } from "@/lib/document-print-edge-footer";
 import { THERMAL_PAPER_WIDTH_MM } from "@/lib/thermal-receipt-layout";
+import { injectThermalPageSize } from "@/lib/thermal-print-page";
 
 /** Injected last into every print document — suppresses browser URL/date headers & footers. */
 export const PRINT_DOCUMENT_BASELINE_HTML = `
@@ -26,7 +27,7 @@ export const PRINT_DOCUMENT_BASELINE_HTML = `
     margin: 0 !important;
   }
   @page centrix-thermal {
-    size: ${THERMAL_PAPER_WIDTH_MM}mm auto;
+    size: ${THERMAL_PAPER_WIDTH_MM}mm 297mm;
     margin: 0 !important;
   }
   @media print {
@@ -117,10 +118,14 @@ export const THERMAL_FLUSH_TOP_HTML = `
 /** Baseline + thermal flush rules — use for receipts on browser and Print Agent. */
 export function prepareThermalPrintHtml(htmlContent) {
   const html = injectPrintDocumentBaseline(htmlContent);
-  if (!html || html.includes("centrix-thermal-flush")) return html;
-
-  if (html.includes("</head>")) {
-    return html.replace("</head>", `${THERMAL_FLUSH_TOP_HTML}</head>`);
+  if (!html) return html;
+  let next = html;
+  if (!next.includes("centrix-thermal-flush")) {
+    if (next.includes("</head>")) {
+      next = next.replace("</head>", `${THERMAL_FLUSH_TOP_HTML}</head>`);
+    } else {
+      next = `${THERMAL_FLUSH_TOP_HTML}${next}`;
+    }
   }
-  return `${THERMAL_FLUSH_TOP_HTML}${html}`;
+  return injectThermalPageSize(next);
 }
