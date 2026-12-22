@@ -676,4 +676,20 @@ describe("product sell-by-amount configuration", () => {
     expect(amountBody.discount_percentage).toBe(10);
     expect(regularBody.manage_stock).toBe(true);
   });
+
+  it("includes an optional size on a single product payload", () => {
+    const form = {
+      ...EMPTY_PRODUCT_FORM,
+      product_code: "BATH-1",
+      product_name: "Bathrobe",
+      size_label: "Adult",
+      subcategory_id: "1",
+      unit_id: "1",
+      unit_price: "800",
+      vat_id: "1",
+    };
+
+    expect(buildProductBody(form, pieceUom).size_label).toBe("Adult");
+    expect(buildProductBody({ ...form, size_label: "" }, pieceUom).size_label).toBeUndefined();
+  });
 });

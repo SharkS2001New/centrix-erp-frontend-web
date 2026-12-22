@@ -150,8 +150,8 @@ describe("products navigation active state", () => {
       .find((section) => section.id === "products")
       .items.find((navItem) => navItem.href === "/product-sizes");
 
-    it("labels the product size management link Size & Style", () => {
-      expect(item.label).toBe("Size & Style");
+    it("labels the product size management link Add Product Sizes", () => {
+      expect(item.label).toBe("Add Product Sizes");
     });
 
     it("hides the link for Normal and IMEI catalogues", () => {
@@ -171,6 +171,7 @@ describe("products navigation active state", () => {
         }),
       ).toBe(true);
     });
+
   });
 
   describe("Backoffice till operations navigation", () => {

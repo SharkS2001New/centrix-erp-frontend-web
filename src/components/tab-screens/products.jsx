@@ -1585,6 +1585,14 @@ export function ProductsScreen({ mode = "catalogue" } = {}) {
                               )
                           : undefined
                       }
+                      onEditStyle={
+                        styleSizeCatalogue && !deletedMode
+                          ? (styleCode) =>
+                              router.push(
+                                `/products/styles/${encodeURIComponent(styleCode)}/edit`,
+                              )
+                          : undefined
+                      }
                       onRestore={deletedMode ? restoreProduct : undefined}
                       onDelete={openDeleteDialog}
                       onPriceSaved={deletedMode ? undefined : reloadAll}
@@ -1725,6 +1733,7 @@ function CategoryGroup({
   onView,
   onEdit,
   onAddSize,
+  onEditStyle,
   onRestore,
   onDelete,
   onPriceSaved,
@@ -1835,6 +1844,17 @@ function CategoryGroup({
                               ({sizes.length} sizes)
                             </span>
                           </button>
+                          {onEditStyle ? (
+                            <PermissionGate permission={P.catalogue.products.edit}>
+                              <ActionButton
+                                label={`Edit ${sizes[0].product_name}`}
+                                className="theme-subtext hover:bg-[var(--theme-hover)] hover:text-[var(--theme-text)]"
+                                onClick={() => onEditStyle(sizes[0].style_code)}
+                              >
+                                <PencilIcon />
+                              </ActionButton>
+                            </PermissionGate>
+                          ) : null}
                           {onAddSize ? (
                             <PermissionGate permission={P.catalogue.products.create}>
                               <button
@@ -1887,7 +1907,21 @@ function CategoryGroup({
                         false,
                         showProductImages,
                       )
-                    ) : col.id === "actions" ? null : col.id === "branch" ? (
+                    ) : col.id === "actions" ? (
+                      onEditStyle ? (
+                        <div className="flex items-center justify-center gap-1">
+                          <PermissionGate permission={P.catalogue.products.edit}>
+                            <ActionButton
+                              label={`Edit ${sizes[0].product_name}`}
+                              className="theme-subtext hover:bg-[var(--theme-hover)] hover:text-[var(--theme-text)]"
+                              onClick={() => onEditStyle(sizes[0].style_code)}
+                            >
+                              <PencilIcon />
+                            </ActionButton>
+                          </PermissionGate>
+                        </div>
+                      ) : null
+                    ) : col.id === "branch" ? (
                       commonProductLabel(sizes, (product) =>
                         product.branch_id ? product.branch_name || "—" : "Unassigned",
                       )

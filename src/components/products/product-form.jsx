@@ -26,6 +26,7 @@ import {
   stockHierarchyToForm,
 } from "@/components/products/product-inventory-fields";
 import { ProductImageField } from "@/components/products/product-image-field";
+import { OptionalSingleSizeFields } from "@/components/products/style-size-fields";
 import {
   parseImeiRows,
   parseReconciliationImeiRows,
@@ -46,20 +47,24 @@ import {
   activeProductBranches,
   canSelectProductCatalogScope,
 } from "@/lib/catalog-scope";
-import { isHotelCatalogueContext, productImagesEnabled } from "@/lib/catalog-mode";
+import { isHotelCatalogueContext, isStyleSizeCatalogue, productImagesEnabled } from "@/lib/catalog-mode";
 import {
   fetchBranchesCached,
   fetchCategoriesCached,
   fetchSubCategoriesCached,
   fetchSuppliersCached,
   fetchUomsCached,
+  fetchProductStyleOptionsCached,
   fetchVatsCached,
+  invalidateProductStyleOptionsCache,
 } from "@/lib/reference-data-cache";
 import { useTabAwareInitialLoad, useTabPaneActive } from "@/contexts/tab-pane-activity-context";
 
 export const EMPTY_PRODUCT_FORM = {
   product_code: "",
   product_name: "",
+  size_label: "",
+  style_code: "",
   subcategory_id: "",
   supplier_id: "",
   unit_id: "",
@@ -212,6 +217,8 @@ export function productToForm(product, retailPackage = null, uom = null) {
   return {
     product_name: product.product_name ?? "",
     product_code: product.product_code ?? "",
+    size_label: product.size_label ?? "",
+    style_code: product.style_code ?? "",
     subcategory_id: product.subcategory_id ? String(product.subcategory_id) : "",
     supplier_id: product.supplier_id ? String(product.supplier_id) : "",
     unit_id: product.unit_id ? String(product.unit_id) : "",
@@ -285,6 +292,9 @@ export function buildProductBody(form, uom = null, { allowDiscounts = true, open
   const body = {
     product_code: form.product_code.trim(),
     product_name: form.product_name.trim(),
+    ...(String(form.size_label ?? "").trim()
+      ? { size_label: String(form.size_label).trim() }
+      : {}),
     subcategory_id: Number(form.subcategory_id),
     unit_id: Number(form.unit_id),
     unit_price: unitPrice,
@@ -712,9 +722,11 @@ export const ProductFormFields = memo(function ProductFormFields({
   onImageUrlChange,
   onImageRemove,
 }) {
-  const { capabilities, user, isOrgWide, isOrgAdmin, hasPermission } = useAuth();
+  const { capabilities, organization, user, isOrgWide, isOrgAdmin, hasPermission } = useAuth();
   const { workspaceId } = useTabWorkspace();
   const hotelCatalogue = isHotelCatalogueContext(capabilities, workspaceId);
+  const styleSizeCatalogue = !hotelCatalogue && isStyleSizeCatalogue(capabilities, organization);
+  const [sizeOptions, setSizeOptions] = useState([]);
   const showProductImages = productImagesEnabled(capabilities, workspaceId);
   const salesSettings = mergeSalesSettings(capabilities?.module_settings);
   const retailPackageSellingEnabled = Boolean(salesSettings.enable_retail_package_selling);
@@ -786,6 +798,35 @@ export const ProductFormFields = memo(function ProductFormFields({
   const amountSalesAvailable = Boolean(
     selectedUom && (sellByAmountEnabled || form.sell_by_amount),
   );
+
+  useEffect(() => {
+    if (!styleSizeCatalogue) return undefined;
+    let cancelled = false;
+    fetchProductStyleOptionsCached(user?.organization_id)
+      .then((optionData) => {
+        if (cancelled) return;
+        const orgSizes = Array.isArray(optionData?.sizes) ? optionData.sizes : [];
+        const defaults = Array.isArray(optionData?.default_sizes) ? optionData.default_sizes : [];
+        setSizeOptions(orgSizes.length > 0 ? orgSizes : defaults);
+      })
+      .catch(() => {
+        if (!cancelled) setSizeOptions([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [styleSizeCatalogue, user?.organization_id]);
+
+  const persistCustomSize = useCallback(async (label) => {
+    const trimmed = String(label || "").trim();
+    if (!trimmed) return;
+    await apiRequest("/product-sizes", {
+      method: "POST",
+      body: { size_label: trimmed, is_active: true },
+    });
+    invalidateProductStyleOptionsCache(user?.organization_id);
+    setSizeOptions((current) => (current.includes(trimmed) ? current : [...current, trimmed]));
+  }, [user?.organization_id]);
 
   const suggestedUom = useMemo(() => {
     if (hotelCatalogue) {
@@ -900,6 +941,16 @@ export const ProductFormFields = memo(function ProductFormFields({
           placeholder="Mumias Sugar 2KG"
         />
       </Field>
+
+      {styleSizeCatalogue ? (
+        <OptionalSingleSizeFields
+          sizeLabel={form.size_label}
+          onChange={(value) => onChange("size_label", value)}
+          sizeOptions={sizeOptions}
+          onCustomSizeAdded={persistCustomSize}
+          locked={mode === "edit" && Boolean(String(form.style_code ?? "").trim() && String(form.size_label ?? "").trim())}
+        />
+      ) : null}
 
       {productAttributeDefinitions.length > 0 ? (
         <div className="md:col-span-2 xl:col-span-3 grid gap-3 border-t border-slate-100 pt-4">

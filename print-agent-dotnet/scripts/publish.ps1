@@ -21,7 +21,8 @@ $sourceFiles = @(
     (Join-Path $projectDir "Services\PrinterDiscovery.cs"),
     (Join-Path $projectDir "Services\HtmlPrintService.cs"),
     (Join-Path $projectDir "Services\PrintJobQueue.cs"),
-    (Join-Path $projectDir "Services\WkhtmlPdfRenderer.cs")
+    (Join-Path $projectDir "Services\WkhtmlPdfRenderer.cs"),
+    (Join-Path $projectDir "Services\BluetoothPrinterService.cs")
 )
 
 foreach ($sourceFile in $sourceFiles) {

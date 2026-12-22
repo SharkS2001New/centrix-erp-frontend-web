@@ -20,10 +20,17 @@ namespace Centrix.PrintAgent.Services
             new ConcurrentDictionary<string, SemaphoreSlim>(StringComparer.OrdinalIgnoreCase);
 
         private readonly PrinterDiscovery _printers;
+        private readonly BluetoothPrinterService _bluetooth;
 
         public HtmlPrintService(PrinterDiscovery printers)
+            : this(printers, new BluetoothPrinterService())
+        {
+        }
+
+        public HtmlPrintService(PrinterDiscovery printers, BluetoothPrinterService bluetooth)
         {
             _printers = printers;
+            _bluetooth = bluetooth ?? new BluetoothPrinterService();
         }
 
         public PrintResult PrintHtml(
@@ -33,7 +40,10 @@ namespace Centrix.PrintAgent.Services
             string documentId,
             string jobType)
         {
-            var targetPrinter = ResolvePrinter(printerName);
+            var bluetoothJob = ShouldPrintOverBluetooth(printerName);
+            var targetPrinter = bluetoothJob
+                ? BluetoothPrinterService.FormatPrinterName(_bluetooth.LoadSettings())
+                : ResolvePrinter(printerName);
             var lockKey = String.IsNullOrWhiteSpace(targetPrinter) ? "__default__" : targetPrinter;
             var printerLock = PrinterLocks.GetOrAdd(lockKey, key => new SemaphoreSlim(1, 1));
 
@@ -47,15 +57,27 @@ namespace Centrix.PrintAgent.Services
 
                 var htmlPath = Path.Combine(jobDir, "receipt.html");
                 var pdfPath = Path.Combine(jobDir, "receipt.pdf");
+                var pngPath = Path.Combine(jobDir, "receipt.png");
                 var thermal = WkhtmlPdfRenderer.IsThermalJob(jobType, html);
                 File.WriteAllText(htmlPath, html, new UTF8Encoding(false));
 
                 try
                 {
-                    var pageHeightMm = RenderPdf(html, htmlPath, pdfPath, jobDir, jobType);
-                    for (var copy = 0; copy < copies; copy++)
+                    if (bluetoothJob)
                     {
-                        PrintPdf(pdfPath, targetPrinter, pageHeightMm, thermal, html);
+                        RenderPng(htmlPath, pngPath, _bluetooth.LoadSettings().PrintableDots);
+                        for (var copy = 0; copy < copies; copy++)
+                        {
+                            _bluetooth.PrintPng(pngPath);
+                        }
+                    }
+                    else
+                    {
+                        var pageHeightMm = RenderPdf(html, htmlPath, pdfPath, jobDir, jobType);
+                        for (var copy = 0; copy < copies; copy++)
+                        {
+                            PrintPdf(pdfPath, targetPrinter, pageHeightMm, thermal, html);
+                        }
                     }
 
                     return new PrintResult(String.Format("{0}-{1}", documentId, stamp), targetPrinter);
@@ -64,6 +86,7 @@ namespace Centrix.PrintAgent.Services
                 {
                     TryDelete(htmlPath);
                     TryDelete(pdfPath);
+                    TryDelete(pngPath);
                     TryDeleteDirectory(jobDir);
                 }
             }
@@ -98,6 +121,69 @@ namespace Centrix.PrintAgent.Services
 
             var cleaned = new String(chars).Trim();
             return String.IsNullOrWhiteSpace(cleaned) ? "job" : cleaned;
+        }
+
+        private bool ShouldPrintOverBluetooth(string requested)
+        {
+            if (BluetoothPrinterService.IsBluetoothPrinterName(requested))
+            {
+                return true;
+            }
+
+            if (!String.IsNullOrWhiteSpace(requested))
+            {
+                return false;
+            }
+
+            var settings = _bluetooth.LoadSettings();
+            return !String.IsNullOrWhiteSpace(settings.Address);
+        }
+
+        public static string WkhtmlToImageExecutablePath()
+        {
+            return FindWkhtmlToImage();
+        }
+
+        private static void RenderPng(string htmlPath, string pngPath, int printableDots)
+        {
+            var exe = FindWkhtmlToImage();
+            if (exe == null)
+            {
+                throw new InvalidOperationException(
+                    "wkhtmltoimage is required for Bluetooth receipt printing. Re-run BUILD-AND-INSTALL.bat so wkhtmltopdf (which includes wkhtmltoimage) is installed.");
+            }
+
+            TryDelete(pngPath);
+            var width = printableDots > 0 ? printableDots : 576;
+            var args = new[]
+            {
+                "--disable-smart-width",
+                "--width", width.ToString(),
+                "--quality", "90",
+                htmlPath,
+                pngPath
+            };
+            var result = RunProcess(exe, args);
+            if (!File.Exists(pngPath))
+            {
+                var detail = String.IsNullOrWhiteSpace(result.StdErr)
+                    ? "exit code " + result.ExitCode
+                    : result.StdErr.Trim();
+                throw new InvalidOperationException("Could not render the receipt image for Bluetooth printing. " + detail);
+            }
+        }
+
+        private static string FindWkhtmlToImage()
+        {
+            var pdf = WkhtmlPdfRenderer.FindExecutable();
+            if (String.IsNullOrWhiteSpace(pdf))
+            {
+                return null;
+            }
+
+            var dir = Path.GetDirectoryName(pdf);
+            var candidate = Path.Combine(dir ?? "", "wkhtmltoimage.exe");
+            return File.Exists(candidate) ? candidate : null;
         }
 
         private string ResolvePrinter(string requested)

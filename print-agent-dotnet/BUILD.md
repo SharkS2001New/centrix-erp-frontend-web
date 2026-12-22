@@ -43,6 +43,8 @@ Run PowerShell as Administrator from the extracted folder:
 | Port / health fails | Check that `CentrixPrintAgent` is running in Windows Services, then open `http://127.0.0.1:9247/v1/health`. |
 | Agent runs but Centrix says offline | Hard-refresh Centrix. HTTPS pages need the agent's Private Network Access headers. |
 | Agent is online but printing fails | Confirm `print_ready` is true in `/v1/health`; `wkhtmltopdf_error`, renderer paths, and `printers` identify missing tools or printer access. For USB printers, set the service Log On account to the Windows account that can access the printer. |
+| Bluetooth printer not listed | Turn Bluetooth on, pair the printer in Windows, then use **Scan for devices** in Local printing. Classic Bluetooth (SPP) printers are supported. |
+| Bluetooth test print fails | Keep the printer on and paired. If the agent runs as a Windows service, set Log On to the till user who paired the printer, then restart the service. Receipt jobs also need `wkhtmltoimage.exe` next to wkhtmltopdf. |
 
 ## Uninstall
 

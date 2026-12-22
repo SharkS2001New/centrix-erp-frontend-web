@@ -172,3 +172,127 @@ export function StyleSizeFields({
     </div>
   );
 }
+
+/** Optional single size for Add/Edit single product. */
+export function OptionalSingleSizeFields({
+  sizeLabel = "",
+  onChange,
+  sizeOptions = null,
+  onCustomSizeAdded = null,
+  locked = false,
+  idPrefix = "single-product-size",
+}) {
+  const [customSize, setCustomSize] = useState("");
+  const [customSizeError, setCustomSizeError] = useState("");
+  const [addingCustom, setAddingCustom] = useState(false);
+  const chipOptions = useMemo(() => resolveStyleSizeChipOptions(sizeOptions), [sizeOptions]);
+  const selected = String(sizeLabel ?? "").trim();
+
+  function selectSize(size) {
+    if (locked) return;
+    const next = matchingStyleSizeLabel(size, chipOptions) ?? String(size ?? "").trim();
+    onChange?.(selected && matchingStyleSizeLabel(selected, [next]) ? "" : next);
+  }
+
+  async function addCustom() {
+    const label = String(customSize || "").trim();
+    if (!label || addingCustom || locked) return;
+    if (label.length > 40) {
+      setCustomSizeError("Size must be at most 40 characters.");
+      return;
+    }
+    const existingOption = matchingStyleSizeLabel(label, chipOptions);
+    const canonicalLabel = existingOption ?? label;
+    setAddingCustom(true);
+    setCustomSizeError("");
+    try {
+      if (!existingOption && typeof onCustomSizeAdded === "function") {
+        await onCustomSizeAdded(canonicalLabel);
+      }
+      onChange?.(canonicalLabel);
+      setCustomSize("");
+    } catch (error) {
+      setCustomSizeError(error instanceof Error ? error.message : "Could not add this size.");
+    } finally {
+      setAddingCustom(false);
+    }
+  }
+
+  return (
+    <div className="md:col-span-2 xl:col-span-3 space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+      <div>
+        <h3 className="text-sm font-semibold text-slate-900">Size (optional)</h3>
+        <p className="mt-1 text-xs text-slate-500">
+          Leave blank for a product without sizes. Choose one size to create this as a sized SKU.
+          You can add more sizes later from the product list.
+        </p>
+      </div>
+      {locked ? (
+        <p className="text-sm text-slate-700">
+          Size {selected || "—"}
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-2">
+            {chipOptions.map((size) => {
+              const active = matchingStyleSizeLabel(selected, [size]) != null;
+              return (
+                <button
+                  key={size}
+                  type="button"
+                  className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
+                    active
+                      ? "border-[#185FA5] bg-[#185FA5] text-white"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                  }`}
+                  onClick={() => selectSize(size)}
+                >
+                  {size}
+                </button>
+              );
+            })}
+            {selected && !matchingStyleSizeLabel(selected, chipOptions) ? (
+              <button
+                type="button"
+                className="rounded-lg border border-[#185FA5] bg-[#185FA5] px-3 py-1.5 text-sm font-medium text-white"
+                onClick={() => onChange?.("")}
+              >
+                {selected} ×
+              </button>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              id={`${idPrefix}-custom`}
+              className={`${inputClassName()} max-w-[10rem]`}
+              value={customSize}
+              maxLength={40}
+              onChange={(e) => {
+                setCustomSize(e.target.value);
+                setCustomSizeError("");
+              }}
+              placeholder="Custom size"
+              aria-label="Custom size"
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void addCustom();
+                }
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => void addCustom()}
+              disabled={addingCustom}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 disabled:opacity-50"
+            >
+              {addingCustom ? "Adding…" : "Use custom size"}
+            </button>
+          </div>
+          {customSizeError ? <p role="alert" className="text-xs text-red-700">{customSizeError}</p> : null}
+          <p className="text-xs text-slate-500">Selected: {selected || "none"}</p>
+        </>
+      )}
+    </div>
+  );
+}

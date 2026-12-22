@@ -23,9 +23,13 @@ import {
 import { applyLocalPrintProviderSelection } from "@/lib/print-dispatch";
 import {
   checkPrintAgentHealth,
+  forgetPrintAgentBluetoothDevice,
+  listPrintAgentBluetoothDevices,
   normalizePrintAgentConfig,
   printAgentHealthUrl,
   printViaAgent,
+  selectPrintAgentBluetoothDevice,
+  testPrintAgentBluetooth,
 } from "@/lib/print-agent";
 import {
   checkPrintAgentDotnetAvailable,
@@ -68,6 +72,11 @@ export function PrintAgentSettingsPanel({ compact = false }) {
   const [sourceAvailable, setSourceAvailable] = useState(true);
   const [downloadingDotnet, setDownloadingDotnet] = useState(false);
   const [downloadingSource, setDownloadingSource] = useState(false);
+  const [bluetoothDevices, setBluetoothDevices] = useState([]);
+  const [bluetoothBusy, setBluetoothBusy] = useState(false);
+  const [bluetoothPaperWidth, setBluetoothPaperWidth] = useState(80);
+  const [bluetoothPrintableDots, setBluetoothPrintableDots] = useState(576);
+  const [bluetoothError, setBluetoothError] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -117,7 +126,7 @@ export function PrintAgentSettingsPanel({ compact = false }) {
         setHealth(null);
         return null;
       }
-      const status = await checkPrintAgentHealth({ ...agentForm, enabled: true });
+      const status = await checkPrintAgentHealth({ ...agentForm, enabled: true }, { bypassCache: true });
       if (!status) {
         const result = {
           ok: false,
@@ -142,6 +151,14 @@ export function PrintAgentSettingsPanel({ compact = false }) {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [ready, provider, agentForm.printerName, refreshHealth]);
+
+  useEffect(() => {
+    if (!health?.ok) return undefined;
+    void refreshBluetoothDevices({ scan: false });
+    return undefined;
+    // Load paired Bluetooth printers once the agent is reachable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- health.ok gate
+  }, [health?.ok]);
 
   function selectProvider(next) {
     if (!canEdit) return;
@@ -204,7 +221,7 @@ export function PrintAgentSettingsPanel({ compact = false }) {
       if (result.printReady === false) {
         const missing = [
           !result.wkhtmltopdfAvailable && "wkhtmltopdf",
-          !result.sumatraAvailable && "SumatraPDF",
+          !result.bluetoothPrinter && !result.sumatraAvailable && "SumatraPDF",
           !result.printers?.length && "a printer visible to the agent account",
         ].filter(Boolean);
         notifyError(
@@ -252,7 +269,7 @@ export function PrintAgentSettingsPanel({ compact = false }) {
       } else if (status.ok && status.printReady === false) {
         const missing = [
           !status.wkhtmltopdfAvailable && "wkhtmltopdf",
-          !status.sumatraAvailable && "SumatraPDF",
+          !status.bluetoothPrinter && !status.sumatraAvailable && "SumatraPDF",
           !status.printers?.length && "a printer visible to the agent account",
         ].filter(Boolean);
         notifyError(`Agent is online but not ready to print: ${missing.join(", ")}.`);
@@ -305,6 +322,103 @@ export function PrintAgentSettingsPanel({ compact = false }) {
       notifyError(error instanceof Error ? error.message : "Test print failed.");
     } finally {
       setTestPrinting(false);
+    }
+  }
+
+  async function refreshBluetoothDevices({ scan = false } = {}) {
+    setBluetoothBusy(true);
+    setBluetoothError(null);
+    try {
+      const result = await listPrintAgentBluetoothDevices(
+        { ...agentForm, enabled: true },
+        { scan },
+      );
+      setBluetoothDevices(Array.isArray(result.devices) ? result.devices : []);
+      if (result.paper_width_mm) setBluetoothPaperWidth(Number(result.paper_width_mm) || 80);
+      if (result.printable_dots) setBluetoothPrintableDots(Number(result.printable_dots) || 576);
+      if (result.available === false) {
+        setBluetoothError("This PC has no Bluetooth radio, or Bluetooth is turned off.");
+      } else if (scan && (!result.devices || result.devices.length === 0)) {
+        setBluetoothError("No Bluetooth devices found. Turn the printer on, pair it in Windows if needed, then scan again.");
+      }
+    } catch (error) {
+      setBluetoothError(error instanceof Error ? error.message : "Could not list Bluetooth printers.");
+    } finally {
+      setBluetoothBusy(false);
+    }
+  }
+
+  async function persistBluetoothPaperSettings(paperWidthMm, printableDots) {
+    const address = health?.bluetoothAddress;
+    if (!canEdit || !address) return;
+    const selected = bluetoothDevices.find((device) => device.address === address);
+    try {
+      await selectPrintAgentBluetoothDevice(
+        {
+          address,
+          name: selected?.name || health?.bluetoothPrinter || address,
+          paperWidthMm,
+          printableDots,
+        },
+        { ...agentForm, enabled: true },
+      );
+    } catch (error) {
+      setBluetoothError(error instanceof Error ? error.message : "Could not save Bluetooth paper settings.");
+    }
+  }
+
+  async function handleSelectBluetooth(device) {
+    if (!canEdit) return;
+    setBluetoothBusy(true);
+    setBluetoothError(null);
+    try {
+      const result = await selectPrintAgentBluetoothDevice(
+        {
+          address: device.address,
+          name: device.name,
+          paperWidthMm: bluetoothPaperWidth,
+          printableDots: bluetoothPrintableDots,
+        },
+        { ...agentForm, enabled: true },
+      );
+      updateAgent("printerName", result.printer_name || device.printer_name || "");
+      notifySuccess(`Bluetooth printer selected: ${device.name}.`);
+      await refreshHealth();
+    } catch (error) {
+      setBluetoothError(error instanceof Error ? error.message : "Could not select Bluetooth printer.");
+    } finally {
+      setBluetoothBusy(false);
+    }
+  }
+
+  async function handleBluetoothTestPrint() {
+    setBluetoothBusy(true);
+    setBluetoothError(null);
+    try {
+      await testPrintAgentBluetooth({ ...agentForm, enabled: true });
+      notifySuccess("Bluetooth test page sent to the selected printer.");
+    } catch (error) {
+      setBluetoothError(error instanceof Error ? error.message : "Bluetooth test print failed.");
+    } finally {
+      setBluetoothBusy(false);
+    }
+  }
+
+  async function handleForgetBluetooth() {
+    if (!canEdit) return;
+    setBluetoothBusy(true);
+    setBluetoothError(null);
+    try {
+      await forgetPrintAgentBluetoothDevice({ ...agentForm, enabled: true });
+      if (String(agentForm.printerName || "").startsWith("Bluetooth: ")) {
+        updateAgent("printerName", "");
+      }
+      notifySuccess("Bluetooth printer forgotten. Windows printers will be used again.");
+      await refreshHealth();
+    } catch (error) {
+      setBluetoothError(error instanceof Error ? error.message : "Could not forget Bluetooth printer.");
+    } finally {
+      setBluetoothBusy(false);
     }
   }
 
@@ -474,13 +588,128 @@ export function PrintAgentSettingsPanel({ compact = false }) {
               ? "Receipts print on the preferred printer, then a second copy on the printer above. Choose a different printer from the till."
               : "Only the preferred printer is used. Tick the box if you need a duplicate copy."}
           </p>
+          <div className="rounded-lg border border-[var(--theme-border)] bg-white/50 px-4 py-3">
+            <p className="theme-heading text-sm font-medium">Bluetooth printer</p>
+            <p className="theme-subtext mt-1 text-xs">
+              Pair the receipt printer in Windows Bluetooth settings, then scan here. Classic Bluetooth
+              (SPP) printers are supported, same as the Centrix mobile app on Android. BLE-only printers
+              still need a Windows printer driver or the phone app.
+            </p>
+            <div className="mt-3 flex flex-wrap items-end gap-2">
+              <Field label="Paper width">
+                <select
+                  className={inputClassName()}
+                  value={bluetoothPaperWidth}
+                  disabled={!canEdit || bluetoothBusy}
+                  onChange={(e) => {
+                    const width = Number(e.target.value) || 80;
+                    const dots = width <= 58 ? 384 : 576;
+                    setBluetoothPaperWidth(width);
+                    setBluetoothPrintableDots(dots);
+                    void persistBluetoothPaperSettings(width, dots);
+                  }}
+                >
+                  <option value={58}>58 mm</option>
+                  <option value={80}>80 mm</option>
+                </select>
+              </Field>
+              <Field label="Printable width">
+                <select
+                  className={inputClassName()}
+                  value={bluetoothPrintableDots}
+                  disabled={!canEdit || bluetoothBusy}
+                  onChange={(e) => {
+                    const dots = Number(e.target.value) || 576;
+                    setBluetoothPrintableDots(dots);
+                    void persistBluetoothPaperSettings(bluetoothPaperWidth, dots);
+                  }}
+                >
+                  <option value={384}>384 dots (common 58 mm)</option>
+                  <option value={512}>512 dots</option>
+                  <option value={576}>576 dots (common 80 mm)</option>
+                </select>
+              </Field>
+              <button
+                type="button"
+                className="theme-btn-secondary rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
+                disabled={bluetoothBusy || !health?.ok}
+                onClick={() => void refreshBluetoothDevices({ scan: false })}
+              >
+                {bluetoothBusy ? "Working…" : "List paired"}
+              </button>
+              <button
+                type="button"
+                className="theme-btn-secondary rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
+                disabled={bluetoothBusy || !health?.ok}
+                onClick={() => void refreshBluetoothDevices({ scan: true })}
+              >
+                Scan for devices
+              </button>
+              <button
+                type="button"
+                className="theme-btn-secondary rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
+                disabled={bluetoothBusy || !health?.bluetoothPrinter}
+                onClick={() => void handleBluetoothTestPrint()}
+              >
+                Print test
+              </button>
+              <button
+                type="button"
+                className="theme-btn-secondary rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
+                disabled={!canEdit || bluetoothBusy || !health?.bluetoothPrinter}
+                onClick={() => void handleForgetBluetooth()}
+              >
+                Forget printer
+              </button>
+            </div>
+            {health?.bluetoothPrinter ? (
+              <p className="theme-subtext mt-2 text-xs">
+                Selected: <strong>{health.bluetoothPrinter}</strong>
+              </p>
+            ) : (
+              <p className="theme-subtext mt-2 text-xs">No Bluetooth printer selected on this PC.</p>
+            )}
+            {bluetoothError ? (
+              <p className="mt-2 text-xs text-amber-800">{bluetoothError}</p>
+            ) : null}
+            {bluetoothDevices.length ? (
+              <ul className="mt-3 space-y-2">
+                {bluetoothDevices.map((device) => {
+                  const selected = health?.bluetoothAddress === device.address;
+                  return (
+                    <li key={device.address}>
+                      <button
+                        type="button"
+                        disabled={!canEdit || bluetoothBusy}
+                        onClick={() => void handleSelectBluetooth(device)}
+                        className={`flex w-full items-center justify-between rounded-md border px-3 py-2 text-left text-sm ${
+                          selected
+                            ? "border-[var(--theme-accent)] bg-[var(--theme-surface-muted)]"
+                            : "border-[var(--theme-border)] bg-white"
+                        }`}
+                      >
+                        <span>
+                          <span className="theme-heading block font-medium">{device.name}</span>
+                          <span className="theme-subtext text-xs">
+                            {device.address}
+                            {device.paired ? " · paired" : " · not paired"}
+                          </span>
+                        </span>
+                        <span className="text-xs font-medium">{selected ? "Selected" : "Use"}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </div>
           {!health?.printers?.length ? (
             <p className="theme-subtext text-xs">
               Click <strong>Test connection</strong> or <strong>Check health</strong> after installing the
               Print Agent to load printers.
             </p>
           ) : null}
-          {health?.ok && health.sumatraAvailable === false ? (
+          {health?.ok && health.sumatraAvailable === false && !health.bluetoothPrinter ? (
             <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
               Print Agent is online but <strong>SumatraPDF is missing</strong>. Re-run{" "}
               <code className="text-[11px]">BUILD-AND-INSTALL.bat</code> as Administrator (it bundles Sumatra).
@@ -612,7 +841,7 @@ export function PrintAgentSettingsPanel({ compact = false }) {
                   <li>
                     Click <strong>Check health</strong> below on the till PC — the response should include{" "}
                     <code className="text-[11px]">&quot;sumatra_available&quot;: true</code> and{" "}
-                    <code className="text-[11px]">&quot;version&quot;: &quot;0.3.2&quot;</code> (or newer). Or open{" "}
+                    <code className="text-[11px]">&quot;version&quot;: &quot;0.5.0&quot;</code> (or newer). Or open{" "}
                     <ExternalDownloadLink href={printAgentHealthUrl(agentForm)}>
                       {printAgentHealthUrl(agentForm)}
                     </ExternalDownloadLink>{" "}

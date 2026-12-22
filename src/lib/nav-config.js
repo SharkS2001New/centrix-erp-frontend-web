@@ -160,7 +160,7 @@ const NAV_SECTION_DEFINITIONS = [
       },
       {
         href: "/product-sizes",
-        label: "Size & Style",
+        label: "Add Product Sizes",
         module: null,
         permission: P.catalogue.products.view,
         requireStyleSizeCatalogue: true,

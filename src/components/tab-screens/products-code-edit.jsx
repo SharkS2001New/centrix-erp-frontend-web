@@ -31,7 +31,7 @@ import { SubcategoryCreateModal } from "@/components/products/subcategory-create
 import { productsCatalogHref } from "@/lib/products-list-state";
 import { formDraftKey } from "@/stores/form-drafts";
 import { isFormValuesEqual, useFormDraft } from "@/hooks/use-form-draft";
-import { isHotelCatalogueContext, productImagesEnabled } from "@/lib/catalog-mode";
+import { isHotelCatalogueContext, isStyleSizeCatalogue, productImagesEnabled } from "@/lib/catalog-mode";
 import {
   isImportableImageUrl,
   resolveProductImageUrlForEditor,

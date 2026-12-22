@@ -333,7 +333,8 @@ export function ProductsNewScreen() {
       ) : null}
       {!hotelCatalogue && styleSizeCatalogue ? (
         <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
-          This form adds a single product without sizes. To add a product with sizes,{" "}
+          Size is optional on this form. Leave it blank for a product without sizes, or choose one size now.
+          To create several sizes at once,{" "}
           <Link href="/products/styles/new" className="font-semibold underline">
             create a style &amp; sizes
           </Link>

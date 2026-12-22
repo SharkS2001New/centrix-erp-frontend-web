@@ -23,6 +23,8 @@ The .NET Framework 4.8 agent supports **Windows 7 SP1 x64 and later**. Windows 7
 
 USB receipt printers: if health is OK but nothing prints, set the Windows service **Log On** to the Windows user who can see that printer, then restart the service.
 
+Bluetooth receipt printers: pair the printer in Windows, then in **Administration → Local printing** scan and select it. Classic Bluetooth (SPP) is used. The Windows service account must be allowed to use the PC Bluetooth radio.
+
 ## For developers
 
 Full step-by-step: **[BUILD.md](./BUILD.md)**
@@ -37,7 +39,11 @@ The source build uses the C# compiler included with .NET Framework; no .NET SDK 
 
 ## API
 
-- `GET /v1/health` — includes `async_print: true` when background queue is available
+- `GET /v1/health` — includes `async_print: true` when background queue is available, plus Bluetooth printer status
+- `GET /v1/bluetooth/devices` — paired devices; add `?scan=1` to inquire for nearby devices
+- `POST /v1/bluetooth/select` `{ "address", "name", "paper_width_mm" }`
+- `POST /v1/bluetooth/forget`
+- `POST /v1/bluetooth/test-print`
 - `POST /v1/print` with `{ "html", "copies", "printer", "document_id", "wait" }`
   - Default: queues the job and returns immediately (`queued: true`) so POS stays snappy
   - `"wait": true`: prints synchronously (used by Admin → Test print)

@@ -5,6 +5,7 @@ import { DEFAULT_STYLE_SIZE_OPTIONS } from "@/lib/catalog-mode";
 import { previewStyleSizeSkuCode } from "@/lib/style-size-code";
 import {
   matchingStyleSizeLabel,
+  OptionalSingleSizeFields,
   resolveStyleSizeChipOptions,
   StyleSizeFields,
 } from "@/components/products/style-size-fields";
@@ -86,5 +87,20 @@ describe("formatStyleSizeStock", () => {
     expect(formatStyleSizeStock(row, ["shop", "store"])).toBe(
       "Shop 20 pieces · Store 8 pieces",
     );
+  });
+});
+
+describe("OptionalSingleSizeFields", () => {
+  it("marks size as optional on the single product form", () => {
+    const html = renderToStaticMarkup(
+      createElement(OptionalSingleSizeFields, {
+        sizeLabel: "",
+        sizeOptions: ["Adult", "Kids"],
+      }),
+    );
+    expect(html).toContain("Size (optional)");
+    expect(html).toContain("Adult");
+    expect(html).toContain("Kids");
+    expect(html).toContain("Selected: none");
   });
 });

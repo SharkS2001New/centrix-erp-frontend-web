@@ -184,6 +184,12 @@ export async function checkPrintAgentHealth(
           ? body.print_ready
           : wkhtmltopdfAvailable && sumatraAvailable && printers.length > 0,
       runningAsService: Boolean(body.running_as_service),
+      bluetoothAvailable: Boolean(body.bluetooth_available),
+      bluetoothPrinter: body.bluetooth_printer ?? null,
+      bluetoothAddress: body.bluetooth_address ?? null,
+      bluetoothPaperWidthMm: Number(body.bluetooth_paper_width_mm) || 80,
+      bluetoothPrintableDots: Number(body.bluetooth_printable_dots) || 576,
+      wkhtmltoimageAvailable: Boolean(body.wkhtmltoimage_available),
       raw: body,
     };
     if (result.ok) {
@@ -253,4 +259,49 @@ export async function printViaAgent({
 
 export function isPrintAgentEnabled() {
   return getPrintAgentConfig().enabled;
+}
+
+export async function listPrintAgentBluetoothDevices(
+  config = getPrintAgentConfig(),
+  { scan = false } = {},
+) {
+  const path = scan ? "/v1/bluetooth/devices?scan=1" : "/v1/bluetooth/devices";
+  return agentFetch({ ...config, enabled: true }, path, {
+    method: "GET",
+    timeoutMs: scan ? 25000 : 8000,
+  });
+}
+
+export async function selectPrintAgentBluetoothDevice(
+  { address, name, paperWidthMm = 80, printableDots = 0 },
+  config = getPrintAgentConfig(),
+) {
+  const result = await agentFetch({ ...config, enabled: true }, "/v1/bluetooth/select", {
+    method: "POST",
+    body: JSON.stringify({
+      address,
+      name,
+      paper_width_mm: Number(paperWidthMm) || 80,
+      printable_dots: Number(printableDots) || 0,
+    }),
+  });
+  invalidatePrintAgentHealth(config);
+  return result;
+}
+
+export async function forgetPrintAgentBluetoothDevice(config = getPrintAgentConfig()) {
+  const result = await agentFetch({ ...config, enabled: true }, "/v1/bluetooth/forget", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+  invalidatePrintAgentHealth(config);
+  return result;
+}
+
+export async function testPrintAgentBluetooth(config = getPrintAgentConfig()) {
+  return agentFetch({ ...config, enabled: true }, "/v1/bluetooth/test-print", {
+    method: "POST",
+    timeoutMs: PRINT_WAIT_TIMEOUT_MS,
+    body: JSON.stringify({}),
+  });
 }

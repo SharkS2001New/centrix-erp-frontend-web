@@ -15,7 +15,7 @@ namespace Centrix.PrintAgent
     {
         private const string DefaultHost = "127.0.0.1";
         private const int DefaultPort = 9247;
-        private const string Version = "0.4.1";
+        private const string Version = "0.5.0";
 
         private static void Main(string[] args)
         {
@@ -67,7 +67,7 @@ namespace Centrix.PrintAgent
                 port = 9247;
             }
 
-            _host = new PrintAgentHost(hostName, port, "0.4.0");
+            _host = new PrintAgentHost(hostName, port, "0.5.0");
             _host.Start();
         }
 
@@ -87,6 +87,7 @@ namespace Centrix.PrintAgent
         private readonly int _port;
         private readonly string _version;
         private readonly PrinterDiscovery _printers;
+        private readonly BluetoothPrinterService _bluetooth;
         private readonly HtmlPrintService _printer;
         private readonly PrintJobQueue _queue;
         private HttpListener _listener;
@@ -98,7 +99,8 @@ namespace Centrix.PrintAgent
             _port = port;
             _version = version;
             _printers = new PrinterDiscovery();
-            _printer = new HtmlPrintService(_printers);
+            _bluetooth = new BluetoothPrinterService();
+            _printer = new HtmlPrintService(_printers, _bluetooth);
             _queue = new PrintJobQueue(_printer);
         }
 
@@ -197,7 +199,14 @@ namespace Centrix.PrintAgent
                     {
                         { "service", "Centrix Print Agent" },
                         { "version", _version },
-                        { "endpoints", new[] { "GET /v1/health", "POST /v1/print" } }
+                        { "endpoints", new[] {
+                            "GET /v1/health",
+                            "POST /v1/print",
+                            "GET /v1/bluetooth/devices",
+                            "POST /v1/bluetooth/select",
+                            "POST /v1/bluetooth/forget",
+                            "POST /v1/bluetooth/test-print"
+                        } }
                     });
                     return;
                 }
@@ -206,6 +215,35 @@ namespace Centrix.PrintAgent
                     && String.Equals(path, "/v1/print", StringComparison.OrdinalIgnoreCase))
                 {
                     HandlePrintRequest(context);
+                    return;
+                }
+
+                if (String.Equals(context.Request.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase)
+                    && String.Equals(path, "/v1/bluetooth/devices", StringComparison.OrdinalIgnoreCase))
+                {
+                    HandleBluetoothList(context);
+                    return;
+                }
+
+                if (String.Equals(context.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase)
+                    && String.Equals(path, "/v1/bluetooth/select", StringComparison.OrdinalIgnoreCase))
+                {
+                    HandleBluetoothSelect(context);
+                    return;
+                }
+
+                if (String.Equals(context.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase)
+                    && String.Equals(path, "/v1/bluetooth/forget", StringComparison.OrdinalIgnoreCase))
+                {
+                    _bluetooth.Forget();
+                    WriteJson(context, 200, new Dictionary<string, object> { { "ok", true } });
+                    return;
+                }
+
+                if (String.Equals(context.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase)
+                    && String.Equals(path, "/v1/bluetooth/test-print", StringComparison.OrdinalIgnoreCase))
+                {
+                    HandleBluetoothTestPrint(context);
                     return;
                 }
 
@@ -234,11 +272,23 @@ namespace Centrix.PrintAgent
 
         private Dictionary<string, object> BuildHealthResponse()
         {
-            var printers = _printers.ListPrinters();
+            var printers = new List<string>(_printers.ListPrinters());
+            var bluetoothSettings = _bluetooth.LoadSettings();
+            var bluetoothPrinter = BluetoothPrinterService.FormatPrinterName(bluetoothSettings);
+            if (!String.IsNullOrWhiteSpace(bluetoothPrinter) && !printers.Contains(bluetoothPrinter))
+            {
+                printers.Insert(0, bluetoothPrinter);
+            }
+
             var wkhtmltopdfPath = WkhtmlPdfRenderer.FindExecutable();
             var wkhtmltopdfProbeError = WkhtmlPdfRenderer.ProbeError();
+            var wkhtmltoimagePath = HtmlPrintService.WkhtmlToImageExecutablePath();
             var sumatraPath = HtmlPrintService.SumatraExecutablePath();
-            var defaultPrinter = _printers.DefaultPrinter();
+            var defaultPrinter = !String.IsNullOrWhiteSpace(bluetoothPrinter)
+                ? bluetoothPrinter
+                : _printers.DefaultPrinter();
+            var windowsReady = wkhtmltopdfProbeError == null && sumatraPath != null && _printers.ListPrinters().Count > 0;
+            var bluetoothReady = wkhtmltoimagePath != null && !String.IsNullOrWhiteSpace(bluetoothSettings.Address);
             return new Dictionary<string, object>
             {
                 { "ok", true },
@@ -249,13 +299,122 @@ namespace Centrix.PrintAgent
                 { "wkhtmltopdf_available", wkhtmltopdfProbeError == null },
                 { "wkhtmltopdf_path", wkhtmltopdfPath },
                 { "wkhtmltopdf_error", wkhtmltopdfProbeError },
+                { "wkhtmltoimage_available", wkhtmltoimagePath != null },
+                { "wkhtmltoimage_path", wkhtmltoimagePath },
                 { "sumatra_available", sumatraPath != null },
                 { "sumatra_path", sumatraPath },
                 { "default_printer", defaultPrinter },
                 { "printer_count", printers.Count },
-                { "print_ready", wkhtmltopdfProbeError == null && sumatraPath != null && printers.Count > 0 },
-                { "printers", printers }
+                { "print_ready", windowsReady || bluetoothReady },
+                { "printers", printers },
+                { "bluetooth_available", _bluetooth.IsAvailable() },
+                { "bluetooth_printer", bluetoothPrinter },
+                { "bluetooth_address", bluetoothSettings.Address },
+                { "bluetooth_paper_width_mm", bluetoothSettings.PaperWidthMm },
+                { "bluetooth_printable_dots", bluetoothSettings.PrintableDots }
             };
+        }
+
+        private void HandleBluetoothList(HttpListenerContext context)
+        {
+            var scan = String.Equals(context.Request.QueryString["scan"], "1", StringComparison.OrdinalIgnoreCase)
+                || String.Equals(context.Request.QueryString["scan"], "true", StringComparison.OrdinalIgnoreCase);
+            try
+            {
+                var devices = _bluetooth.ListDevices(scan);
+                var payload = new List<Dictionary<string, object>>();
+                foreach (var device in devices)
+                {
+                    payload.Add(new Dictionary<string, object>
+                    {
+                        { "address", device.Address },
+                        { "name", device.Name },
+                        { "paired", device.Paired },
+                        { "connected", device.Connected },
+                        { "printer_name", device.PrinterName }
+                    });
+                }
+
+                var settings = _bluetooth.LoadSettings();
+                WriteJson(context, 200, new Dictionary<string, object>
+                {
+                    { "ok", true },
+                    { "available", _bluetooth.IsAvailable() },
+                    { "devices", payload },
+                    { "selected_address", settings.Address },
+                    { "selected_name", settings.Name },
+                    { "paper_width_mm", settings.PaperWidthMm },
+                    { "printable_dots", settings.PrintableDots }
+                });
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context, 500, new Dictionary<string, object>
+                {
+                    { "ok", false },
+                    { "message", ex.Message }
+                });
+            }
+        }
+
+        private Dictionary<string, object> ReadJsonBody(HttpListenerContext context)
+        {
+            var serializer = new JavaScriptSerializer { MaxJsonLength = 52428800 };
+            using (var reader = new StreamReader(context.Request.InputStream, context.Request.ContentEncoding))
+            {
+                return serializer.Deserialize<Dictionary<string, object>>(reader.ReadToEnd());
+            }
+        }
+
+        private void HandleBluetoothSelect(HttpListenerContext context)
+        {
+            var request = ReadJsonBody(context) ?? new Dictionary<string, object>();
+            try
+            {
+                var settings = _bluetooth.SaveSettings(
+                    GetString(request, "address"),
+                    GetString(request, "name"),
+                    GetInt(request, "paper_width_mm", 80),
+                    GetInt(request, "printable_dots", 0));
+                WriteJson(context, 200, new Dictionary<string, object>
+                {
+                    { "ok", true },
+                    { "printer_name", BluetoothPrinterService.FormatPrinterName(settings) },
+                    { "address", settings.Address },
+                    { "name", settings.Name },
+                    { "paper_width_mm", settings.PaperWidthMm },
+                    { "printable_dots", settings.PrintableDots }
+                });
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context, 400, new Dictionary<string, object>
+                {
+                    { "ok", false },
+                    { "message", ex.Message }
+                });
+            }
+        }
+
+        private void HandleBluetoothTestPrint(HttpListenerContext context)
+        {
+            try
+            {
+                _bluetooth.PrintTestPage();
+                WriteJson(context, 200, new Dictionary<string, object>
+                {
+                    { "ok", true },
+                    { "message", "Bluetooth test page sent." }
+                });
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context, 500, new Dictionary<string, object>
+                {
+                    { "ok", false },
+                    { "message", ex.Message }
+                });
+            }
         }
 
         private void HandlePrintRequest(HttpListenerContext context)

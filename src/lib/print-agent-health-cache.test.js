@@ -64,4 +64,39 @@ describe("print agent health cache", () => {
       printers: [],
     });
   });
+
+  it("maps a selected Bluetooth printer from health", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        text: async () =>
+          JSON.stringify({
+            ok: true,
+            wkhtmltopdf_available: true,
+            sumatra_available: false,
+            printer_count: 1,
+            print_ready: true,
+            printers: ["Bluetooth: XP-58 (00:11:22:33:44:55)"],
+            bluetooth_available: true,
+            bluetooth_printer: "Bluetooth: XP-58 (00:11:22:33:44:55)",
+            bluetooth_address: "00:11:22:33:44:55",
+            bluetooth_paper_width_mm: 58,
+            bluetooth_printable_dots: 384,
+            wkhtmltoimage_available: true,
+          }),
+      })),
+    );
+
+    const health = await checkPrintAgentHealth(config, { bypassCache: true });
+    expect(health).toMatchObject({
+      printReady: true,
+      bluetoothAvailable: true,
+      bluetoothPrinter: "Bluetooth: XP-58 (00:11:22:33:44:55)",
+      bluetoothAddress: "00:11:22:33:44:55",
+      bluetoothPaperWidthMm: 58,
+      bluetoothPrintableDots: 384,
+      wkhtmltoimageAvailable: true,
+    });
+  });
 });
