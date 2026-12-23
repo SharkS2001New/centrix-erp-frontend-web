@@ -451,11 +451,15 @@ export function ServiceLaborersScreen({
             methods,
             defaultPaymentMethodId,
             categories: Array.isArray(response?.data) ? response.data : [],
+            casualCategory: response?.casual_payment_category || null,
           };
         }));
-        const categories = branchPaymentMethods[0]?.categories || [];
+        const casualCategory = branchPaymentMethods
+          .map((branch) => branch.casualCategory)
+          .find((category) => Number(category?.id || 0) > 0);
+        const categories = casualCategory ? [casualCategory] : [];
         if (!categories.length) {
-          throw new Error("Configure an expense category first.");
+          throw new Error("Casual payments category is not available.");
         }
         const commonMethods = branchPaymentMethods[0].methods.flatMap((method) => {
           const key = String(method.method_name || method.method_code || "").trim().toLowerCase();
@@ -495,7 +499,8 @@ export function ServiceLaborersScreen({
         const response = await apiRequest("/mobile/expense-options", {
           searchParams: { branch_id: branchId },
         });
-        const categories = Array.isArray(response?.data) ? response.data : [];
+        const casualCategory = response?.casual_payment_category || null;
+        const categories = casualCategory ? [casualCategory] : [];
         const methods = Array.isArray(response?.payment_methods)
           ? response.payment_methods.filter((method) => {
               const code = String(method.method_code || "").toUpperCase();
@@ -521,7 +526,7 @@ export function ServiceLaborersScreen({
           defaultPaymentMethodMode: "branch",
         };
         if (!categories.length || !methods.length) {
-          throw new Error("Configure an expense category and payment method first.");
+          throw new Error("Configure Casual payments and a payment method first.");
         }
         setExpenseOptions(options);
       }
@@ -1548,16 +1553,11 @@ export function ServiceLaborersScreen({
               </div>
             )}
             <Field label="Expense category">
-              <select
+              <input
                 className={inputClass}
-                value={payoutForm.expenseGroupId}
-                onChange={(event) => setPayoutForm((current) => ({ ...current, expenseGroupId: event.target.value }))}
-                required
-              >
-                {expenseOptions.categories.map((category) => (
-                  <option key={category.id} value={category.id}>{category.group_name || category.name}</option>
-                ))}
-              </select>
+                value={expenseOptions.categories[0]?.group_name || expenseOptions.categories[0]?.name || "Casual payments"}
+                readOnly
+              />
             </Field>
             {payoutMode === "weekly" && paymentScope === "organization" ? (
               <>

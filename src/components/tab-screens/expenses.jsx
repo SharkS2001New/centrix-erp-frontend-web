@@ -983,14 +983,18 @@ export function ExpensesScreen() {
               {groups.map((group) => (
                 <li key={group.id} className="flex items-center justify-between gap-3 py-2">
                   <span className="min-w-0 truncate text-sm text-slate-700">{group.group_name}</span>
-                  <button
-                    type="button"
-                    onClick={() => void archiveGroup(group)}
-                    disabled={groupDeletingId !== null || groupSaving}
-                    className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-                  >
-                    {groupDeletingId === group.id ? "Archiving…" : "Archive"}
-                  </button>
+                  {String(group.group_name || "").trim().toLowerCase() === "casual payments" ? (
+                    <span className="shrink-0 text-xs text-slate-500">Used for casual payouts</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void archiveGroup(group)}
+                      disabled={groupDeletingId !== null || groupSaving}
+                      className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {groupDeletingId === group.id ? "Archiving…" : "Archive"}
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
