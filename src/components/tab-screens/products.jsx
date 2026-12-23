@@ -250,19 +250,21 @@ function enrichProduct(
   const managesStock = product.manage_stock !== false && product.manage_stock !== 0;
   const shop = managesStock
     ? Number(
-        product.branch_stock?.shop_quantity ??
+        product.branch_stock?.shop_available ??
+          product.stock_available_shop ??
+          product.branch_stock?.shop_quantity ??
           product.stock_on_hand_shop ??
           product.stock_in_shop ??
-          product.stock_available_shop ??
           0,
       )
     : null;
   const store = managesStock
     ? Number(
-        product.branch_stock?.store_quantity ??
+        product.branch_stock?.store_available ??
+          product.stock_available_store ??
+          product.branch_stock?.store_quantity ??
           product.stock_on_hand_store ??
           product.stock_in_store ??
-          product.stock_available_store ??
           0,
       )
     : null;

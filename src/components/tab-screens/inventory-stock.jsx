@@ -17,6 +17,7 @@ import {
   PaginationBar,
   SearchInput,
   SECONDARY_BTN_CLASS,
+  StatCard,
 } from "@/components/catalog/catalog-shared";
 import { PosSearchableSelect } from "@/components/sales/pos-searchable-select";
 import { defaultProductBranchId } from "@/lib/catalog-scope";
@@ -929,6 +930,12 @@ export function InventoryStockScreen() {
 
   const totals = costTotals;
   const stockAmountLabels = { shop: stockLabels.shop, store: stockLabels.store };
+  const showBothStockLocations = availableLocationSet.has("shop") && availableLocationSet.has("store");
+  const visibleStockAmount = (shop, store) => {
+    if (showBothStockLocations) return (Number(shop) || 0) + (Number(store) || 0);
+    if (availableLocationSet.has("store") && !availableLocationSet.has("shop")) return Number(store) || 0;
+    return Number(shop) || 0;
+  };
 
   return (
     <InventoryPageShell
@@ -1055,40 +1062,44 @@ export function InventoryStockScreen() {
 
       {!tableLoading && pageSlice.length > 0 ? (
         <>
-          {canViewCostPrice && canViewStockValuation ? (
-            <p className="mb-1 text-xs text-slate-500">
-              Total purchasing cost of goods{listLoading ? " · updating…" : ""}
-              {availableLocations.length > 1 ? " — " : ": "}
-              {formatStockAmountSummary(
-                { shop: totals.shopCost, store: totals.storeCost },
-                availableLocations,
-                formatInventoryKes,
-                stockAmountLabels,
-              )}
-            </p>
-          ) : null}
           {canViewStockValuation ? (
-            <p className="mb-2 text-xs text-slate-500">
-              Total selling price of goods{listLoading ? " · updating…" : ""}
-              {availableLocations.length > 1 ? " — " : ": "}
-              {formatStockAmountSummary(
-                { shop: totals.shop, store: totals.store },
-                availableLocations,
-                formatInventoryKes,
-                stockAmountLabels,
-              )}
-            </p>
+            <div className="mb-3 grid gap-3 sm:grid-cols-2">
+              {canViewCostPrice ? (
+                <StatCard
+                  label="Total purchasing cost of goods"
+                  value={formatInventoryKes(visibleStockAmount(totals.shopCost, totals.storeCost))}
+                  hint={
+                    showBothStockLocations
+                      ? formatStockAmountSummary(
+                          { shop: totals.shopCost, store: totals.storeCost },
+                          availableLocations,
+                          formatInventoryKes,
+                          stockAmountLabels,
+                        )
+                      : listLoading
+                        ? "Updating…"
+                        : "Cost price"
+                  }
+                />
+              ) : null}
+              <StatCard
+                label="Total selling price of goods"
+                value={formatInventoryKes(visibleStockAmount(totals.shop, totals.store))}
+                hint={
+                  showBothStockLocations
+                    ? formatStockAmountSummary(
+                        { shop: totals.shop, store: totals.store },
+                        availableLocations,
+                        formatInventoryKes,
+                        stockAmountLabels,
+                      )
+                    : listLoading
+                      ? "Updating…"
+                      : "Unit price"
+                }
+              />
+            </div>
           ) : null}
-          <p className="mb-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700">
-            Total stocks (filtered · base units):{" "}
-            {formatStockQuantitySummary(
-              { shop: totals.stockShop, store: totals.stockStore },
-              availableLocations,
-              formatQty,
-              stockAmountLabels,
-            )}
-            .
-          </p>
           {repStockEnabled ? (
             <p className="mb-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
               Of total stocks, allocated to reps:{" "}

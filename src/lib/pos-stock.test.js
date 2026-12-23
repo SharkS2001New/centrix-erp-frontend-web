@@ -133,6 +133,119 @@ describe("pos-stock basic availability", () => {
     expect(check.ok).toBe(true);
   });
 
+  it("uses on-hand, not rewritten sales stock_in, when checking cart qty", () => {
+    const rewritten = {
+      product_code: "P1",
+      sell_on_retail: true,
+      stock_in_shop: 7,
+      stock_in_store: 7,
+      stock_on_hand_shop: 10,
+      stock_on_hand_store: 10,
+      stock_available_shop: 7,
+      stock_available_store: 7,
+      branch_stock: {
+        shop_quantity: 10,
+        store_quantity: 10,
+        shop_available: 7,
+        store_available: 7,
+      },
+    };
+    const splitConfig = {
+      allowShop: false,
+      allowStore: false,
+      perLineStockRouting: true,
+      retailShopWholesaleStoreStock: true,
+    };
+    const retail = posStockAvailability({
+      product: rewritten,
+      baseQty: 7,
+      cartLines: [{ product_code: "P1", quantity: 3, on_wholesale_retail: 1 }],
+      sellFromShop: true,
+      posSalesConfig: splitConfig,
+      allowNegativeStock: false,
+      stockAsRetail: true,
+    });
+    expect(retail.location).toBe("shop");
+    expect(retail.ok).toBe(true);
+    expect(retail.available).toBe(7);
+
+    const oversell = posStockAvailability({
+      product: rewritten,
+      baseQty: 8,
+      cartLines: [{ product_code: "P1", quantity: 3, on_wholesale_retail: 1 }],
+      sellFromShop: true,
+      posSalesConfig: splitConfig,
+      allowNegativeStock: false,
+      stockAsRetail: true,
+    });
+    expect(oversell.ok).toBe(false);
+    expect(oversell.available).toBe(7);
+
+    const wholesale = posStockAvailability({
+      product: rewritten,
+      baseQty: 7,
+      cartLines: [],
+      sellFromShop: false,
+      posSalesConfig: splitConfig,
+      allowNegativeStock: false,
+      stockAsRetail: false,
+    });
+    expect(wholesale.location).toBe("store");
+    expect(wholesale.ok).toBe(true);
+    expect(wholesale.available).toBe(7);
+  });
+
+  it("checks wholesale against store sellable qty and retail against shop sellable qty", () => {
+    const product = {
+      product_code: "P2",
+      sell_on_retail: true,
+      stock_on_hand_shop: 10,
+      stock_on_hand_store: 10,
+      stock_available_shop: 10,
+      stock_available_store: 10,
+      stock_in_shop: 10,
+      stock_in_store: 10,
+    };
+    const splitConfig = {
+      allowShop: false,
+      allowStore: false,
+      perLineStockRouting: true,
+    };
+    expect(
+      posStockAvailability({
+        product,
+        baseQty: 10,
+        cartLines: [],
+        sellFromShop: true,
+        posSalesConfig: splitConfig,
+        allowNegativeStock: false,
+        stockAsRetail: true,
+      }).ok,
+    ).toBe(true);
+    expect(
+      posStockAvailability({
+        product,
+        baseQty: 10,
+        cartLines: [],
+        sellFromShop: false,
+        posSalesConfig: splitConfig,
+        allowNegativeStock: false,
+        stockAsRetail: false,
+      }).ok,
+    ).toBe(true);
+    expect(
+      posStockAvailability({
+        product: { ...product, stock_available_store: 0, stock_in_store: 0 },
+        baseQty: 1,
+        cartLines: [],
+        sellFromShop: false,
+        posSalesConfig: splitConfig,
+        allowNegativeStock: false,
+        stockAsRetail: false,
+      }).location,
+    ).toBe("store");
+  });
+
   it("routes amount-only products as retail lines for configured shop stock", () => {
     expect(
       saleLineStockAsRetail(

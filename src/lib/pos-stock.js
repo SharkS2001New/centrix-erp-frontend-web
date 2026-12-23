@@ -163,17 +163,30 @@ export function posStockLocationLabel(location, posSalesConfig) {
 
 export function productStockAtLocation(product, location) {
   const availableKey = location === "store" ? "stock_available_store" : "stock_available_shop";
-  const onHandKey = location === "store" ? "stock_in_store" : "stock_in_shop";
+  const branchAvailableKey = location === "store" ? "store_available" : "shop_available";
   if (product?.[availableKey] != null) {
     return Number(product[availableKey]);
   }
-  return Number(product?.[onHandKey] ?? 0);
+  if (product?.branch_stock?.[branchAvailableKey] != null) {
+    return Number(product.branch_stock[branchAvailableKey]);
+  }
+  return productPhysicalStockAtLocation(product, location);
 }
 
 /** Physical on-hand qty (ignores cart reservations). Use for POS cart validation. */
 export function productPhysicalStockAtLocation(product, location) {
-  const onHandKey = location === "store" ? "stock_in_store" : "stock_in_shop";
-  return Number(product?.[onHandKey] ?? 0);
+  const dedicatedOnHandKey = location === "store" ? "stock_on_hand_store" : "stock_on_hand_shop";
+  const branchOnHandKey = location === "store" ? "store_quantity" : "shop_quantity";
+  const rewrittenKey = location === "store" ? "stock_in_store" : "stock_in_shop";
+  if (product?.[dedicatedOnHandKey] != null) {
+    return Number(product[dedicatedOnHandKey]);
+  }
+  if (product?.branch_stock?.[branchOnHandKey] != null) {
+    return Number(product.branch_stock[branchOnHandKey]);
+  }
+  // sales_stock payloads copy sellable qty into stock_in_*; only use that when
+  // dedicated on-hand fields are absent.
+  return Number(product?.[rewrittenKey] ?? 0);
 }
 
 function salesRepBalanceFor(product, location, balances) {

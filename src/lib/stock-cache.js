@@ -74,7 +74,7 @@ export function stockRowToProductFields(stock, product = null) {
     productAvailable: numOrNull(product?.stock_available_shop),
     productReserved: numOrNull(product?.stock_reserved_shop),
     productOnHand: numOrNull(
-      product?.stock_on_hand_shop ?? product?.stock_in_shop,
+      product?.stock_on_hand_shop ?? product?.branch_stock?.shop_quantity ?? product?.stock_in_shop,
     ),
   });
   const availableStore = resolveAvailableQty({
@@ -84,7 +84,7 @@ export function stockRowToProductFields(stock, product = null) {
     productAvailable: numOrNull(product?.stock_available_store),
     productReserved: numOrNull(product?.stock_reserved_store),
     productOnHand: numOrNull(
-      product?.stock_on_hand_store ?? product?.stock_in_store,
+      product?.stock_on_hand_store ?? product?.branch_stock?.store_quantity ?? product?.stock_in_store,
     ),
   });
   const reservedShop = Math.max(0, shop - availableShop);
