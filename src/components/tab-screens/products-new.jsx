@@ -36,6 +36,7 @@ import {
   productImagesEnabled,
 } from "@/lib/catalog-mode";
 import { defaultProductBranchId } from "@/lib/catalog-scope";
+import { isReceiveBatchTrackingEnabled } from "@/lib/inventory-settings";
 import { isImportableImageUrl } from "@/components/products/product-image-field";
 
 export function ProductsNewScreen() {
@@ -274,6 +275,7 @@ export function ProductsNewScreen() {
           Boolean(isOrgAdmin) ||
           Boolean(user?.is_super_admin) ||
           hasPermission("catalogue.cost_price.view"),
+        batchTrackingEnabled: isReceiveBatchTrackingEnabled(capabilities),
       });
       const res = await apiRequest("/products", { method: "POST", body });
       const saved = res.data ?? res;

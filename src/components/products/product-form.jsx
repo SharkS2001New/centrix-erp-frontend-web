@@ -42,7 +42,7 @@ import { useTabWorkspace } from "@/contexts/tab-workspace-context";
 import { isProductShelfLocationEnabled } from "@/lib/distribution-settings";
 import { isLoadTonnageEnabled } from "@/lib/loading-sheet-print-settings";
 import { P } from "@/lib/permission-codes";
-import { availableStockLocations } from "@/lib/inventory-settings";
+import { availableStockLocations, isReceiveBatchTrackingEnabled } from "@/lib/inventory-settings";
 import {
   activeProductBranches,
   canSelectProductCatalogScope,
@@ -95,8 +95,11 @@ export const EMPTY_PRODUCT_FORM = {
   extra_attributes: {},
   manage_stock: false,
   track_imei: false,
+  track_batch_expiry: true,
   opening_shop_imeis: "",
   opening_store_imeis: "",
+  opening_batch_no: "",
+  opening_expiry_date: "",
   sell_on_bar: true,
   sell_on_hotel: true,
   retail_package_id: "",
@@ -274,6 +277,12 @@ export function productToForm(product, retailPackage = null, uom = null) {
         ? { ...product.extra_attributes }
         : {},
     track_imei: product.track_imei === true || product.track_imei === 1,
+    track_batch_expiry:
+      product.track_batch_expiry !== false &&
+      product.track_batch_expiry !== 0 &&
+      product.track_batch_expiry !== "0",
+    opening_batch_no: "",
+    opening_expiry_date: "",
     manage_stock:
       product.manage_stock == null
         ? !sellByAmount
@@ -288,7 +297,7 @@ export function productToForm(product, retailPackage = null, uom = null) {
   };
 }
 
-export function buildProductBody(form, uom = null, { allowDiscounts = true, openingStockBranchId = null, includeShelfLocation = false, hotelCatalogue = false, intermediaryPriceEnabled = false, includeExtraAttributes = true, includeCostPrice = true } = {}) {
+export function buildProductBody(form, uom = null, { allowDiscounts = true, openingStockBranchId = null, includeShelfLocation = false, hotelCatalogue = false, intermediaryPriceEnabled = false, includeExtraAttributes = true, includeCostPrice = true, batchTrackingEnabled = false } = {}) {
   const isService = !hotelCatalogue && Boolean(form.is_service);
   const amountMode = !hotelCatalogue && !isService && Boolean(form.sell_by_amount);
   const manageStock = isService ? false : amountMode ? Boolean(form.manage_stock) : true;
@@ -350,6 +359,7 @@ export function buildProductBody(form, uom = null, { allowDiscounts = true, open
     ...(includeExtraAttributes ? { extra_attributes: form.extra_attributes ?? {} } : {}),
     manage_stock: manageStock,
     track_imei: !hotelCatalogue && !amountMode && !isService && Boolean(form.track_imei),
+    track_batch_expiry: !isService && form.track_batch_expiry !== false,
     sell_on_bar: !isService && Boolean(form.sell_on_bar),
     sell_on_hotel: !isService && Boolean(form.sell_on_hotel),
     vat_id: Number(form.vat_id),
@@ -410,6 +420,19 @@ export function buildProductBody(form, uom = null, { allowDiscounts = true, open
       }
     }
     if (shopQty > 0 || storeQty > 0) {
+      const tracksBatches =
+        Boolean(batchTrackingEnabled) &&
+        !isService &&
+        form.track_batch_expiry !== false;
+      if (tracksBatches) {
+        const batchNo = String(form.opening_batch_no ?? "").trim();
+        const expiryDate = String(form.opening_expiry_date ?? "").trim();
+        if (!batchNo || !expiryDate) {
+          throw new Error("Enter a batch number and expiry date for the opening stock.");
+        }
+        openingStock.batch_no = batchNo;
+        openingStock.expiry_date = expiryDate;
+      }
       body.opening_stock = openingStock;
     }
   }
@@ -784,6 +807,7 @@ export const ProductFormFields = memo(function ProductFormFields({
   const serializedInventoryEnabled = Boolean(
     capabilities?.module_settings?.sales?.serialized_inventory_enabled,
   );
+  const receiveBatchTrackingEnabled = isReceiveBatchTrackingEnabled(capabilities);
   const openingStockLocations = availableStockLocations(capabilities);
   const activeBranches = useMemo(() => activeProductBranches(branches), [branches]);
   const showBranchSelection = canSelectProductCatalogScope(Boolean(isOrgAdmin?.()), activeBranches);
@@ -1191,7 +1215,8 @@ export const ProductFormFields = memo(function ProductFormFields({
           (amountSalesAvailable ||
             (serializedInventoryEnabled && mode === "create" && !form.sell_by_amount) ||
             (mode === "edit" && form.track_imei) ||
-            form.sell_by_amount) ? (
+            form.sell_by_amount ||
+            receiveBatchTrackingEnabled) ? (
             <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
               {amountSalesAvailable ? (
                 <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
@@ -1228,6 +1253,22 @@ export const ProductFormFields = memo(function ProductFormFields({
                     <span className="block font-medium">Track each device by IMEI</span>
                     <span className="mt-0.5 block text-xs text-slate-500">
                       Each phone is one stock unit with a unique primary IMEI and optional second IMEI.
+                    </span>
+                  </span>
+                </label>
+              ) : null}
+              {receiveBatchTrackingEnabled ? (
+                <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={form.track_batch_expiry !== false}
+                    onChange={(e) => onChange("track_batch_expiry", e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300"
+                  />
+                  <span>
+                    <span className="block font-medium">Track batch number and expiry</span>
+                    <span className="mt-0.5 block text-xs text-slate-500">
+                      Turn off for products without batch numbers or expiry dates.
                     </span>
                   </span>
                 </label>
@@ -1692,6 +1733,31 @@ export const ProductFormFields = memo(function ProductFormFields({
             hotelCatalogue={hotelCatalogue}
             availableLocations={openingStockLocations}
           />
+          {mode === "create" &&
+          receiveBatchTrackingEnabled &&
+          form.track_batch_expiry !== false ? (
+            <div className="md:col-span-2 xl:col-span-3 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
+              <Field label="Batch number *">
+                <input
+                  className={inputClassName()}
+                  value={form.opening_batch_no ?? ""}
+                  onChange={(e) => onChange("opening_batch_no", e.target.value)}
+                  autoComplete="off"
+                />
+              </Field>
+              <Field label="Expiry date *">
+                <input
+                  className={inputClassName()}
+                  type="date"
+                  value={form.opening_expiry_date ?? ""}
+                  onChange={(e) => onChange("opening_expiry_date", e.target.value)}
+                />
+              </Field>
+              <p className="sm:col-span-2 text-xs text-slate-500">
+                Required when you enter opening stock.
+              </p>
+            </div>
+          ) : null}
           {mode === "create" && form.track_imei ? (
             <div className="md:col-span-2 xl:col-span-3 grid gap-3 rounded-lg border border-blue-200 bg-blue-50/50 p-4">
               <p className="text-sm font-medium text-slate-800">Opening device IMEIs</p>

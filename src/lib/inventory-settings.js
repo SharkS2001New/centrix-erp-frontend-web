@@ -22,6 +22,11 @@ export function isSerializedInventoryEnabled(source) {
   return Boolean(salesSettingsFrom(source)?.serialized_inventory_enabled);
 }
 
+export function isReceiveBatchTrackingEnabled(source) {
+  const inventory = source?.module_settings?.inventory ?? source?.inventory ?? null;
+  return settingEnabled(inventory?.enable_receive_batch_tracking);
+}
+
 export function availableStockLocations(source) {
   const sales = salesSettingsFrom(source);
   if (sales && Object.prototype.hasOwnProperty.call(sales, "enable_store_stock")) {

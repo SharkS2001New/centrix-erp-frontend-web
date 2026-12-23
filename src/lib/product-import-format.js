@@ -17,6 +17,9 @@ export const RETAIL_PRODUCT_IMPORT_COLUMNS = [
   { key: "shelf_location", label: "Shelf location" },
   { key: "stock_in_shop", label: "Shop stock", aliases: ["shop_stock", "outlet_stock", "quantity", "qty"] },
   { key: "stock_in_store", label: "Store stock", aliases: ["store_stock", "storeroom_stock"] },
+  { key: "batch_no", label: "Batch number", aliases: ["batch", "batch_number", "lot_number", "lot"] },
+  { key: "expiry_date", label: "Expiry date", aliases: ["expiry", "batch_expiry", "expires_on"] },
+  { key: "track_batch_expiry", label: "Track batch expiry", aliases: ["track_batch", "batch_tracking"] },
   { key: "reorder_point", label: "Reorder point" },
   { key: "supplier_name", label: "Supplier" },
   { key: "supplier_id", label: "Supplier ID" },
@@ -44,6 +47,9 @@ export const STYLE_SIZE_PRODUCT_IMPORT_COLUMNS = [
   { key: "shelf_location", label: "Shelf location" },
   { key: "stock_in_shop", label: "Shop stock", aliases: ["shop_stock", "outlet_stock", "quantity", "qty"] },
   { key: "stock_in_store", label: "Store stock", aliases: ["store_stock", "storeroom_stock"] },
+  { key: "batch_no", label: "Batch number", aliases: ["batch", "batch_number", "lot_number", "lot"] },
+  { key: "expiry_date", label: "Expiry date", aliases: ["expiry", "batch_expiry", "expires_on"] },
+  { key: "track_batch_expiry", label: "Track batch expiry", aliases: ["track_batch", "batch_tracking"] },
   { key: "reorder_point", label: "Reorder point" },
   { key: "supplier_name", label: "Supplier" },
   { key: "supplier_id", label: "Supplier ID" },
@@ -72,6 +78,9 @@ export const MENU_PRODUCT_IMPORT_COLUMNS = [
   { key: "shelf_location", label: "Storeroom shelf" },
   { key: "stock_in_shop", label: "Outlet stock", aliases: ["shop_stock", "shop stock", "outlet_stock"] },
   { key: "stock_in_store", label: "Storeroom stock", aliases: ["store_stock", "store stock", "storeroom_stock"] },
+  { key: "batch_no", label: "Batch number", aliases: ["batch", "batch_number", "lot_number", "lot"] },
+  { key: "expiry_date", label: "Expiry date", aliases: ["expiry", "batch_expiry", "expires_on"] },
+  { key: "track_batch_expiry", label: "Track batch expiry", aliases: ["track_batch", "batch_tracking"] },
   { key: "reorder_point", label: "Reorder point" },
   { key: "vat_code", label: "VAT code" },
   { key: "vat_id", label: "VAT ID" },
@@ -79,14 +88,17 @@ export const MENU_PRODUCT_IMPORT_COLUMNS = [
   { key: "sell_on_hotel", label: "Sell on hotel / restaurant" },
 ];
 
+const BATCH_IMPORT_COLUMN_KEYS = new Set(["batch_no", "expiry_date", "track_batch_expiry"]);
+
 /**
- * @param {{ includeShelfLocation?: boolean, hotelCatalogue?: boolean, styleSizeCatalogue?: boolean, intermediaryPriceEnabled?: boolean, extraAttributes?: Array<{ attribute_key: string, label: string }> }} [options]
+ * @param {{ includeShelfLocation?: boolean, hotelCatalogue?: boolean, styleSizeCatalogue?: boolean, intermediaryPriceEnabled?: boolean, batchTrackingEnabled?: boolean, extraAttributes?: Array<{ attribute_key: string, label: string }> }} [options]
  */
 export function productImportColumns({
   includeShelfLocation = true,
   hotelCatalogue = false,
   styleSizeCatalogue = false,
   intermediaryPriceEnabled = false,
+  batchTrackingEnabled = false,
   extraAttributes = [],
 } = {}) {
   const columns = hotelCatalogue
@@ -97,6 +109,7 @@ export function productImportColumns({
   const selectedColumns = columns.filter((column) => (
     (includeShelfLocation || column.key !== "shelf_location")
     && (intermediaryPriceEnabled || column.key !== INTERMEDIARY_PRICE_COLUMN.key)
+    && (batchTrackingEnabled || !BATCH_IMPORT_COLUMN_KEYS.has(column.key))
   )).concat(
     intermediaryPriceEnabled && !hotelCatalogue ? [INTERMEDIARY_PRICE_COLUMN] : [],
   );
@@ -166,4 +179,27 @@ export function normalizeProductImportPrices(row, requireIntermediaryPrices = fa
       ? {}
       : { intermediary_wholesale_price: prices.intermediary_wholesale_price }),
   };
+}
+
+export function normalizeProductImportExpiryDate(value) {
+  if (value == null || String(value).trim() === "") return "";
+
+  const text = String(value).trim();
+  const isoDate = text.match(/^(\d{4}-\d{2}-\d{2})(?:[T\s].*)?$/);
+  if (isoDate) return isoDate[1];
+
+  const slash = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (slash) {
+    const day = slash[1].padStart(2, "0");
+    const month = slash[2].padStart(2, "0");
+    return `${slash[3]}-${month}-${day}`;
+  }
+
+  const serial = Number(text);
+  if (Number.isFinite(serial) && serial > 20000 && serial < 80000) {
+    const utc = Date.UTC(1899, 11, 30) + Math.round(serial) * 86400000;
+    return new Date(utc).toISOString().slice(0, 10);
+  }
+
+  throw new Error("Expiry date must be a valid date (YYYY-MM-DD).");
 }

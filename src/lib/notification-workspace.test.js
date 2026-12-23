@@ -36,4 +36,27 @@ describe("notificationBelongsToWorkspace", () => {
     expect(notificationBelongsToWorkspace(orderLink, "distribution")).toBe(false);
     expect(notificationBelongsToWorkspace(orderLink, "backoffice")).toBe(true);
   });
+
+  it("keeps inventory alerts in retail backoffice", () => {
+    const expiry = {
+      type: "alert",
+      title: "Inventory expiry alert",
+      action_url: "/inventory/expiring",
+    };
+
+    expect(notificationBelongsToWorkspace(expiry, "backoffice")).toBe(true);
+    expect(notificationBelongsToWorkspace(expiry, "hospitality_backoffice")).toBe(true);
+    expect(notificationBelongsToWorkspace(expiry, "pos")).toBe(false);
+  });
+
+  it("keeps POS catalog price updates out of backoffice", () => {
+    const pricing = {
+      type: "catalog_pricing",
+      title: "Price updated",
+      action_url: "/pos",
+    };
+
+    expect(notificationBelongsToWorkspace(pricing, "pos")).toBe(true);
+    expect(notificationBelongsToWorkspace(pricing, "backoffice")).toBe(false);
+  });
 });

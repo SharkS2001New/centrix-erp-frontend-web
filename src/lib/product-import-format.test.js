@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mapImportHeaders } from "@/components/catalog/catalog-data-import";
 import { productSampleImportData } from "@/components/products/product-import-export";
 import {
+  normalizeProductImportExpiryDate,
   normalizeProductImportPrices,
   parseProductImportPrice,
   productImportColumns,
@@ -82,5 +83,40 @@ describe("product import price fields", () => {
       last_cost_price: "",
       intermediary_wholesale_price: "2,100",
     }, true)).toThrow("Cost price is required when intermediary pricing is enabled.");
+  });
+
+  it("maps batch and expiry columns only when batch tracking is enabled", () => {
+    const disabled = productImportColumns();
+    expect(disabled.map((column) => column.key)).not.toContain("batch_no");
+
+    const enabled = productImportColumns({ batchTrackingEnabled: true });
+    expect(mapImportHeaders([{
+      "Batch number": "LOT-01",
+      "Expiry date": "2027-12-31",
+      "Track batch expiry": "true",
+    }], enabled)).toEqual([{
+      batch_no: "LOT-01",
+      expiry_date: "2027-12-31",
+      track_batch_expiry: "true",
+    }]);
+  });
+
+  it("adds batch columns to the sample only when tracking is enabled", () => {
+    const disabled = productSampleImportData(true);
+    expect(disabled.headers).not.toContain("batch_no");
+
+    const enabled = productSampleImportData(true, false, false, false, true, true);
+    expect(enabled.headers).toContain("batch_no");
+    expect(enabled.headers).toContain("expiry_date");
+    expect(enabled.row).toHaveLength(enabled.headers.length);
+  });
+
+  it("normalizes import expiry dates to YYYY-MM-DD", () => {
+    expect(normalizeProductImportExpiryDate("2027-12-31")).toBe("2027-12-31");
+    expect(normalizeProductImportExpiryDate("2027-12-31T00:00:00.000Z")).toBe("2027-12-31");
+    expect(normalizeProductImportExpiryDate("31/12/2027")).toBe("2027-12-31");
+    expect(normalizeProductImportExpiryDate("")).toBe("");
+    expect(() => normalizeProductImportExpiryDate("not-a-date"))
+      .toThrow("Expiry date must be a valid date (YYYY-MM-DD).");
   });
 });

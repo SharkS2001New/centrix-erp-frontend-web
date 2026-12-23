@@ -74,24 +74,36 @@ const BACKOFFICE_ONLY_REQUEST_TYPES = new Set([
   "damage_write_off",
 ]);
 
-function workspaceForActionPath(path) {
-  if (!path || path === "/notifications") return null;
-
-  let bestId = null;
-  let bestLen = -1;
-  for (const [workspaceId, prefixes] of Object.entries(PREFIXES_BY_WORKSPACE)) {
-    for (const prefix of prefixes) {
-      if (path === prefix || path.startsWith(`${prefix}/`) || path.startsWith(prefix)) {
-        // Prefer exact/longer prefixes so /fulfillment/routes stays Backoffice.
-        const score = prefix.length;
-        if (score > bestLen) {
-          bestLen = score;
-          bestId = workspaceId;
-        }
-      }
+function pathPrefixScore(path, prefixes) {
+  let best = -1;
+  for (const prefix of prefixes) {
+    if (path === prefix || path.startsWith(`${prefix}/`) || path.startsWith(prefix)) {
+      best = Math.max(best, prefix.length);
     }
   }
-  return bestId;
+  return best;
+}
+
+function pathBelongsToWorkspace(path, workspaceId) {
+  if (!path || path === "/notifications") return false;
+
+  const score = pathPrefixScore(path, PREFIXES_BY_WORKSPACE[workspaceId] ?? []);
+  if (score < 0) return false;
+
+  // Longer prefixes win so /fulfillment/routes stays Backoffice, not Distribution.
+  // Equal prefixes such as /inventory belong to every matching workspace.
+  for (const [otherId, prefixes] of Object.entries(PREFIXES_BY_WORKSPACE)) {
+    if (otherId === workspaceId) continue;
+    if (pathPrefixScore(path, prefixes) > score) return false;
+  }
+  return true;
+}
+
+function pathMatchesAnyWorkspace(path) {
+  if (!path || path === "/notifications") return false;
+  return Object.keys(PREFIXES_BY_WORKSPACE).some((workspaceId) =>
+    pathPrefixScore(path, PREFIXES_BY_WORKSPACE[workspaceId] ?? []) >= 0,
+  );
 }
 
 /**
@@ -135,9 +147,8 @@ export function notificationBelongsToWorkspace(item, workspaceId) {
       return false;
     }
 
-    const owning = workspaceForActionPath(path);
-    if (owning) {
-      return owning === workspaceId;
+    if (pathMatchesAnyWorkspace(path)) {
+      return pathBelongsToWorkspace(path, workspaceId);
     }
   }
 

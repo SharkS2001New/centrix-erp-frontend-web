@@ -184,7 +184,8 @@ export function NotificationBell() {
       });
       const unreadCount = Number(res?.count ?? 0);
       const pendingApprovals = Number(res?.pending_approvals_count ?? 0);
-      const nextCount = Math.max(unreadCount, pendingApprovals);
+      const activeCount = Number(res?.active_count);
+      const nextCount = Number.isFinite(activeCount) ? activeCount : unreadCount;
       if (countInitializedRef.current && nextCount > previousCountRef.current) {
         void maybeToastNewOutcomes();
       }
@@ -437,7 +438,7 @@ export function NotificationBell() {
     }
   }, [refreshAll, workspaceParams]);
 
-  const displayCount = count > 99 ? "99+" : String(count);
+  const displayCount = String(count);
 
   return (
     <div className="relative" ref={rootRef}>

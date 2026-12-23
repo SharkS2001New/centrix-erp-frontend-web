@@ -21,7 +21,12 @@ import { downloadExcelFromRows } from "@/lib/spreadsheet";
 import { reportPrintedAt } from "@/lib/reports/export";
 import { downloadBlob, parseSpreadsheet } from "@/components/catalog/catalog-import-export-shared";
 import { mapImportHeaders } from "@/components/catalog/catalog-data-import";
-import { normalizeProductImportPrices, productImportColumns } from "@/lib/product-import-format";
+import {
+  normalizeProductImportExpiryDate,
+  normalizeProductImportPrices,
+  productImportColumns,
+} from "@/lib/product-import-format";
+import { isReceiveBatchTrackingEnabled } from "@/lib/inventory-settings";
 import { activeProductBranches, defaultProductBranchId } from "@/lib/catalog-scope";
 import { isStyleSizeCatalogue } from "@/lib/catalog-mode";
 import { invalidateProductStyleOptionsCache } from "@/lib/reference-data-cache";
@@ -43,6 +48,9 @@ const RETAIL_SAMPLE_HEADERS = [
   "shelf_location",
   "stock_in_shop",
   "stock_in_store",
+  "batch_no",
+  "expiry_date",
+  "track_batch_expiry",
   "reorder_point",
   "supplier_name",
   "vat_code",
@@ -67,6 +75,9 @@ const RETAIL_SAMPLE_ROW = [
   "A1",
   "0",
   "0",
+  "",
+  "",
+  "true",
   "0",
   "Sample Supplier Ltd",
   "A",
@@ -85,6 +96,9 @@ const MENU_SAMPLE_HEADERS = [
   "last_cost_price",
   "stock_in_shop",
   "stock_in_store",
+  "batch_no",
+  "expiry_date",
+  "track_batch_expiry",
   "reorder_point",
   "vat_code",
   "sell_on_bar",
@@ -101,6 +115,9 @@ const MENU_SAMPLE_ROW = [
   "80",
   "12",
   "24",
+  "MENU-LOT-01",
+  "2027-12-31",
+  "true",
   "6",
   "A",
   "true",
@@ -120,6 +137,9 @@ const STYLE_SIZE_SAMPLE_HEADERS = [
   "intermediary_price",
   "stock_in_shop",
   "stock_in_store",
+  "batch_no",
+  "expiry_date",
+  "track_batch_expiry",
   "reorder_point",
   "supplier_name",
   "vat_code",
@@ -127,12 +147,12 @@ const STYLE_SIZE_SAMPLE_HEADERS = [
 ];
 
 const STYLE_SIZE_SAMPLE_ROWS = [
-  ["Product 1", "", "PROD1", "Uniforms", "Jackets", "Piece", "2500", "1800", "2200", "", "", "2", "Nairobi Uniforms", "A", "true"],
-  ["", "24", "", "", "", "", "", "", "", "4", "0", "", "", "", ""],
-  ["", "26", "", "", "", "", "", "", "", "5", "0", "", "", "", ""],
-  ["Product 2", "", "PROD2", "Uniforms", "Tracksuits", "Piece", "3200", "2200", "2800", "", "", "1", "Nairobi Uniforms", "A", "true"],
-  ["", "22", "", "", "", "", "", "", "", "1", "0", "", "", "", ""],
-  ["", "24", "", "", "", "", "", "", "", "3", "0", "", "", "", ""],
+  ["Product 1", "", "PROD1", "Uniforms", "Jackets", "Piece", "2500", "1800", "2200", "", "", "", "", "true", "2", "Nairobi Uniforms", "A", "true"],
+  ["", "24", "", "", "", "", "", "", "", "4", "0", "PROD1-24", "2027-12-31", "", "", "", "", ""],
+  ["", "26", "", "", "", "", "", "", "", "5", "0", "PROD1-26", "2027-12-31", "", "", "", "", ""],
+  ["Product 2", "", "PROD2", "Uniforms", "Tracksuits", "Piece", "3200", "2200", "2800", "", "", "", "", "true", "1", "Nairobi Uniforms", "A", "true"],
+  ["", "22", "", "", "", "", "", "", "", "1", "0", "PROD2-22", "2027-12-31", "", "", "", "", ""],
+  ["", "24", "", "", "", "", "", "", "", "3", "0", "PROD2-24", "2027-12-31", "", "", "", "", ""],
 ];
 
 /**
@@ -191,12 +211,14 @@ export function productSampleImportData(
   styleSizeCatalogue = false,
   intermediaryPriceEnabled = false,
   includeCostPrice = true,
+  batchTrackingEnabled = false,
 ) {
   const filterColumns = (headers, row) => headers.reduce(
     (result, header, index) => {
       if ((!includeShelfLocation && header === "shelf_location")
         || (!intermediaryPriceEnabled && header === "intermediary_price")
-        || (!includeCostPrice && header === "last_cost_price")) return result;
+        || (!includeCostPrice && header === "last_cost_price")
+        || (!batchTrackingEnabled && ["batch_no", "expiry_date", "track_batch_expiry"].includes(header))) return result;
       result.headers.push(header);
       result.row.push(row[index]);
       return result;
@@ -352,6 +374,7 @@ function ImportModal({
   hotelCatalogue = false,
   styleSizeCatalogue = false,
   intermediaryPriceEnabled = false,
+  batchTrackingEnabled = false,
   branches = [],
   branchId,
   onBranchChange,
@@ -383,6 +406,7 @@ function ImportModal({
       hotelCatalogue,
       styleSizeCatalogue,
       intermediaryPriceEnabled,
+      batchTrackingEnabled,
       extraAttributes: productAttributes,
     }).filter((column) => canViewCostPrice || column.key !== "last_cost_price"),
     [
@@ -390,6 +414,7 @@ function ImportModal({
       hotelCatalogue,
       styleSizeCatalogue,
       intermediaryPriceEnabled,
+      batchTrackingEnabled,
       productAttributes,
       canViewCostPrice,
     ],
@@ -445,6 +470,7 @@ function ImportModal({
           styleSizeCatalogue,
           intermediaryPriceEnabled,
           canViewCostPrice,
+          batchTrackingEnabled,
         );
     const dynamicColumns = importColumns.filter((column) => column.key.startsWith("extra_attribute__"));
     const headers = assignmentSample
@@ -518,6 +544,8 @@ function ImportModal({
           ...(includeShelfLocation ? ["shelf_location"] : []),
           "stock_in_shop",
           "stock_in_store",
+          "batch_no",
+          "expiry_date",
           "reorder_point",
           "vat_id",
           "vat_code",
@@ -530,6 +558,8 @@ function ImportModal({
           ...(includeShelfLocation ? ["shelf_location"] : []),
           "stock_in_shop",
           "stock_in_store",
+          "batch_no",
+          "expiry_date",
           "reorder_point",
           "supplier_id",
           "vat_id",
@@ -539,8 +569,10 @@ function ImportModal({
     for (const key of optional) {
       const val = row[key];
       if (val === "" || val == null) continue;
-      body[key] = val;
+      body[key] = key === "expiry_date" ? normalizeProductImportExpiryDate(val) : val;
     }
+    const trackBatch = parseImportFlag(row.track_batch_expiry);
+    if (trackBatch !== null) body.track_batch_expiry = trackBatch;
     const extraAttributes = {};
     for (const attribute of productAttributes) {
       const value = row[`extra_attribute__${attribute.attribute_key}`];
@@ -657,6 +689,14 @@ function ImportModal({
           }
           if (!hasResolvedSubcategory(body)) missing.push("subcategory");
           if (!hasResolvedUnit(body)) missing.push("unit");
+          const openingQty =
+            Number(body.stock_in_shop ?? 0) + Number(body.stock_in_store ?? 0);
+          const tracksBatches =
+            batchTrackingEnabled && body.track_batch_expiry !== false;
+          if (tracksBatches && openingQty > 0) {
+            if (!String(body.batch_no ?? "").trim()) missing.push("batch number");
+            if (!String(body.expiry_date ?? "").trim()) missing.push("expiry date");
+          }
           if (missing.length) {
             throw new Error(
               `Row "${row.product_code || row.product_name}" is missing required field${missing.length === 1 ? "" : "s"} (${missing.join(", ")}).`,
@@ -731,6 +771,12 @@ function ImportModal({
               : styleSizeCatalogue
                 ? "Style & size catalogue: put the product on one row, then each size on the rows below with its stock (leave the product name blank). Each size becomes its own SKU with its own stock. Download the sample for the layout."
                 : "Upload a CSV or Excel file. Products and opening stock will be assigned to the selected branch."}
+        {batchTrackingEnabled && importMode !== "assign_existing" ? (
+          <p className="mt-2 text-sm text-slate-500">
+            When batch tracking is enabled, opening stock rows need a batch number and expiry date
+            unless Track batch expiry is set to false.
+          </p>
+        ) : null}
         </p>
         {allowBranchAssignment ? (
           <label className="mt-3 block text-sm font-medium text-slate-700">
@@ -884,6 +930,7 @@ export function ProductImportExport({
   const intermediaryPriceEnabled = Boolean(
     mergeSalesSettings(capabilities?.module_settings).sales_rep_stock_enabled,
   );
+  const batchTrackingEnabled = isReceiveBatchTrackingEnabled(capabilities);
   const activeBranches = useMemo(() => activeProductBranches(branches), [branches]);
   const allowBranchSelection = Boolean(isOrgWide() && activeBranches.length > 1);
   const allowBranchAssignment = Boolean(
@@ -935,6 +982,7 @@ export function ProductImportExport({
         hotelCatalogue={hotelCatalogue}
         styleSizeCatalogue={styleSizeCatalogue}
         intermediaryPriceEnabled={intermediaryPriceEnabled}
+        batchTrackingEnabled={batchTrackingEnabled}
         branches={activeBranches}
         branchId={importBranchId}
         onBranchChange={setImportBranchId}

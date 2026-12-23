@@ -693,3 +693,59 @@ describe("product sell-by-amount configuration", () => {
     expect(buildProductBody({ ...form, size_label: "" }, pieceUom).size_label).toBeUndefined();
   });
 });
+
+describe("opening stock batch tracking", () => {
+  const openingForm = {
+    ...EMPTY_PRODUCT_FORM,
+    product_code: "LOT-1",
+    product_name: "Tracked item",
+    subcategory_id: "1",
+    unit_id: "1",
+    unit_price: "25",
+    vat_id: "1",
+    shop_stock_small: "4",
+    opening_batch_no: "LOT-01",
+    opening_expiry_date: "2027-12-31",
+  };
+
+  it("sends opening batch and expiry when batch tracking is enabled", () => {
+    const body = buildProductBody(openingForm, pieceUom, {
+      openingStockBranchId: 3,
+      batchTrackingEnabled: true,
+    });
+
+    expect(body.track_batch_expiry).toBe(true);
+    expect(body.opening_stock).toEqual({
+      branch_id: 3,
+      shop_quantity: 4,
+      store_quantity: 0,
+      batch_no: "LOT-01",
+      expiry_date: "2027-12-31",
+    });
+  });
+
+  it("requires batch and expiry when opening stock is entered", () => {
+    expect(() =>
+      buildProductBody(
+        { ...openingForm, opening_batch_no: "", opening_expiry_date: "" },
+        pieceUom,
+        { openingStockBranchId: 3, batchTrackingEnabled: true },
+      ),
+    ).toThrow("Enter a batch number and expiry date for the opening stock.");
+  });
+
+  it("omits batch fields when the product does not track batches", () => {
+    const body = buildProductBody(
+      { ...openingForm, track_batch_expiry: false },
+      pieceUom,
+      { openingStockBranchId: 3, batchTrackingEnabled: true },
+    );
+
+    expect(body.track_batch_expiry).toBe(false);
+    expect(body.opening_stock).toEqual({
+      branch_id: 3,
+      shop_quantity: 4,
+      store_quantity: 0,
+    });
+  });
+});
