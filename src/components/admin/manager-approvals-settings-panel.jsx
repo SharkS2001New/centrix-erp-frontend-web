@@ -236,6 +236,27 @@ export function ManagerApprovalsSettingsPanel({
                   <div className="space-y-3 rounded-xl border border-[var(--theme-border)] p-4">
                     <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Sales</p>
                     <Toggle
+                      label="Enable discount for approvals"
+                      description="When enabled, staff without Apply discounts without approval must submit discounts for manager approve or reject. Discount giving and approval permissions then appear under Admin → Roles. Managers are notified, and Approvals shows a pending count."
+                      checked={form.discount_approval_enabled}
+                      onChange={(v) =>
+                        setForm((f) => ({
+                          ...f,
+                          discount_approval_enabled: v,
+                          discount_approval_enabled_mobile: v,
+                          discount_approval_enabled_backoffice: v,
+                          in_app_notify_on_approval_request: v ? true : f.in_app_notify_on_approval_request,
+                          in_app_notify_on_approval_outcome: v ? true : f.in_app_notify_on_approval_outcome,
+                        }))
+                      }
+                    />
+                    {form.discount_approval_enabled ? (
+                      <p className="theme-subtext px-1 text-xs">
+                        Assign Sales → Discounts → Give to staff who may apply discounts without approval.
+                        Assign Administration → Discount approvals → Approve to managers who can approve or reject.
+                      </p>
+                    ) : null}
+                    <Toggle
                       label="Order cancellation approval"
                       description="Non-managers request cancellation; approvers resolve from notifications."
                       checked={form.order_cancellation_approval_enabled}

@@ -8,7 +8,7 @@ import {
   workflowPipelineSteps,
 } from "@/lib/order-workflow";
 import { orderQueueFeatureKey } from "@/lib/order-queue-permissions";
-import { isOrgMobileSalesEnabled } from "@/lib/sales-settings";
+import { isDiscountApprovalEnabled, isOrgMobileSalesEnabled } from "@/lib/sales-settings";
 
 const QUEUE_EXCLUDED_STATUSES = new Set(["draft", "held", "cancelled", "expired"]);
 
@@ -71,6 +71,15 @@ function isOrderQueueFeature(feature) {
   return permissionCodesForFeature(feature).some((code) => featureKeyFromPermissionCode(code));
 }
 
+function isDiscountApprovalPermissionFeature(feature) {
+  const key = String(feature?.key ?? "").toLowerCase();
+  if (key === "discounts" || key === "discount_approvals") return true;
+  return permissionCodesForFeature(feature).some((code) => {
+    const c = code.toLowerCase();
+    return c === "sales.discounts.give" || c === "admin.discount_approvals.approve";
+  });
+}
+
 function isNotificationsFeature(feature, groupModule = null) {
   const key = String(feature?.key ?? "").toLowerCase();
   if (key === "notifications" || key === "admin_notifications") return true;
@@ -80,8 +89,12 @@ function isNotificationsFeature(feature, groupModule = null) {
   });
 }
 
-function keepFeature(feature, { visibleQueues, mobileEnabled }, groupModule = null) {
+function keepFeature(feature, { visibleQueues, mobileEnabled, discountApprovalEnabled }, groupModule = null) {
   if (isNotificationsFeature(feature, groupModule)) {
+    return false;
+  }
+
+  if (isDiscountApprovalPermissionFeature(feature) && !discountApprovalEnabled) {
     return false;
   }
 
@@ -121,6 +134,7 @@ export function filterPermissionMatrixForCapabilities(
   const options = {
     visibleQueues: visibleOrderQueueFeatureKeys(capabilities),
     mobileEnabled: isOrgMobileSalesEnabled(capabilities),
+    discountApprovalEnabled: isDiscountApprovalEnabled(capabilities?.module_settings),
   };
 
   const nextApplications = (applications ?? [])

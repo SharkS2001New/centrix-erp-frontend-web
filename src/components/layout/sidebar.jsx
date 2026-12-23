@@ -442,6 +442,7 @@ export function Sidebar({ collapsed = false, mobileOpen = false, onMobileClose }
   const [customReportTemplates, setCustomReportTemplates] = useState([]);
   const [mailboxUnread, setMailboxUnread] = useState(0);
   const [systemIssuesCount, setSystemIssuesCount] = useState(0);
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
 
   const navContext = useMemo(
     () => ({
@@ -552,12 +553,46 @@ export function Sidebar({ collapsed = false, mobileOpen = false, onMobileClose }
     };
   }, [platformAdmin]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function refreshPendingApprovals() {
+      try {
+        const res = await apiRequest("/notifications/unread-count", {
+          loading: false,
+          reportIssues: false,
+        });
+        if (!cancelled) setPendingApprovalsCount(Math.max(0, Number(res?.pending_approvals_count ?? 0)));
+      } catch {
+        /* ignore polling errors */
+      }
+    }
+
+    function onPendingApprovals(event) {
+      const next = Number(event?.detail?.count);
+      if (Number.isFinite(next)) setPendingApprovalsCount(Math.max(0, next));
+    }
+
+    void refreshPendingApprovals();
+    window.addEventListener("centrix:pending-approvals-count", onPendingApprovals);
+    const interval = window.setInterval(() => {
+      void refreshPendingApprovals();
+    }, 30000);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("centrix:pending-approvals-count", onPendingApprovals);
+      window.clearInterval(interval);
+    };
+  }, []);
+
   const badgeByHref = useMemo(
     () => ({
       "/platform/mailbox": mailboxUnread,
       "/platform/system-issues": systemIssuesCount,
+      "/sales/orders/queues/pending-approval": pendingApprovalsCount,
     }),
-    [mailboxUnread, systemIssuesCount],
+    [mailboxUnread, systemIssuesCount, pendingApprovalsCount],
   );
 
   useEffect(() => {

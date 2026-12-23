@@ -392,31 +392,50 @@ function CheckoutPricingTab({
         }
       />
       <Toggle
-        label="Discount approval — backoffice"
-        description="When enabled, staff on Sales → Create order and external POS enter line discounts for manager review, and manual line discount on those surfaces is turned on. Does not control mobile. ERP Pending approval / Editable queues appear when either this or mobile approval is on."
-        checked={salesForm.discount_approval_enabled_backoffice}
+        label="Enable discount for approvals"
+        description="When enabled, staff without Apply discounts without approval can still create orders, but discounts go to managers for approve or reject. Discount giving permissions appear under Admin → Roles. Managers receive notifications, and Approvals shows a pending count."
+        checked={Boolean(
+          salesForm.discount_approval_enabled_mobile || salesForm.discount_approval_enabled_backoffice,
+        )}
         onChange={(v) =>
           setSalesForm((f) =>
             applyDiscountApprovalFormUpdates(f, {
-              mobile: f.discount_approval_enabled_mobile,
+              mobile: v,
               backoffice: v,
             }),
           )
         }
       />
-      <Toggle
-        label="Discount approval — mobile"
-        description="When enabled, the mobile app shows the line discount field and Pending approval / Needs changes on the dashboard. Turning this off hides those on mobile even if ERP manual line discount is on. Backoffice still shows discounts on receipts/invoices, the order edit popup, and ERP approval queues so admins can approve or revise those mobile orders."
-        checked={salesForm.discount_approval_enabled_mobile}
-        onChange={(v) =>
-          setSalesForm((f) =>
-            applyDiscountApprovalFormUpdates(f, {
-              mobile: v,
-              backoffice: f.discount_approval_enabled_backoffice,
-            }),
-          )
-        }
-      />
+      {salesForm.discount_approval_enabled_mobile || salesForm.discount_approval_enabled_backoffice ? (
+        <>
+          <Toggle
+            label="Discount approval — backoffice"
+            description="When enabled, staff on Sales → Create order and external POS enter line discounts for manager review, and manual line discount on those surfaces is turned on. Does not control mobile. ERP Pending approval / Editable queues appear when either this or mobile approval is on."
+            checked={salesForm.discount_approval_enabled_backoffice}
+            onChange={(v) =>
+              setSalesForm((f) =>
+                applyDiscountApprovalFormUpdates(f, {
+                  mobile: f.discount_approval_enabled_mobile,
+                  backoffice: v,
+                }),
+              )
+            }
+          />
+          <Toggle
+            label="Discount approval — mobile"
+            description="When enabled, the mobile app shows the line discount field and Pending approval / Needs changes on the dashboard. Turning this off hides those on mobile even if ERP manual line discount is on. Backoffice still shows discounts on receipts/invoices, the order edit popup, and ERP approval queues so admins can approve or revise those mobile orders."
+            checked={salesForm.discount_approval_enabled_mobile}
+            onChange={(v) =>
+              setSalesForm((f) =>
+                applyDiscountApprovalFormUpdates(f, {
+                  mobile: v,
+                  backoffice: f.discount_approval_enabled_backoffice,
+                }),
+              )
+            }
+          />
+        </>
+      ) : null}
       {salesForm.discount_approval_enabled_mobile || salesForm.discount_approval_enabled_backoffice ? (
         <div className="rounded-lg border border-[var(--theme-border)] bg-[var(--theme-surface-muted)] px-4 py-3">
           <p className="theme-heading text-sm font-medium">Who can approve discounts?</p>

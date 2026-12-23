@@ -1556,6 +1556,7 @@ export const ProductFormFields = memo(function ProductFormFields({
                 <p className="text-sm font-medium text-slate-800">Casual pay by level</p>
                 <p className="mt-1 text-xs text-slate-500">
                   Set what each level earns for this service. If more than one casual of the same level does the job, that level amount is split equally unless the cashier records a different split.
+                  Sale-price bands and per-unit pay are managed on Service payments.
                 </p>
                 <div className="mt-2 grid gap-2">
                   {casualLevels.filter((level) => level.is_active !== false).map((level) => {

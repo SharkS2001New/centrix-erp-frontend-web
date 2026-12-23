@@ -19,7 +19,7 @@ export const APPROVAL_REQUEST_EVENTS = [
     id: "discount",
     label: "Discount approval requested",
     description:
-      "Notifies users with Administration → Discount approvals → Approve (or legacy Sales → Order actions → Approve). Enable per channel under Organization settings → Sales → Prices & discounts (backoffice and/or mobile).",
+      "Notifies users with Administration → Discount approvals → Approve (or legacy Sales → Order actions → Approve). Turn on Enable discount for approvals for this organization, then assign discount permissions under Admin → Roles.",
     module: "sales",
   },
   {
@@ -111,7 +111,16 @@ export function managerApprovalsFormFromApiResponses(responses = {}) {
   const accounting = responses.accounting?.accounting ?? responses.accounting ?? {};
   const notifications = notificationsFormFromApi(responses.notifications ?? {});
 
+  const discountApprovalEnabled = Boolean(
+    sales.discount_approval_enabled ||
+      sales.discount_approval_enabled_mobile ||
+      sales.discount_approval_enabled_backoffice,
+  );
+
   return {
+    discount_approval_enabled: discountApprovalEnabled,
+    discount_approval_enabled_mobile: Boolean(sales.discount_approval_enabled_mobile),
+    discount_approval_enabled_backoffice: Boolean(sales.discount_approval_enabled_backoffice),
     order_cancellation_approval_enabled: Boolean(sales.order_cancellation_approval_enabled),
     stock_adjustment_approval_enabled: Boolean(inventory.stock_adjustment_approval_enabled),
     stock_transfer_approval_enabled: Boolean(inventory.stock_transfer_approval_enabled),
@@ -135,9 +144,20 @@ export function managerApprovalsFormFromApiResponses(responses = {}) {
 }
 
 export function salesManagerApprovalsPayload(form) {
-  return {
+  const enabled = Boolean(form.discount_approval_enabled);
+  const mobile = enabled && Boolean(form.discount_approval_enabled_mobile);
+  const backoffice = enabled && Boolean(form.discount_approval_enabled_backoffice);
+  const payload = {
     order_cancellation_approval_enabled: Boolean(form.order_cancellation_approval_enabled),
+    discount_approval_enabled: enabled && (mobile || backoffice),
+    discount_approval_enabled_mobile: mobile,
+    discount_approval_enabled_backoffice: backoffice,
   };
+  if (backoffice) {
+    payload.allow_edit_line_discount = true;
+    payload.allow_pos_edit_line_discount = true;
+  }
+  return payload;
 }
 
 export function inventoryManagerApprovalsPayload(form) {

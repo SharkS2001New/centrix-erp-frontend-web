@@ -1091,7 +1091,9 @@ export function isRedeemablePointsEnabled(moduleSettings) {
 export function isDiscountApprovalEnabled(moduleSettings) {
   const sales = mergeSalesSettings(moduleSettings);
   return Boolean(
-    sales.discount_approval_enabled_mobile || sales.discount_approval_enabled_backoffice,
+    sales.discount_approval_enabled ||
+      sales.discount_approval_enabled_mobile ||
+      sales.discount_approval_enabled_backoffice,
   );
 }
 

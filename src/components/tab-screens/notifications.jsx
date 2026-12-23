@@ -149,6 +149,7 @@ export function NotificationsScreen() {
   const [busyId, setBusyId] = useState(null);
   const [meta, setMeta] = useState(null);
   const [rejectTarget, setRejectTarget] = useState(null);
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
 
   const bucketLabel = useMemo(() => BUCKETS.find((b) => b.key === bucket)?.label ?? "Notifications", [bucket]);
 
@@ -165,6 +166,16 @@ export function NotificationsScreen() {
       const rows = Array.isArray(res?.data) ? res.data : [];
       setItems(filterNotificationsForWorkspace(rows, workspaceId));
       setMeta(res?.meta ?? null);
+      try {
+        const countRes = await apiRequest("/notifications/unread-count", {
+          loading: false,
+          reportIssues: false,
+          searchParams: workspaceParams,
+        });
+        setPendingApprovalsCount(Math.max(0, Number(countRes?.pending_approvals_count ?? 0)));
+      } catch {
+        /* badge is additive */
+      }
     } catch (err) {
       notifyError(err instanceof ApiError ? err.message : "Could not load notifications.");
     } finally {
@@ -349,7 +360,9 @@ export function NotificationsScreen() {
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
             }`}
           >
-            {tab.label}
+            {tab.key === "pending_approvals" && pendingApprovalsCount > 0
+              ? `${tab.label} (${pendingApprovalsCount > 99 ? "99+" : pendingApprovalsCount})`
+              : tab.label}
           </button>
         ))}
       </div>

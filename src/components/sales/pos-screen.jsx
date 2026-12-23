@@ -603,6 +603,11 @@ function serviceExpensesForForm(expenses) {
   return (Array.isArray(expenses) ? expenses : []).map((expense) => ({
     description: String(expense?.description ?? ""),
     amount: expense?.amount == null ? "" : String(expense.amount),
+    quantity: expense?.quantity == null || expense?.quantity === "" ? "1" : String(expense.quantity),
+    is_paid: expense?.is_paid !== false && expense?.is_paid !== 0 && expense?.is_paid !== "0",
+    supplier_id: expense?.supplier_id == null ? "" : String(expense.supplier_id),
+    taken_by_casuals: expense?.taken_by_casuals === true || expense?.taken_by_casuals === 1 || expense?.taken_by_casuals === "1",
+    taken_by_name: String(expense?.taken_by_name ?? ""),
   }));
 }
 
@@ -620,19 +625,46 @@ function serviceExpensesForSubmission(product, expenses) {
     const amountText = String(row?.amount ?? "").trim();
     if (!description && !amountText) continue;
     const amount = Number(amountText);
+    const quantity = Number(row?.quantity ?? 1);
+    const isPaid = row?.is_paid !== false && row?.is_paid !== 0 && row?.is_paid !== "0";
+    const supplierId = Number(row?.supplier_id || 0);
+    const takenByCasuals = row?.taken_by_casuals === true || row?.taken_by_casuals === 1 || row?.taken_by_casuals === "1";
+    const takenByName = String(row?.taken_by_name ?? "").trim();
     if (
       !description ||
       description.length > 200 ||
       !Number.isFinite(amount) ||
       amount <= 0 ||
-      amount > 1_000_000_000
+      amount > 1_000_000_000 ||
+      !Number.isFinite(quantity) ||
+      quantity <= 0
     ) {
       return {
         expenses: null,
-        error: "Each expense needs a description and a valid positive amount.",
+        error: "Each item needs a name, how many were taken, and a valid amount.",
       };
     }
-    normalized.push({ description, amount });
+    if (!isPaid && !(supplierId > 0)) {
+      return {
+        expenses: null,
+        error: "Choose the supplier an unpaid item was taken from.",
+      };
+    }
+    if (!takenByCasuals && !takenByName) {
+      return {
+        expenses: null,
+        error: "Record who took each item, or mark it as taken by casuals.",
+      };
+    }
+    normalized.push({
+      description,
+      amount,
+      quantity,
+      is_paid: isPaid,
+      ...(supplierId > 0 ? { supplier_id: supplierId } : {}),
+      taken_by_casuals: takenByCasuals,
+      taken_by_name: takenByCasuals ? "Taken by casuals" : takenByName,
+    });
   }
   return { expenses: normalized, error: null };
 }
@@ -2683,6 +2715,24 @@ export function PosScreen({ standalone = false }) {
   }, [selectedProduct]);
   const [lineForm, setLineForm] = useState(EMPTY_LINE);
   const [unitPriceTouched, setUnitPriceTouched] = useState(false);
+  const [serviceSuppliers, setServiceSuppliers] = useState([]);
+
+  useEffect(() => {
+    if (!serviceSalesEnabled) return undefined;
+    let active = true;
+    apiRequest("/reference/suppliers", { searchParams: { per_page: 200 }, loading: false, reportIssues: false })
+      .then((response) => {
+        if (!active) return;
+        const rows = Array.isArray(response?.data) ? response.data : Array.isArray(response) ? response : [];
+        setServiceSuppliers(rows);
+      })
+      .catch(() => {
+        if (active) setServiceSuppliers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [serviceSalesEnabled]);
 
   useEffect(() => {
     if (!serviceSalesEnabled || !productIsService(selectedProduct)) return undefined;
@@ -20146,22 +20196,25 @@ export function PosScreen({ standalone = false }) {
             {isConfiguredService(selectedProduct) &&
             productUsesExpenses(selectedProduct) ? (
               <div className="col-span-2 space-y-1">
-                <PosLabel>Service expenses (optional)</PosLabel>
+                <PosLabel>Outside items (optional)</PosLabel>
                 <div className="space-y-2 rounded-lg border border-[var(--theme-border)] p-2">
                   {(Array.isArray(lineForm.service_expenses)
                     ? lineForm.service_expenses
                     : []
-                  ).map((expense, index) => (
+                  ).map((expense, index) => {
+                    const hasCasuals = Array.isArray(lineForm.service_casuals) && lineForm.service_casuals.length > 0;
+                    return (
                     <div
                       key={`service-expense-${index}`}
-                      className="grid grid-cols-[minmax(0,1fr)_6rem_auto] items-center gap-2"
+                      className="space-y-2 rounded border border-[var(--theme-border)] p-2"
                     >
+                      <div className="grid grid-cols-[minmax(0,1fr)_5rem_6rem_auto] items-center gap-2">
                       <input
                         className={`${fieldInput} px-2 py-1.5`}
                         type="text"
                         maxLength={200}
                         aria-label={`Expense description ${index + 1}`}
-                        placeholder="Description"
+                        placeholder="Item"
                         value={expense.description ?? ""}
                         disabled={busy}
                         onChange={(event) =>
@@ -20172,6 +20225,29 @@ export function PosScreen({ standalone = false }) {
                             ).map((row, rowIndex) =>
                               rowIndex === index
                                 ? { ...row, description: event.target.value }
+                                : row,
+                            ),
+                          }))
+                        }
+                      />
+                      <input
+                        className={`${fieldInput} px-2 py-1.5 text-right`}
+                        type="number"
+                        min="0.01"
+                        step="any"
+                        inputMode="decimal"
+                        aria-label={`Expense quantity ${index + 1}`}
+                        placeholder="Qty"
+                        value={expense.quantity ?? "1"}
+                        disabled={busy}
+                        onChange={(event) =>
+                          setLineForm((previous) => ({
+                            ...previous,
+                            service_expenses: serviceExpensesForForm(
+                              previous.service_expenses,
+                            ).map((row, rowIndex) =>
+                              rowIndex === index
+                                ? { ...row, quantity: event.target.value }
                                 : row,
                             ),
                           }))
@@ -20217,8 +20293,102 @@ export function PosScreen({ standalone = false }) {
                       >
                         Remove
                       </button>
+                      </div>
+                      <label className="flex items-center gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={expense.is_paid === false}
+                          disabled={busy}
+                          onChange={(event) =>
+                            setLineForm((previous) => ({
+                              ...previous,
+                              service_expenses: serviceExpensesForForm(
+                                previous.service_expenses,
+                              ).map((row, rowIndex) =>
+                                rowIndex === index
+                                  ? { ...row, is_paid: !event.target.checked }
+                                  : row,
+                              ),
+                            }))
+                          }
+                        />
+                        Unpaid, taken from supplier
+                      </label>
+                      {expense.is_paid === false ? (
+                        <select
+                          className={`${fieldInput} px-2 py-1.5`}
+                          aria-label={`Supplier ${index + 1}`}
+                          value={expense.supplier_id ?? ""}
+                          disabled={busy}
+                          onChange={(event) =>
+                            setLineForm((previous) => ({
+                              ...previous,
+                              service_expenses: serviceExpensesForForm(
+                                previous.service_expenses,
+                              ).map((row, rowIndex) =>
+                                rowIndex === index
+                                  ? { ...row, supplier_id: event.target.value }
+                                  : row,
+                              ),
+                            }))
+                          }
+                        >
+                          <option value="">Taken from supplier</option>
+                          {serviceSuppliers.map((supplier) => (
+                            <option key={supplier.id} value={supplier.id}>
+                              {supplier.supplier_name || supplier.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : null}
+                      {hasCasuals ? (
+                        <label className="flex items-center gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={expense.taken_by_casuals === true}
+                            disabled={busy}
+                            onChange={(event) =>
+                              setLineForm((previous) => ({
+                                ...previous,
+                                service_expenses: serviceExpensesForForm(
+                                  previous.service_expenses,
+                                ).map((row, rowIndex) =>
+                                  rowIndex === index
+                                    ? { ...row, taken_by_casuals: event.target.checked }
+                                    : row,
+                                ),
+                              }))
+                            }
+                          />
+                          Taken by casuals
+                        </label>
+                      ) : null}
+                      {expense.taken_by_casuals === true ? null : (
+                        <input
+                          className={`${fieldInput} px-2 py-1.5`}
+                          type="text"
+                          maxLength={120}
+                          aria-label={`Taken by ${index + 1}`}
+                          placeholder="Who took it"
+                          value={expense.taken_by_name ?? ""}
+                          disabled={busy}
+                          onChange={(event) =>
+                            setLineForm((previous) => ({
+                              ...previous,
+                              service_expenses: serviceExpensesForForm(
+                                previous.service_expenses,
+                              ).map((row, rowIndex) =>
+                                rowIndex === index
+                                  ? { ...row, taken_by_name: event.target.value }
+                                  : row,
+                              ),
+                            }))
+                          }
+                        />
+                      )}
                     </div>
-                  ))}
+                    );
+                  })}
                   <button
                     type="button"
                     className="rounded border border-[var(--theme-border)] px-2 py-1.5 text-xs font-medium"
@@ -20232,12 +20402,20 @@ export function PosScreen({ standalone = false }) {
                         ...previous,
                         service_expenses: [
                           ...serviceExpensesForForm(previous.service_expenses),
-                          { description: "", amount: "" },
+                          {
+                            description: "",
+                            amount: "",
+                            quantity: "1",
+                            is_paid: true,
+                            supplier_id: "",
+                            taken_by_casuals: Array.isArray(previous.service_casuals) && previous.service_casuals.length > 0,
+                            taken_by_name: "",
+                          },
                         ],
                       }))
                     }
                   >
-                    Add expense
+                    Add outside item
                   </button>
                 </div>
               </div>

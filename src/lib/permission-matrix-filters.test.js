@@ -161,4 +161,66 @@ describe("permission matrix workflow filter", () => {
     expect(featureKeys).toContain("users");
     expect(featureKeys).not.toContain("notifications");
   });
+
+  it("shows discount give and approve permissions only when discount approval is enabled", () => {
+    const withDiscounts = {
+      applications: [
+        {
+          id: "backoffice",
+          label: "Backoffice",
+          modules: [
+            {
+              module: "sales",
+              label: "Sales",
+              features: [
+                {
+                  key: "discounts",
+                  label: "Discounts",
+                  permissions: [{ id: 11, action: "give", code: "sales.discounts.give" }],
+                },
+                {
+                  key: "orders",
+                  label: "Orders",
+                  permissions: [{ id: 7, action: "view", code: "sales.orders.view" }],
+                },
+              ],
+            },
+            {
+              module: "admin",
+              label: "Admin",
+              features: [
+                {
+                  key: "discount_approvals",
+                  label: "Discount approvals",
+                  permissions: [{ id: 12, action: "approve", code: "admin.discount_approvals.approve" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      groups: [],
+    };
+
+    const hidden = filterPermissionMatrixForCapabilities(withDiscounts, unpaidPaidWorkflowCaps);
+    const hiddenSales = hidden.applications[0].modules.find((m) => m.module === "sales");
+    expect(hiddenSales.features.map((f) => f.key)).toEqual(["orders"]);
+    expect(hidden.applications[0].modules.some((m) => m.module === "admin")).toBe(false);
+
+    const enabledCaps = {
+      ...unpaidPaidWorkflowCaps,
+      module_settings: {
+        sales: {
+          ...unpaidPaidWorkflowCaps.module_settings.sales,
+          discount_approval_enabled_mobile: true,
+          discount_approval_enabled_backoffice: true,
+        },
+      },
+    };
+    const shown = filterPermissionMatrixForCapabilities(withDiscounts, enabledCaps);
+    const shownSales = shown.applications[0].modules.find((m) => m.module === "sales");
+    const shownAdmin = shown.applications[0].modules.find((m) => m.module === "admin");
+    expect(shownSales.features.map((f) => f.key)).toContain("discounts");
+    expect(shownAdmin.features.map((f) => f.key)).toContain("discount_approvals");
+  });
 });

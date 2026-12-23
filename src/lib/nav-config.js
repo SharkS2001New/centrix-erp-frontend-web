@@ -307,6 +307,12 @@ const NAV_SECTION_DEFINITIONS = [
         requireServiceSales: true,
         requireCasualEarnings: true,
       },
+      {
+        href: "/sales/service-payments",
+        label: "Service payments",
+        permissionAny: ["sales.create", "centrix_as_mobile.orders_card.create"],
+        requireServiceSales: true,
+      },
     ],
   },
   {
@@ -625,6 +631,12 @@ const NAV_SECTION_DEFINITIONS = [
         label: "Supplier payments",
         module: "customers_suppliers",
         permission: P.purchasing.supplier_payments.view,
+      },
+      {
+        href: "/suppliers/service-debts",
+        label: "Unpaid supplier debt",
+        module: "customers_suppliers",
+        permission: P.purchasing.suppliers.view,
       },
       {
         href: "/suppliers/returns",
@@ -1276,6 +1288,12 @@ const NAV_SECTION_DEFINITIONS = [
         label: "Supplier payments",
         module: "customers_suppliers",
         permission: P.purchasing.supplier_payments.view,
+      },
+      {
+        href: "/suppliers/service-debts",
+        label: "Unpaid supplier debt",
+        module: "customers_suppliers",
+        permission: P.purchasing.suppliers.view,
       },
     ],
   },

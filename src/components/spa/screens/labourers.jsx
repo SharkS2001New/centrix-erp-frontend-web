@@ -79,6 +79,28 @@ function money(value) {
   return `KES ${Number.isFinite(amount) ? amount.toFixed(2) : "0.00"}`;
 }
 
+function defaultLoanDeduction(loanBalance, installment, wageAmount) {
+  const balance = Number(loanBalance || 0);
+  const due = Number(installment || 0);
+  const wages = Number(wageAmount || 0);
+  if (balance <= 0 || due <= 0 || wages <= 0) return 0;
+  return Math.min(balance, due, wages);
+}
+
+function expensePaymentMethods(response) {
+  return Array.isArray(response?.payment_methods)
+    ? response.payment_methods.filter((method) => {
+        const code = String(method.method_code || "").toUpperCase();
+        return method.is_active !== false &&
+          method.is_active !== 0 &&
+          method.is_active !== "0" &&
+          !code.includes("CREDIT") &&
+          code !== "CHEQUE" &&
+          code !== "CHECK";
+      })
+    : [];
+}
+
 function payoutStatusTone(status) {
   if (status === "Paid") return "green";
   if (status === "Unpaid") return "amber";
@@ -147,7 +169,10 @@ export function ServiceLaborersScreen({
     workDate: "",
     amount: "",
     description: "",
+    saleItemId: "",
+    laborerAmounts: {},
   });
+  const [soldServices, setSoldServices] = useState([]);
   const [payoutForm, setPayoutForm] = useState({
     paidOn: "",
     amount: "",
@@ -156,6 +181,38 @@ export function ServiceLaborersScreen({
     sharedMethodKey: "",
     paymentMethodMode: "branch",
     branchPaymentMethodIds: {},
+    waiveLoanDeduction: false,
+    loanDeductionAmount: "",
+    laborerLoanDeductions: {},
+  });
+  const [statementOpen, setStatementOpen] = useState(false);
+  const [statementTitle, setStatementTitle] = useState("");
+  const [statement, setStatement] = useState(null);
+  const [loanModalOpen, setLoanModalOpen] = useState(false);
+  const [loanLaborer, setLoanLaborer] = useState(null);
+  const [loanMethods, setLoanMethods] = useState([]);
+  const [loanQuote, setLoanQuote] = useState(null);
+  const [loanForm, setLoanForm] = useState({
+    branchId: "",
+    issuedOn: "",
+    amount: "",
+    installmentAmount: "",
+    interestEnabled: false,
+    interestRate: "",
+    interestPeriod: "monthly",
+    paymentMethodId: "",
+    note: "",
+  });
+  const [repayModalOpen, setRepayModalOpen] = useState(false);
+  const [repayLaborer, setRepayLaborer] = useState(null);
+  const [repayBalance, setRepayBalance] = useState(0);
+  const [repayMethods, setRepayMethods] = useState([]);
+  const [repayForm, setRepayForm] = useState({
+    branchId: "",
+    repaidOn: "",
+    amount: "",
+    paymentMethodId: "",
+    note: "",
   });
 
   const loadLaborers = useCallback(async () => {
@@ -439,8 +496,46 @@ export function ServiceLaborersScreen({
       workDate,
       amount: "",
       description: "",
+      saleItemId: "",
+      laborerAmounts: laborer ? { [String(laborer.id)]: "" } : {},
     });
+    setSoldServices([]);
     setEarningModalOpen(true);
+    void loadSoldServices(workDate);
+  }
+
+  async function loadSoldServices(workDate) {
+    if (!branchId || !workDate) {
+      setSoldServices([]);
+      return;
+    }
+    try {
+      const response = await apiRequest("/sales/sold-services", {
+        searchParams: { branch_id: branchId, date: workDate },
+      });
+      const rows = Array.isArray(response?.data) ? response.data : [];
+      setSoldServices(rows);
+      if (rows[0]) {
+        applySoldService(rows[0]);
+      }
+    } catch (error) {
+      setSoldServices([]);
+      toast.error(error instanceof Error ? error.message : "Could not load services sold on this date.");
+    }
+  }
+
+  function applySoldService(service) {
+    const amounts = {};
+    for (const casual of Array.isArray(service?.casuals) ? service.casuals : []) {
+      if (casual?.service_laborer_id) {
+        amounts[String(casual.service_laborer_id)] = casual.amount == null ? "" : String(casual.amount);
+      }
+    }
+    setEarningForm((current) => ({
+      ...current,
+      saleItemId: String(service.sale_item_id),
+      laborerAmounts: amounts,
+    }));
   }
 
   async function openPayout(mode = "laborer", payoutWeek = null) {
@@ -572,6 +667,9 @@ export function ServiceLaborersScreen({
         : Number(paymentDetails?.summary?.available_to_pay || 0);
       setPayoutMode(mode);
       setSelectedPayoutWeek(payoutWeek);
+      const laborerLoanRows = mode === "weekly"
+        ? (payoutWeek?.data || []).filter((row) => Number(row.available_to_pay || 0) > 0 && Number(row.loan_balance || 0) > 0)
+        : [];
       setPayoutForm({
         paidOn: dateOnly(new Date()),
         amount: available.toFixed(2),
@@ -585,6 +683,23 @@ export function ServiceLaborersScreen({
             String(branch.defaultPaymentMethodId),
           ]),
         ),
+        waiveLoanDeduction: false,
+        loanDeductionAmount: mode === "laborer"
+          ? defaultLoanDeduction(
+              paymentDetails?.summary?.loan_balance,
+              paymentDetails?.summary?.loan_installment,
+              available,
+            ).toFixed(2)
+          : "",
+        laborerLoanDeductions: Object.fromEntries(
+          laborerLoanRows.map((row) => [
+            String(row.laborer_id),
+            {
+              waive: false,
+              amount: defaultLoanDeduction(row.loan_balance, row.loan_installment, row.available_to_pay).toFixed(2),
+            },
+          ]),
+        ),
       });
       setPayoutModalOpen(true);
     } catch (error) {
@@ -594,31 +709,38 @@ export function ServiceLaborersScreen({
 
   async function saveEarning(event) {
     event.preventDefault();
-    const amount = Number(earningForm.amount);
-    const laborerId = Number(earningForm.laborerId || selectedLaborer?.id || 0);
-    if (!Number.isInteger(laborerId) || laborerId <= 0) {
-      toast.error("Select a casual.");
+    const saleItemId = Number(earningForm.saleItemId || 0);
+    const selectedService = soldServices.find((row) => String(row.sale_item_id) === String(earningForm.saleItemId));
+    const recorded = new Set((selectedService?.recorded_laborer_ids || []).map((id) => Number(id)));
+    const laborers = Object.entries(earningForm.laborerAmounts || {})
+      .map(([id, amount]) => ({
+        service_laborer_id: Number(id),
+        amount: Number(amount),
+      }))
+      .filter((row) => row.service_laborer_id > 0 && !recorded.has(row.service_laborer_id));
+    if (!Number.isInteger(saleItemId) || saleItemId <= 0) {
+      toast.error("Choose the service sold today.");
       return;
     }
-    if (!Number.isFinite(amount) || amount <= 0) {
-      toast.error("Enter an amount greater than zero.");
+    if (laborers.length === 0 || laborers.some((row) => !Number.isFinite(row.amount) || row.amount <= 0)) {
+      toast.error("Select each casual and enter an amount greater than zero.");
       return;
     }
     setSaving(true);
     try {
-      await apiRequest(`/sales/service-laborers/${laborerId}/earnings`, {
+      await apiRequest("/sales/service-laborer-earnings", {
         method: "POST",
         body: {
           branch_id: branchId,
           work_date: earningForm.workDate,
-          amount,
-          description: earningForm.description.trim() || null,
+          sale_item_id: saleItemId,
+          laborers,
         },
       });
       toast.success("Daily casual amount recorded.");
       setEarningModalOpen(false);
       await Promise.all([
-        selectedLaborer ? loadPaymentDetails(laborerId) : Promise.resolve(),
+        selectedLaborer ? loadPaymentDetails(selectedLaborer.id) : Promise.resolve(),
         loadLaborers(),
       ]);
     } catch (error) {
@@ -668,6 +790,15 @@ export function ServiceLaborersScreen({
       toast.error("Select the payment method used for each branch.");
       return;
     }
+    const laborerLoanDeductions = Object.entries(payoutForm.laborerLoanDeductions || {}).map(
+      ([laborerId, instruction]) => ({
+        laborer_id: Number(laborerId),
+        waive_loan_deduction: Boolean(instruction?.waive),
+        ...(!instruction?.waive && instruction?.amount !== ""
+          ? { loan_deduction_amount: Number(instruction.amount) }
+          : {}),
+      }),
+    );
     setSaving(true);
     try {
       const response = await apiRequest(
@@ -692,6 +823,7 @@ export function ServiceLaborersScreen({
                       payment_method_id: Number(paymentMethodId),
                     }),
                   ),
+                  laborer_loan_deductions: laborerLoanDeductions,
                 }
               : {
                   scope: "organization",
@@ -702,12 +834,21 @@ export function ServiceLaborersScreen({
                       payment_method_id: Number(paymentMethodId),
                     }),
                   ),
+                  laborer_loan_deductions: laborerLoanDeductions,
                 }
             : {
                 scope: "branch",
                 branch_id: branchId,
                 payment_method_id: Number(payoutForm.paymentMethodId),
-                ...(payoutMode === "laborer" ? { amount } : {}),
+                ...(payoutMode === "laborer" ? {
+                  amount,
+                  waive_loan_deduction: Boolean(payoutForm.waiveLoanDeduction),
+                  ...(!payoutForm.waiveLoanDeduction && payoutForm.loanDeductionAmount !== ""
+                    ? { loan_deduction_amount: Number(payoutForm.loanDeductionAmount) }
+                    : {}),
+                } : {
+                  laborer_loan_deductions: laborerLoanDeductions,
+                }),
               }),
         },
       });
@@ -731,6 +872,291 @@ export function ServiceLaborersScreen({
     } finally {
       setSaving(false);
     }
+  }
+
+  async function openLoan(laborer) {
+    try {
+      if (!canPayCasuals) {
+        toast.error("You do not have permission to give casual loans.");
+        return;
+      }
+      const preferredBranchId = Number(branchId || laborer.branchIds?.[0] || branches[0]?.id || 0);
+      if (!preferredBranchId) {
+        toast.error("Select a branch before giving a casual loan.");
+        return;
+      }
+      const response = await apiRequest("/mobile/expense-options", {
+        searchParams: { branch_id: preferredBranchId },
+      });
+      const methods = expensePaymentMethods(response);
+      if (!methods.length) {
+        throw new Error("Configure a payment method before giving a casual loan.");
+      }
+      setLoanLaborer(laborer);
+      setLoanMethods(methods);
+      setLoanQuote(null);
+      setLoanForm({
+        branchId: String(preferredBranchId),
+        issuedOn: dateOnly(new Date()),
+        amount: "",
+        installmentAmount: "",
+        interestEnabled: false,
+        interestRate: "",
+        interestPeriod: "monthly",
+        paymentMethodId: "",
+        note: "",
+      });
+      setLoanModalOpen(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not open the loan form.");
+    }
+  }
+
+  async function refreshLoanQuote(nextForm = loanForm) {
+    const amount = Number(nextForm.amount);
+    const installment = Number(nextForm.installmentAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(installment) || installment <= 0) {
+      setLoanQuote(null);
+      return;
+    }
+    if (nextForm.interestEnabled && !(Number(nextForm.interestRate) > 0)) {
+      setLoanQuote(null);
+      return;
+    }
+    try {
+      const response = await apiRequest("/sales/service-laborer-loans/quote", {
+        method: "POST",
+        body: {
+          amount,
+          installment_amount: installment,
+          interest_enabled: Boolean(nextForm.interestEnabled),
+          ...(nextForm.interestEnabled
+            ? {
+                interest_rate: Number(nextForm.interestRate),
+                interest_period: nextForm.interestPeriod,
+              }
+            : {}),
+        },
+      });
+      setLoanQuote(response?.data || null);
+    } catch (error) {
+      setLoanQuote(null);
+      toast.error(error instanceof Error ? error.message : "Could not calculate the loan total.");
+    }
+  }
+
+  async function saveLoan(event) {
+    event.preventDefault();
+    if (!loanLaborer) return;
+    const amount = Number(loanForm.amount);
+    const installment = Number(loanForm.installmentAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(installment) || installment <= 0) {
+      toast.error("Enter the loan amount and the installment deducted from each casual payment.");
+      return;
+    }
+    if (!loanForm.paymentMethodId) {
+      toast.error("Select the payment method used to give this loan.");
+      return;
+    }
+    if (loanForm.interestEnabled && !(Number(loanForm.interestRate) > 0)) {
+      toast.error("Enter the loan interest percentage.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await apiRequest(`/sales/service-laborers/${loanLaborer.id}/loans`, {
+        method: "POST",
+        body: {
+          branch_id: Number(loanForm.branchId),
+          issued_on: loanForm.issuedOn,
+          amount,
+          installment_amount: installment,
+          interest_enabled: Boolean(loanForm.interestEnabled),
+          interest_rate: loanForm.interestEnabled ? Number(loanForm.interestRate) : null,
+          interest_period: loanForm.interestEnabled ? loanForm.interestPeriod : null,
+          payment_method_id: Number(loanForm.paymentMethodId),
+          note: loanForm.note.trim() || null,
+        },
+      });
+      toast.success("Casual loan recorded. The installment will be deducted from later payments.");
+      setLoanModalOpen(false);
+      await Promise.all([
+        selectedLaborer?.id === loanLaborer.id ? loadPaymentDetails() : Promise.resolve(),
+        loadLaborers(),
+      ]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not record the casual loan.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function openRepayment(laborer) {
+    try {
+      if (!canPayCasuals) {
+        toast.error("You do not have permission to record casual loan repayments.");
+        return;
+      }
+      const preferredBranchId = Number(branchId || laborer.branchIds?.[0] || branches[0]?.id || 0);
+      if (!preferredBranchId) {
+        toast.error("Select a branch before recording a loan repayment.");
+        return;
+      }
+      const [options, loans] = await Promise.all([
+        apiRequest("/mobile/expense-options", { searchParams: { branch_id: preferredBranchId } }),
+        apiRequest(`/sales/service-laborers/${laborer.id}/loans`, { searchParams: { branch_id: preferredBranchId } }),
+      ]);
+      const methods = expensePaymentMethods(options);
+      const balance = Number(loans?.loan_balance || 0);
+      if (!methods.length) {
+        throw new Error("Configure a payment method before recording a loan repayment.");
+      }
+      if (!(balance > 0)) {
+        toast.error("This casual has no loan balance still being serviced.");
+        return;
+      }
+      setRepayLaborer(laborer);
+      setRepayBalance(balance);
+      setRepayMethods(methods);
+      setRepayForm({
+        branchId: String(preferredBranchId),
+        repaidOn: dateOnly(new Date()),
+        amount: balance.toFixed(2),
+        paymentMethodId: "",
+        note: "",
+      });
+      setRepayModalOpen(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not open the loan repayment form.");
+    }
+  }
+
+  async function saveRepayment(event) {
+    event.preventDefault();
+    if (!repayLaborer) return;
+    const amount = Number(repayForm.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast.error("Enter the repayment amount.");
+      return;
+    }
+    if (amount > repayBalance + 0.001) {
+      toast.error("The repayment cannot exceed the loan balance still being serviced.");
+      return;
+    }
+    if (!repayForm.paymentMethodId) {
+      toast.error("Select the payment method used for this repayment.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await apiRequest(`/sales/service-laborers/${repayLaborer.id}/loan-repayments`, {
+        method: "POST",
+        body: {
+          branch_id: Number(repayForm.branchId),
+          repaid_on: repayForm.repaidOn,
+          amount,
+          payment_method_id: Number(repayForm.paymentMethodId),
+          note: repayForm.note.trim() || null,
+        },
+      });
+      toast.success("Loan repayment recorded.");
+      setRepayModalOpen(false);
+      await Promise.all([
+        selectedLaborer?.id === repayLaborer.id ? loadPaymentDetails() : Promise.resolve(),
+        loadLaborers(),
+      ]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not record the loan repayment.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function openPeriodStatement() {
+    try {
+      const response = await apiRequest("/sales/service-laborer-payments/statement", {
+        searchParams: {
+          period_start: periodStart,
+          period_end: periodEnd,
+          scope: paymentScope,
+          ...(paymentScope === "branch" ? { branch_id: branchId } : {}),
+        },
+      });
+      setStatement(response);
+      setStatementTitle("Casual payment statement");
+      setStatementOpen(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load the casual payment statement.");
+    }
+  }
+
+  async function openLaborerStatement() {
+    if (!selectedLaborer?.id) return;
+    try {
+      const response = await apiRequest(`/sales/service-laborers/${selectedLaborer.id}/statement`, {
+        searchParams: {
+          period_start: periodStart,
+          period_end: periodEnd,
+          scope: paymentScope,
+          ...(paymentScope === "branch" ? { branch_id: branchId } : {}),
+        },
+      });
+      setStatement(response);
+      setStatementTitle(`${selectedLaborer.fullName || "Casual"} statement`);
+      setStatementOpen(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load the casual statement.");
+    }
+  }
+
+  async function exportStatement(format) {
+    if (!statement) return;
+    const individual = Array.isArray(statement.lines);
+    const header = individual
+      ? ["Date", "Detail", "Amount", "Unpaid wages", "Loan balance"]
+      : ["Casual", "Earned", "Paid", "Cash paid", "Unpaid wages", "Loans issued", "Loan balance"];
+    const rows = individual
+      ? statement.lines.map((line) => [
+          line.date || "",
+          line.description || "",
+          Number(line.amount || 0).toFixed(2),
+          Number(line.unpaid_wages || 0).toFixed(2),
+          Number(line.loan_balance || 0).toFixed(2),
+        ])
+      : (statement.data || []).map((row) => [
+          row.full_name || "",
+          Number(row.earned || 0).toFixed(2),
+          Number(row.paid || 0).toFixed(2),
+          Number(row.cash_paid || 0).toFixed(2),
+          Number(row.unpaid_wages || 0).toFixed(2),
+          Number(row.loans_issued || 0).toFixed(2),
+          Number(row.loan_balance || 0).toFixed(2),
+        ]);
+    if (format === "excel") {
+      await downloadExcelFromRows(
+        `${individual ? "casual-statement" : "casual-payment-statement"}-${periodStart}-to-${periodEnd}.xlsx`,
+        "Casual statement",
+        [header, ...rows],
+      );
+      return;
+    }
+    const { jsPDF } = await import("jspdf");
+    const doc = new jsPDF({ unit: "pt", format: "a4" });
+    doc.setFontSize(14);
+    doc.text(`${statementTitle} · ${periodStart} to ${periodEnd}`, 40, 40);
+    doc.setFontSize(9);
+    let y = 68;
+    doc.text(header.join("    "), 40, y);
+    y += 16;
+    for (const row of rows) {
+      if (y > 780) {
+        doc.addPage();
+        y = 40;
+      }
+      doc.text(row.join("    "), 40, y);
+      y += 14;
+    }
+    doc.save(`${individual ? "casual-statement" : "casual-payment-statement"}-${periodStart}-to-${periodEnd}.pdf`);
   }
 
   function renderWeekdayPayments() {
@@ -879,6 +1305,8 @@ export function ServiceLaborersScreen({
                   ["Paid", paymentDetails.summary?.paid_total],
                   ["Pending", paymentDetails.summary?.pending_total],
                   ["Available", paymentDetails.summary?.available_to_pay],
+                  ["Loan balance", paymentDetails.summary?.loan_balance],
+                  ["Loan installment", paymentDetails.summary?.loan_installment],
                 ].map(([label, amount]) => (
                   <div key={label} className="theme-panel rounded-lg border p-3">
                     <p className="theme-subtext text-xs">{label}</p>
@@ -897,9 +1325,22 @@ export function ServiceLaborersScreen({
                       disabled={Number(paymentDetails.summary?.available_to_pay || 0) <= 0}
                       onClick={() => void openPayout()}
                     >
-                      Settle available wages
+                      Pay now
                     </Button>
                   ) : null}
+                  {canPayCasuals && selectedLaborer?.active ? (
+                    <Button variant="ghost" onClick={() => void openLoan(selectedLaborer)}>
+                      Give loan
+                    </Button>
+                  ) : null}
+                  {canPayCasuals && selectedLaborer?.active && Number(paymentDetails.summary?.loan_balance || 0) > 0 ? (
+                    <Button variant="ghost" onClick={() => void openRepayment(selectedLaborer)}>
+                      Record repayment
+                    </Button>
+                  ) : null}
+                  <Button variant="ghost" onClick={() => void openLaborerStatement()}>
+                    Statement
+                  </Button>
                 </div>
               ) : null}
             </section>
@@ -951,6 +1392,9 @@ export function ServiceLaborersScreen({
                         <p className="theme-subtext">
                           {payout.status === "pending" ? "Awaiting expense approval" : payout.status}
                           {payout.payment_method_name ? ` · ${payout.payment_method_name}` : ""}
+                          {Number(payout.loan_deduction || 0) > 0
+                            ? ` · Loan deducted ${money(payout.loan_deduction)} · Cash ${money(payout.net_amount)}`
+                            : ""}
                         </p>
                       </div>
                       <strong>{money(payout.amount)}</strong>
@@ -1042,11 +1486,26 @@ export function ServiceLaborersScreen({
                 Mark as Paid
               </Button>
             ) : null}
+            <Button variant="ghost" onClick={() => void openPeriodStatement()}>Payment statement</Button>
             <Button variant="ghost" onClick={() => void exportPaymentList("excel")}>Export Excel</Button>
             <Button variant="ghost" onClick={() => void exportPaymentList("pdf")}>Export PDF</Button>
           </div>
         ) : (
-          <button type="button" className={primaryLinkClass} onClick={startCreate}>Add casual</button>
+          <div className="flex flex-wrap justify-end gap-2">
+            {casualPaymentsEnabled && canPayCasuals ? (
+              <Button
+                variant="teal"
+                disabled={!laborers.some((laborer) => laborer.active)}
+                onClick={() => {
+                  const laborer = laborers.find((row) => row.active);
+                  if (laborer) void openLoan(laborer);
+                }}
+              >
+                Give loan
+              </Button>
+            ) : null}
+            <button type="button" className={primaryLinkClass} onClick={startCreate}>Add casual</button>
+          </div>
         )}
       </PageHeader>
       {casualPaymentsOnly && !casualPaymentsEnabled ? (
@@ -1129,7 +1588,7 @@ export function ServiceLaborersScreen({
                 <div className="mt-4">
                   {workers.length ? (
                     <div className="overflow-x-auto">
-                      <table className="w-full min-w-[35rem] text-left text-sm">
+                      <table className="w-full min-w-[42rem] text-left text-sm">
                         <thead>
                           <tr className="theme-subtext border-b text-xs">
                             <th className="px-3 py-2">#</th>
@@ -1137,6 +1596,7 @@ export function ServiceLaborersScreen({
                             <th className="px-3 py-2">ID</th>
                             <th className="px-3 py-2 text-right">Amount earned</th>
                             <th className="px-3 py-2 text-right">Available</th>
+                            <th className="px-3 py-2 text-right">Loan balance</th>
                             <th className="px-3 py-2">Status</th>
                           </tr>
                         </thead>
@@ -1170,6 +1630,7 @@ export function ServiceLaborersScreen({
                             <td className="theme-subtext px-3 py-2">{worker.id_number || "—"}</td>
                             <td className="theme-heading px-3 py-2 text-right">{money(worker.earned_total)}</td>
                             <td className="px-3 py-2 text-right">{money(worker.available_to_pay)}</td>
+                            <td className="px-3 py-2 text-right">{money(worker.loan_balance)}</td>
                             <td className="px-3 py-2">
                               <Badge tone={payoutStatusTone(casualLaborerWeekStatus(worker))}>
                                 {casualLaborerWeekStatus(worker)}
@@ -1263,6 +1724,9 @@ export function ServiceLaborersScreen({
               <div className="mt-3 flex items-center justify-between">
                 <Badge tone={laborer.active ? "green" : "slate"}>{laborer.active ? "Active" : "Inactive"}</Badge>
                 <div className="flex gap-2">
+                  {casualPaymentsEnabled && canPayCasuals && laborer.active ? (
+                    <Button variant="teal" onClick={() => void openLoan(laborer)}>Give loan</Button>
+                  ) : null}
                   <Button variant="ghost" onClick={() => startEdit(laborer)}>Edit</Button>
                   {laborer.active ? <Button variant="danger" onClick={() => void deleteLaborer(laborer)}>Delete</Button> : null}
                   {!laborer.active ? <Button variant="teal" onClick={() => void activate(laborer)}>Activate</Button> : null}
@@ -1279,6 +1743,9 @@ export function ServiceLaborersScreen({
               {showBranchAssignment ? <td className="px-4 py-3">{laborer.isOrgWide ? "All branches" : laborer.branchNames.join(", ") || "—"}</td> : null}
               <td className="px-4 py-3"><Badge tone={laborer.active ? "green" : "slate"}>{laborer.active ? "Active" : "Inactive"}</Badge></td>
               <td className="px-4 py-3 text-right">
+                {casualPaymentsEnabled && canPayCasuals && laborer.active ? (
+                  <Button className="mr-2" variant="teal" onClick={() => void openLoan(laborer)}>Give loan</Button>
+                ) : null}
                 <Button variant="ghost" onClick={() => startEdit(laborer)}>Edit</Button>
                 {laborer.active ? <Button className="ml-2" variant="danger" onClick={() => void deleteLaborer(laborer)}>Delete</Button> : null}
                 {!laborer.active ? <Button className="ml-2" variant="teal" onClick={() => void activate(laborer)}>Activate</Button> : null}
@@ -1381,6 +1848,8 @@ export function ServiceLaborersScreen({
                     ["Paid", paymentDetails.summary?.paid_total],
                     ["Pending", paymentDetails.summary?.pending_total],
                     ["Available", paymentDetails.summary?.available_to_pay],
+                    ["Loan balance", paymentDetails.summary?.loan_balance],
+                    ["Loan installment", paymentDetails.summary?.loan_installment],
                   ].map(([label, amount]) => (
                     <div key={label} className="theme-panel rounded-lg border p-3">
                       <p className="theme-subtext text-xs">{label}</p>
@@ -1399,9 +1868,22 @@ export function ServiceLaborersScreen({
                         disabled={Number(paymentDetails.summary?.available_to_pay || 0) <= 0}
                         onClick={() => void openPayout()}
                       >
-                        Settle available wages
+                        Pay now
                       </Button>
                     ) : null}
+                    {canPayCasuals && selectedLaborer.active ? (
+                      <Button variant="ghost" onClick={() => void openLoan(selectedLaborer)}>
+                        Give loan
+                      </Button>
+                    ) : null}
+                    {canPayCasuals && selectedLaborer.active && Number(paymentDetails.summary?.loan_balance || 0) > 0 ? (
+                      <Button variant="ghost" onClick={() => void openRepayment(selectedLaborer)}>
+                        Record repayment
+                      </Button>
+                    ) : null}
+                    <Button variant="ghost" onClick={() => void openLaborerStatement()}>
+                      Statement
+                    </Button>
                   </div>
                 ) : (
                   <p className="theme-subtext text-sm">
@@ -1434,6 +1916,9 @@ export function ServiceLaborersScreen({
                             {payout.status === "pending" ? "Awaiting expense approval" : payout.status}
                             {paymentScope === "organization" ? ` · ${payout.branch_name}` : ""}
                             {payout.payment_method_name ? ` · ${payout.payment_method_name}` : ""}
+                            {Number(payout.loan_deduction || 0) > 0
+                              ? ` · Loan deducted ${money(payout.loan_deduction)} · Cash ${money(payout.net_amount)}`
+                              : ""}
                           </p>
                         </div>
                         <strong>{money(payout.amount)}</strong>
@@ -1455,24 +1940,6 @@ export function ServiceLaborersScreen({
       {showCasualPayments && paymentScope === "branch" && earningModalOpen ? (
         <Modal title="Record daily casual amount" onClose={() => setEarningModalOpen(false)}>
           <form onSubmit={saveEarning} className="space-y-5">
-            <Field label="Casual">
-              <select
-                className={inputClass}
-                value={earningForm.laborerId || selectedLaborer?.id || ""}
-                onChange={(event) => {
-                  setSelectedLaborer(
-                    laborers.find((laborer) => String(laborer.id) === event.target.value) || null,
-                  );
-                  setEarningForm((current) => ({ ...current, laborerId: event.target.value }));
-                }}
-                required
-              >
-                <option value="">Select a casual</option>
-                {laborers.filter((laborer) => laborer.active).map((laborer) => (
-                  <option key={laborer.id} value={laborer.id}>{laborer.fullName}</option>
-                ))}
-              </select>
-            </Field>
             <Field label="Work date">
               <input
                 className={inputClass}
@@ -1480,31 +1947,79 @@ export function ServiceLaborersScreen({
                 min={periodStart}
                 max={periodEnd}
                 value={earningForm.workDate}
-                onChange={(event) => setEarningForm((current) => ({ ...current, workDate: event.target.value }))}
+                onChange={(event) => {
+                  const workDate = event.target.value;
+                  setEarningForm((current) => ({ ...current, workDate, saleItemId: "" }));
+                  void loadSoldServices(workDate);
+                }}
                 required
               />
             </Field>
-            <Field label="Amount earned">
-              <input
+            <Field label="Service sold">
+              <select
                 className={inputClass}
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={earningForm.amount}
-                onChange={(event) => setEarningForm((current) => ({ ...current, amount: event.target.value }))}
+                value={earningForm.saleItemId}
+                onChange={(event) => {
+                  const service = soldServices.find((row) => String(row.sale_item_id) === event.target.value);
+                  if (service) applySoldService(service);
+                }}
                 required
-              />
+              >
+                <option value="">Choose the service sold</option>
+                {soldServices.map((service) => (
+                  <option key={service.sale_item_id} value={service.sale_item_id}>
+                    {service.service_name} · {service.customer_name}
+                  </option>
+                ))}
+              </select>
             </Field>
-            <Field label="Note (optional)">
-              <textarea
-                className={`${textAreaClass} min-h-24 resize-y`}
-                value={earningForm.description}
-                placeholder="Describe the work done by the casual"
-                rows={3}
-                onChange={(event) => setEarningForm((current) => ({ ...current, description: event.target.value }))}
-                maxLength={200}
-              />
-            </Field>
+            {earningForm.saleItemId ? (
+              <p className="theme-subtext text-sm">
+                Customer: {soldServices.find((row) => String(row.sale_item_id) === String(earningForm.saleItemId))?.customer_name || "Walk-in"}
+              </p>
+            ) : null}
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Casuals who did the job</p>
+              {laborers.filter((laborer) => laborer.active).map((laborer) => {
+                const selected = Object.prototype.hasOwnProperty.call(earningForm.laborerAmounts || {}, String(laborer.id));
+                return (
+                  <label key={laborer.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      onChange={(event) => {
+                        setEarningForm((current) => {
+                          const next = { ...(current.laborerAmounts || {}) };
+                          if (event.target.checked) next[String(laborer.id)] = next[String(laborer.id)] || "";
+                          else delete next[String(laborer.id)];
+                          return { ...current, laborerAmounts: next };
+                        });
+                      }}
+                    />
+                    <span className="min-w-32">{laborer.fullName}</span>
+                    {selected ? (
+                      <input
+                        className={inputClass}
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value={earningForm.laborerAmounts[String(laborer.id)] ?? ""}
+                        onChange={(event) =>
+                          setEarningForm((current) => ({
+                            ...current,
+                            laborerAmounts: {
+                              ...(current.laborerAmounts || {}),
+                              [String(laborer.id)]: event.target.value,
+                            },
+                          }))
+                        }
+                        required
+                      />
+                    ) : null}
+                  </label>
+                );
+              })}
+            </div>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setEarningModalOpen(false)}>Cancel</Button>
               <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save amount"}</Button>
@@ -1554,7 +2069,53 @@ export function ServiceLaborersScreen({
                   required
                 />
               </Field>
-            ) : (
+            ) : null}
+            {payoutMode === "laborer" && Number(paymentDetails?.summary?.loan_balance || 0) > 0 ? (
+              <section className="theme-panel space-y-3 rounded-lg border p-3">
+                <p className="theme-heading text-sm font-semibold">
+                  Loan balance {money(paymentDetails.summary.loan_balance)}
+                  {Number(paymentDetails.summary.loan_installment || 0) > 0
+                    ? ` · installment ${money(paymentDetails.summary.loan_installment)}`
+                    : ""}
+                </p>
+                <label className="theme-heading flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(payoutForm.waiveLoanDeduction)}
+                    onChange={(event) => setPayoutForm((current) => ({
+                      ...current,
+                      waiveLoanDeduction: event.target.checked,
+                    }))}
+                  />
+                  Waive loan deduction for this payment
+                </label>
+                {!payoutForm.waiveLoanDeduction ? (
+                  <Field label="Loan deduction">
+                    <input
+                      className={inputClass}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={payoutForm.loanDeductionAmount}
+                      onChange={(event) => setPayoutForm((current) => ({
+                        ...current,
+                        loanDeductionAmount: event.target.value,
+                      }))}
+                    />
+                  </Field>
+                ) : null}
+                <p className="theme-subtext text-xs">
+                  Cash to pay after the loan deduction: {money(
+                    Math.max(
+                      0,
+                      Number(payoutForm.amount || 0) - (
+                        payoutForm.waiveLoanDeduction ? 0 : Number(payoutForm.loanDeductionAmount || 0)
+                      ),
+                    ),
+                  )}
+                </p>
+              </section>
+            ) : payoutMode === "weekly" ? (
               <div className="theme-panel rounded-lg border p-3 text-sm">
                 <span className="theme-subtext">Unpaid amount for this period: </span>
                 <strong className="theme-heading">
@@ -1565,8 +2126,63 @@ export function ServiceLaborersScreen({
                     ? "Separate payout and expense entries will be created for each casual and branch."
                     : "A separate payout and expense entry will be created for each casual."}
                 </p>
+                {Object.keys(payoutForm.laborerLoanDeductions || {}).length ? (
+                  <div className="mt-3 space-y-3">
+                    <p className="theme-heading text-sm font-semibold">Loan deductions</p>
+                    {Object.entries(payoutForm.laborerLoanDeductions).map(([laborerId, instruction]) => {
+                      const worker = (selectedPayoutWeek?.data || []).find(
+                        (row) => String(row.laborer_id) === String(laborerId),
+                      );
+                      return (
+                        <div key={laborerId} className="theme-panel rounded-lg border p-3">
+                          <p className="theme-heading text-sm font-medium">
+                            {worker?.full_name || `Casual ${laborerId}`} · balance {money(worker?.loan_balance)}
+                          </p>
+                          <label className="theme-heading mt-2 flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(instruction?.waive)}
+                              onChange={(event) => setPayoutForm((current) => ({
+                                ...current,
+                                laborerLoanDeductions: {
+                                  ...current.laborerLoanDeductions,
+                                  [laborerId]: {
+                                    ...current.laborerLoanDeductions[laborerId],
+                                    waive: event.target.checked,
+                                  },
+                                },
+                              }))}
+                            />
+                            Waive loan deduction for this payment
+                          </label>
+                          {!instruction?.waive ? (
+                            <Field label="Loan deduction">
+                              <input
+                                className={inputClass}
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={instruction?.amount || ""}
+                                onChange={(event) => setPayoutForm((current) => ({
+                                  ...current,
+                                  laborerLoanDeductions: {
+                                    ...current.laborerLoanDeductions,
+                                    [laborerId]: {
+                                      ...current.laborerLoanDeductions[laborerId],
+                                      amount: event.target.value,
+                                    },
+                                  },
+                                }))}
+                              />
+                            </Field>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
               </div>
-            )}
+            ) : null}
             <Field label="Expense category">
               <input
                 className={inputClass}
@@ -1660,6 +2276,336 @@ export function ServiceLaborersScreen({
               </Button>
             </div>
           </form>
+        </Modal>
+      ) : null}
+      {loanModalOpen && loanLaborer ? (
+        <Modal title={`Give loan · ${loanLaborer.fullName}`} onClose={() => setLoanModalOpen(false)}>
+          <form onSubmit={saveLoan} className="space-y-4">
+            <Field label="Casual">
+              <select
+                className={inputClass}
+                value={loanLaborer.id}
+                onChange={(event) => {
+                  const next = laborers.find((laborer) => String(laborer.id) === event.target.value);
+                  if (next) setLoanLaborer(next);
+                }}
+              >
+                {laborers.filter((laborer) => laborer.active).map((laborer) => (
+                  <option key={laborer.id} value={laborer.id}>{laborer.fullName}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Branch">
+              <select
+                className={inputClass}
+                value={loanForm.branchId}
+                onChange={async (event) => {
+                  const nextBranchId = event.target.value;
+                  setLoanForm((current) => ({ ...current, branchId: nextBranchId, paymentMethodId: "" }));
+                  try {
+                    const response = await apiRequest("/mobile/expense-options", {
+                      searchParams: { branch_id: nextBranchId },
+                    });
+                    setLoanMethods(expensePaymentMethods(response));
+                  } catch (error) {
+                    toast.error(error instanceof Error ? error.message : "Could not load payment methods.");
+                  }
+                }}
+                required
+              >
+                <option value="">Select a branch</option>
+                {branches.map((branch) => (
+                  <option key={branch.id} value={branch.id}>
+                    {branch.branch_name || branch.name || `Branch ${branch.id}`}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Issued on">
+              <input
+                className={inputClass}
+                type="date"
+                value={loanForm.issuedOn}
+                onChange={(event) => setLoanForm((current) => ({ ...current, issuedOn: event.target.value }))}
+                required
+              />
+            </Field>
+            <Field label="Loan amount">
+              <input
+                className={inputClass}
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={loanForm.amount}
+                onChange={(event) => {
+                  const next = { ...loanForm, amount: event.target.value };
+                  setLoanForm(next);
+                  void refreshLoanQuote(next);
+                }}
+                required
+              />
+            </Field>
+            <Field label="Deduct from each casual payment">
+              <input
+                className={inputClass}
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={loanForm.installmentAmount}
+                onChange={(event) => {
+                  const next = { ...loanForm, installmentAmount: event.target.value };
+                  setLoanForm(next);
+                  void refreshLoanQuote(next);
+                }}
+                required
+              />
+            </Field>
+            <label className="theme-heading flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={loanForm.interestEnabled}
+                onChange={(event) => {
+                  const next = { ...loanForm, interestEnabled: event.target.checked };
+                  setLoanForm(next);
+                  void refreshLoanQuote(next);
+                }}
+              />
+              This loan has interest
+            </label>
+            {loanForm.interestEnabled ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Interest percentage">
+                  <input
+                    className={inputClass}
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={loanForm.interestRate}
+                    onChange={(event) => {
+                      const next = { ...loanForm, interestRate: event.target.value };
+                      setLoanForm(next);
+                      void refreshLoanQuote(next);
+                    }}
+                    required
+                  />
+                </Field>
+                <Field label="Interest period">
+                  <select
+                    className={inputClass}
+                    value={loanForm.interestPeriod}
+                    onChange={(event) => {
+                      const next = { ...loanForm, interestPeriod: event.target.value };
+                      setLoanForm(next);
+                      void refreshLoanQuote(next);
+                    }}
+                  >
+                    <option value="monthly">Monthly</option>
+                    <option value="yearly">Yearly</option>
+                  </select>
+                </Field>
+              </div>
+            ) : null}
+            {loanQuote ? (
+              <div className="theme-panel rounded-lg border p-3 text-sm">
+                <p className="theme-heading font-semibold">
+                  Expected to pay {money(loanQuote.expected_total)}
+                </p>
+                <p className="theme-subtext mt-1">
+                  Principal {money(loanQuote.principal)}
+                  {Number(loanQuote.interest_amount || 0) > 0
+                    ? ` · interest ${money(loanQuote.interest_amount)}`
+                    : ""}
+                  {` · about ${loanQuote.estimated_payments} payments of ${money(loanQuote.installment_amount)}`}
+                </p>
+              </div>
+            ) : (
+              <p className="theme-subtext text-xs">
+                Enter the amount and installment to see how much this casual is expected to pay by the end of repayment.
+              </p>
+            )}
+            <Field label="Payment method">
+              <select
+                className={inputClass}
+                value={loanForm.paymentMethodId}
+                onChange={(event) => setLoanForm((current) => ({ ...current, paymentMethodId: event.target.value }))}
+                required
+              >
+                <option value="">Select payment method</option>
+                {loanMethods.map((method) => (
+                  <option key={method.id} value={method.id}>{method.method_name || method.method_code}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Note (optional)">
+              <textarea
+                className={`${textAreaClass} min-h-20 resize-y`}
+                value={loanForm.note}
+                onChange={(event) => setLoanForm((current) => ({ ...current, note: event.target.value }))}
+                maxLength={200}
+              />
+            </Field>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setLoanModalOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Give loan"}</Button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
+      {repayModalOpen && repayLaborer ? (
+        <Modal title={`Record repayment · ${repayLaborer.fullName}`} onClose={() => setRepayModalOpen(false)}>
+          <form onSubmit={saveRepayment} className="space-y-4">
+            <p className="theme-subtext text-sm">Loan balance still being serviced: {money(repayBalance)}</p>
+            <Field label="Branch">
+              <select
+                className={inputClass}
+                value={repayForm.branchId}
+                onChange={async (event) => {
+                  const nextBranchId = event.target.value;
+                  setRepayForm((current) => ({ ...current, branchId: nextBranchId, paymentMethodId: "" }));
+                  try {
+                    const [options, loans] = await Promise.all([
+                      apiRequest("/mobile/expense-options", { searchParams: { branch_id: nextBranchId } }),
+                      apiRequest(`/sales/service-laborers/${repayLaborer.id}/loans`, { searchParams: { branch_id: nextBranchId } }),
+                    ]);
+                    setRepayMethods(expensePaymentMethods(options));
+                    setRepayBalance(Number(loans?.loan_balance || 0));
+                  } catch (error) {
+                    toast.error(error instanceof Error ? error.message : "Could not load repayment details.");
+                  }
+                }}
+                required
+              >
+                <option value="">Select a branch</option>
+                {branches.map((branch) => (
+                  <option key={branch.id} value={branch.id}>
+                    {branch.branch_name || branch.name || `Branch ${branch.id}`}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Repaid on">
+              <input
+                className={inputClass}
+                type="date"
+                value={repayForm.repaidOn}
+                onChange={(event) => setRepayForm((current) => ({ ...current, repaidOn: event.target.value }))}
+                required
+              />
+            </Field>
+            <Field label="Amount">
+              <input
+                className={inputClass}
+                type="number"
+                min="0.01"
+                step="0.01"
+                max={repayBalance || undefined}
+                value={repayForm.amount}
+                onChange={(event) => setRepayForm((current) => ({ ...current, amount: event.target.value }))}
+                required
+              />
+            </Field>
+            <Field label="Payment method">
+              <select
+                className={inputClass}
+                value={repayForm.paymentMethodId}
+                onChange={(event) => setRepayForm((current) => ({ ...current, paymentMethodId: event.target.value }))}
+                required
+              >
+                <option value="">Select a payment method</option>
+                {repayMethods.map((method) => (
+                  <option key={method.id} value={method.id}>{method.method_name || method.method_code}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Note">
+              <input
+                className={inputClass}
+                value={repayForm.note}
+                onChange={(event) => setRepayForm((current) => ({ ...current, note: event.target.value }))}
+                maxLength={200}
+              />
+            </Field>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setRepayModalOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Record repayment"}</Button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
+      {statementOpen && statement ? (
+        <Modal title={statementTitle} onClose={() => setStatementOpen(false)} wide>
+          <div className="space-y-4">
+            <p className="theme-subtext text-sm">
+              {formatDate(periodStart)} – {formatDate(periodEnd)}. Debt is the loan balance still being serviced.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="ghost" onClick={() => void exportStatement("excel")}>Export Excel</Button>
+              <Button variant="ghost" onClick={() => void exportStatement("pdf")}>Export PDF</Button>
+            </div>
+            {Array.isArray(statement.lines) ? (
+              <>
+                <p className="text-sm">
+                  Opening unpaid wages {money(statement.opening?.unpaid_wages)} · opening loan {money(statement.opening?.loan_balance)}
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[36rem] text-left text-sm">
+                    <thead>
+                      <tr className="theme-subtext border-b text-xs">
+                        <th className="px-3 py-2">Date</th>
+                        <th className="px-3 py-2">Detail</th>
+                        <th className="px-3 py-2 text-right">Amount</th>
+                        <th className="px-3 py-2 text-right">Unpaid wages</th>
+                        <th className="px-3 py-2 text-right">Loan balance</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {statement.lines.map((line) => (
+                        <tr key={`${line.kind}-${line.id}`} className="border-b border-slate-50">
+                          <td className="px-3 py-2">{formatDate(line.date)}</td>
+                          <td className="px-3 py-2">{line.description}</td>
+                          <td className="px-3 py-2 text-right">{money(line.amount)}</td>
+                          <td className="px-3 py-2 text-right">{money(line.unpaid_wages)}</td>
+                          <td className="px-3 py-2 text-right">{money(line.loan_balance)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="text-sm font-semibold">
+                  Closing unpaid wages {money(statement.closing?.unpaid_wages)} · closing loan {money(statement.closing?.loan_balance)}
+                </p>
+              </>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[36rem] text-left text-sm">
+                  <thead>
+                    <tr className="theme-subtext border-b text-xs">
+                      <th className="px-3 py-2">Casual</th>
+                      <th className="px-3 py-2 text-right">Earned</th>
+                      <th className="px-3 py-2 text-right">Paid</th>
+                      <th className="px-3 py-2 text-right">Cash paid</th>
+                      <th className="px-3 py-2 text-right">Unpaid wages</th>
+                      <th className="px-3 py-2 text-right">Loans issued</th>
+                      <th className="px-3 py-2 text-right">Loan balance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(statement.data || []).map((row) => (
+                      <tr key={row.laborer_id} className="border-b border-slate-50">
+                        <td className="px-3 py-2">{row.full_name}</td>
+                        <td className="px-3 py-2 text-right">{money(row.earned)}</td>
+                        <td className="px-3 py-2 text-right">{money(row.paid)}</td>
+                        <td className="px-3 py-2 text-right">{money(row.cash_paid)}</td>
+                        <td className="px-3 py-2 text-right">{money(row.unpaid_wages)}</td>
+                        <td className="px-3 py-2 text-right">{money(row.loans_issued)}</td>
+                        <td className="px-3 py-2 text-right">{money(row.loan_balance)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </Modal>
       ) : null}
     </div>

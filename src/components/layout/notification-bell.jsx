@@ -182,13 +182,22 @@ export function NotificationBell() {
         reportIssues: false,
         searchParams: workspaceParams,
       });
-      const nextCount = Number(res?.count ?? 0);
+      const unreadCount = Number(res?.count ?? 0);
+      const pendingApprovals = Number(res?.pending_approvals_count ?? 0);
+      const nextCount = Math.max(unreadCount, pendingApprovals);
       if (countInitializedRef.current && nextCount > previousCountRef.current) {
         void maybeToastNewOutcomes();
       }
       previousCountRef.current = nextCount;
       countInitializedRef.current = true;
       setCount(nextCount);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("centrix:pending-approvals-count", {
+            detail: { count: pendingApprovals },
+          }),
+        );
+      }
     } catch {
       /* ignore polling errors */
     }
