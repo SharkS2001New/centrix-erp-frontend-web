@@ -284,12 +284,12 @@ const NAV_SECTION_DEFINITIONS = [
   },
   {
     id: "service_laborers",
-    label: "Labourers",
+    label: "Casuals",
     icon: "👥",
     items: [
       {
         href: "/sales/labourers",
-        label: "Labourers",
+        label: "Casuals",
         permissionAny: ["sales.create", "centrix_as_mobile.orders_card.create"],
         requireServiceSales: true,
       },

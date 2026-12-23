@@ -91,6 +91,7 @@ export const EMPTY_PRODUCT_FORM = {
   is_service: false,
   uses_expenses: false,
   service_components: [],
+  service_casual_rates: [],
   extra_attributes: {},
   manage_stock: false,
   track_imei: false,
@@ -262,6 +263,12 @@ export function productToForm(product, retailPackage = null, uom = null) {
           quantity: component.quantity != null ? String(component.quantity) : "1",
         }))
       : [],
+    service_casual_rates: Array.isArray(product.service_casual_rates)
+      ? product.service_casual_rates.map((rate) => ({
+          level_id: Number(rate.level_id),
+          amount: rate.amount != null ? String(rate.amount) : "",
+        }))
+      : [],
     extra_attributes:
       product.extra_attributes && typeof product.extra_attributes === "object" && !Array.isArray(product.extra_attributes)
         ? { ...product.extra_attributes }
@@ -330,6 +337,14 @@ export function buildProductBody(form, uom = null, { allowDiscounts = true, open
           .map((component) => ({
             product_code: String(component.product_code),
             quantity: Number(component.quantity),
+          }))
+      : [],
+    service_casual_rates: isService
+      ? (form.service_casual_rates ?? [])
+          .filter((rate) => Number(rate.level_id) > 0 && rate.amount !== "")
+          .map((rate) => ({
+            level_id: Number(rate.level_id),
+            amount: Number(rate.amount),
           }))
       : [],
     ...(includeExtraAttributes ? { extra_attributes: form.extra_attributes ?? {} } : {}),
@@ -739,6 +754,21 @@ export const ProductFormFields = memo(function ProductFormFields({
     hasPermission(P.catalogue.cost_price.view);
   const salesRepStockEnabled = Boolean(salesSettings.sales_rep_stock_enabled);
   const serviceSalesEnabled = isServiceSalesEnabled(capabilities);
+  const [casualLevels, setCasualLevels] = useState([]);
+  useEffect(() => {
+    if (!serviceSalesEnabled) return undefined;
+    let active = true;
+    apiRequest("/sales/service-laborer-levels")
+      .then((response) => {
+        if (active) setCasualLevels(Array.isArray(response?.data) ? response.data : []);
+      })
+      .catch(() => {
+        if (active) setCasualLevels([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [serviceSalesEnabled]);
   const sellByAmountEnabled =
     !serviceSalesEnabled &&
     Boolean(
@@ -1501,7 +1531,7 @@ export const ProductFormFields = memo(function ProductFormFields({
             <span>
               <span className="block font-medium">This is a service</span>
               <span className="mt-0.5 block text-xs text-slate-500">
-                Services do not hold their own stock. Assign the labourer in POS; configured materials are deducted internally.
+                Services do not hold their own stock. Assign the casuals in POS; configured materials are deducted internally.
               </span>
             </span>
           </label>
@@ -1522,6 +1552,37 @@ export const ProductFormFields = memo(function ProductFormFields({
                   </span>
                 </span>
               </label>
+              <div>
+                <p className="text-sm font-medium text-slate-800">Casual pay by level</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Set what each level earns for this service. If more than one casual of the same level does the job, that level amount is split equally unless the cashier records a different split.
+                </p>
+                <div className="mt-2 grid gap-2">
+                  {casualLevels.filter((level) => level.is_active !== false).map((level) => {
+                    const current = (form.service_casual_rates || []).find((rate) => Number(rate.level_id) === Number(level.id));
+                    return (
+                      <label key={level.id} className="grid gap-1 text-sm text-slate-700 sm:grid-cols-[8rem_1fr] sm:items-center">
+                        <span>{level.name}</span>
+                        <input
+                          className={inputClassName}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={current?.amount ?? ""}
+                          onChange={(event) => {
+                            const amount = event.target.value;
+                            const existing = Array.isArray(form.service_casual_rates) ? form.service_casual_rates : [];
+                            const next = existing.some((rate) => Number(rate.level_id) === Number(level.id))
+                              ? existing.map((rate) => Number(rate.level_id) === Number(level.id) ? { ...rate, amount } : rate)
+                              : [...existing, { level_id: Number(level.id), amount }];
+                            onChange("service_casual_rates", next);
+                          }}
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
               <div>
                 <p className="text-sm font-medium text-slate-800">Materials used per service</p>
                 <p className="mt-1 text-xs text-slate-500">

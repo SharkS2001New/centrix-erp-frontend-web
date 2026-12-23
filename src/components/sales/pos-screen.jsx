@@ -511,9 +511,25 @@ const EMPTY_LINE = {
   retail_measure_level: "full",
   retail_quantity_unit: null,
   service_laborer_id: "",
+  service_casuals: [],
   service_components_used: null,
   service_expenses: [],
 };
+
+function serviceCasualLinePayload(source) {
+  const rows = Array.isArray(source?.service_casuals) && source.service_casuals.length
+    ? source.service_casuals
+    : Array.isArray(source?.service_casual_assignments) && source.service_casual_assignments.length
+      ? source.service_casual_assignments
+      : [];
+  if (!rows.length) return {};
+  return {
+    service_casuals: rows.map((row) => ({
+      service_laborer_id: Number(row.service_laborer_id),
+      ...(row.amount !== "" && row.amount != null ? { amount: Number(row.amount) } : {}),
+    })),
+  };
+}
 
 function isEmptyPosLineForm(lineForm) {
   if (!lineForm) return true;
@@ -7744,15 +7760,18 @@ export function PosScreen({ standalone = false }) {
       Array.isArray(sourceServiceLine.service_expenses)
         ? sourceServiceLine.service_expenses
         : null);
-    const serviceLaborerId = isConfiguredService(product)
-      ? Number(
-          lineForm.service_laborer_id ||
-            sourceServiceLine?.service_laborer_id ||
-            0,
-        ) || null
+    const serviceCasuals = isConfiguredService(product)
+      ? (Array.isArray(lineForm.service_casuals) && lineForm.service_casuals.length
+          ? lineForm.service_casuals
+          : lineForm.service_laborer_id
+            ? [{ service_laborer_id: Number(lineForm.service_laborer_id) }]
+            : [])
+      : [];
+    const serviceLaborerId = serviceCasuals[0]?.service_laborer_id
+      ? Number(serviceCasuals[0].service_laborer_id)
       : null;
     if (isConfiguredService(product) && serviceLaborerId === null) {
-      setStatusMessage("Select a labourer before adding this service.");
+      setStatusMessage("Select at least one casual before adding this service.");
       return false;
     }
     let lineBody = {
@@ -7774,6 +7793,7 @@ export function PosScreen({ standalone = false }) {
       product_vat: lineProductVat(product, finalComputed.lineAmount),
       amount: finalComputed.lineAmount,
       service_laborer_id: serviceLaborerId,
+      ...serviceCasualLinePayload({ service_casuals: serviceCasuals }),
       ...(effectiveServiceComponentsUsed !== null
         ? { service_components_used: effectiveServiceComponentsUsed }
         : {}),
@@ -8017,6 +8037,7 @@ export function PosScreen({ standalone = false }) {
         discount_given:
           allowDiscounts || discountApprovalActive ? finalComputed.discountApplied : 0,
         service_laborer_id: serviceLaborerId,
+        ...serviceCasualLinePayload({ service_casuals: serviceCasuals }),
         ...(effectiveServiceComponentsUsed !== null
           ? { service_components_used: effectiveServiceComponentsUsed }
           : {}),
@@ -8124,6 +8145,7 @@ export function PosScreen({ standalone = false }) {
       // recompute from unit_price × quantity (tier / pack pricing).
       amount: finalComputed.lineAmount,
       service_laborer_id: serviceLaborerId,
+      ...serviceCasualLinePayload({ service_casuals: serviceCasuals }),
       ...(effectiveServiceComponentsUsed !== null
         ? { service_components_used: effectiveServiceComponentsUsed }
         : {}),
@@ -9374,6 +9396,7 @@ export function PosScreen({ standalone = false }) {
       discount: String(shellPriced.discountAmount ?? 0),
       unit_price: String(shellPriced.displayUnitPrice),
       service_laborer_id: "",
+      service_casuals: [],
       service_components_used: serviceUsageForForm(product),
       service_expenses: [],
     });
@@ -10638,6 +10661,7 @@ export function PosScreen({ standalone = false }) {
     }
     if (
       isConfiguredService(productForAdd) &&
+      !(Array.isArray(lineForm.service_casuals) && lineForm.service_casuals.length) &&
       (!lineForm.service_laborer_id ||
         !serviceLaborers.some(
           (laborer) => String(laborer.id) === String(lineForm.service_laborer_id),
@@ -10645,7 +10669,7 @@ export function PosScreen({ standalone = false }) {
     ) {
       releaseCartLineMutationGate();
       setStatusMessage(
-        serviceLaborersError || "Select a registered labourer before adding this service.",
+        serviceLaborersError || "Select at least one registered casual before adding this service.",
       );
       return;
     }
@@ -11331,6 +11355,7 @@ export function PosScreen({ standalone = false }) {
             : row.service_laborer_employee_id != null
               ? { service_laborer_employee_id: row.service_laborer_employee_id }
               : {}),
+          ...serviceCasualLinePayload(row),
           ...(Array.isArray(row.service_expenses)
             ? { service_expenses: row.service_expenses }
             : {}),
@@ -11372,6 +11397,7 @@ export function PosScreen({ standalone = false }) {
           : row.service_laborer_employee_id != null
             ? { service_laborer_employee_id: row.service_laborer_employee_id }
             : {}),
+        ...serviceCasualLinePayload(row),
         ...(Array.isArray(row.service_expenses)
           ? { service_expenses: row.service_expenses }
           : {}),
@@ -13160,6 +13186,16 @@ export function PosScreen({ standalone = false }) {
         service_laborer_id: line.service_laborer_id
           ? String(line.service_laborer_id)
           : "",
+        service_casuals: Array.isArray(line.service_casuals) && line.service_casuals.length
+          ? line.service_casuals
+          : Array.isArray(line.service_casual_assignments)
+            ? line.service_casual_assignments.map((row) => ({
+                service_laborer_id: Number(row.service_laborer_id),
+                amount: row.amount != null ? String(row.amount) : "",
+              }))
+            : line.service_laborer_id
+              ? [{ service_laborer_id: Number(line.service_laborer_id), amount: "" }]
+              : [],
         service_components_used: serviceUsageForForm(
           product,
           line.service_components_used,
@@ -19978,33 +20014,70 @@ export function PosScreen({ standalone = false }) {
             </div>
             {isConfiguredService(selectedProduct) ? (
               <div className="col-span-2 space-y-1">
-                <PosLabel>Labourer</PosLabel>
-                <PosSearchableSelect
-                  value={lineForm.service_laborer_id ?? ""}
-                  onChange={(value) =>
-                    setLineForm((previous) => ({
-                      ...previous,
-                      service_laborer_id: value,
-                    }))
-                  }
-                  options={serviceLaborerOptions}
-                  placeholder="Select labourer"
-                  searchPlaceholder="Search by name or phone"
-                  minSearchLength={0}
-                  emptyLabel="No labourers found"
-                  idleSearchLabel="Type a name or phone number"
-                  inputClassName={fieldInput}
-                  loading={serviceLaborersLoading}
-                  disabled={busy}
-                  required
-                  aria-label="Labourer"
-                />
+                <PosLabel>Casuals who did the job</PosLabel>
+                <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-[var(--theme-border)] p-2">
+                  {serviceLaborers.map((laborer) => {
+                    const selected = (lineForm.service_casuals || []).some(
+                      (row) => Number(row.service_laborer_id) === Number(laborer.id),
+                    );
+                    const current = (lineForm.service_casuals || []).find(
+                      (row) => Number(row.service_laborer_id) === Number(laborer.id),
+                    );
+                    return (
+                      <label key={laborer.id} className="flex items-center gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          disabled={busy}
+                          onChange={(event) => {
+                            setLineForm((previous) => {
+                              const existing = Array.isArray(previous.service_casuals) ? previous.service_casuals : [];
+                              const next = event.target.checked
+                                ? [...existing, { service_laborer_id: Number(laborer.id), amount: "" }]
+                                : existing.filter((row) => Number(row.service_laborer_id) !== Number(laborer.id));
+                              return {
+                                ...previous,
+                                service_casuals: next,
+                                service_laborer_id: next[0] ? String(next[0].service_laborer_id) : "",
+                              };
+                            });
+                          }}
+                        />
+                        <span className="min-w-0 flex-1">
+                          {laborer.full_name}
+                          {laborer.level_name ? ` · ${laborer.level_name}` : ""}
+                        </span>
+                        {selected ? (
+                          <input
+                            className={`${fieldInput} w-20`}
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            placeholder="Pay"
+                            value={current?.amount ?? ""}
+                            onChange={(event) => {
+                              const amount = event.target.value;
+                              setLineForm((previous) => ({
+                                ...previous,
+                                service_casuals: (previous.service_casuals || []).map((row) =>
+                                  Number(row.service_laborer_id) === Number(laborer.id)
+                                    ? { ...row, amount }
+                                    : row,
+                                ),
+                              }));
+                            }}
+                          />
+                        ) : null}
+                      </label>
+                    );
+                  })}
+                </div>
                 {serviceLaborersError ? (
                   <p className="text-[10px] text-red-700">{serviceLaborersError}</p>
                 ) : null}
                 {!serviceLaborersLoading && !serviceLaborersError && serviceLaborers.length === 0 ? (
                   <p className="theme-subtext text-[10px]">
-                    Add an active service labourer before selling a service.
+                    Add an active casual before selling a service.
                   </p>
                 ) : null}
               </div>
